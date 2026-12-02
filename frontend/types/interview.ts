@@ -1,9 +1,5 @@
 export type InterviewEvent =
   | {
-      type: "agent_audio_activity";
-      playing: boolean;
-    }
-  | {
       type: "state_change";
       state: "preparing" | "listening" | "thinking" | "speaking" | "ended";
     }
@@ -27,6 +23,14 @@ export type InterviewEvent =
   | {
       type: "transport_error";
       detail: string;
+    }
+  | {
+      type: "audio_chunk_received";
+      bytes: number;
+    }
+  | {
+      type: "audio_chunk_sent";
+      bytes: number;
     }
   | {
       type: "ended";

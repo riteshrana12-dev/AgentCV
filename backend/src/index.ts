@@ -43,10 +43,4 @@ app.use("/api/v1/upload", resumeRouter);
 app.use("/api/v1/resume", tailorRouter);
 app.use("/api/v1/interview", interviewRouter);
 
-const PORT = Number(process.env.PORT) || 3001;
-
-app.listen(PORT, "0.0.0.0", () => {
-  console.log(`Server is running on port ${PORT}`);
-});
-
 export default app;

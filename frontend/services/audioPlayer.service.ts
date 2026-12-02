@@ -6,17 +6,9 @@ export class AudioPlayerService {
   private pendingChunks = 0;
   private playbackGeneration = 0;
   private playbackWaiters = new Set<() => void>();
-  private playbackStateListeners = new Set<(playing: boolean) => void>();
-  private playbackActive = false;
 
   isPlaying(): boolean {
     return this.pendingChunks > 0 || this.activeSources.size > 0;
-  }
-
-  subscribePlaybackState(listener: (playing: boolean) => void): () => void {
-    this.playbackStateListeners.add(listener);
-    listener(this.playbackActive);
-    return () => this.playbackStateListeners.delete(listener);
   }
 
   async playChunk(mp3Bytes: Uint8Array): Promise<void> {
@@ -53,7 +45,6 @@ export class AudioPlayerService {
     this.pendingChunks--;
     source.onended = () => {
       this.activeSources.delete(source);
-      this.updatePlaybackState(this.activeSources.size > 0);
       this.resolvePlaybackWaitersIfIdle();
     };
 
@@ -63,7 +54,6 @@ export class AudioPlayerService {
     const startAt = Math.max(this.nextPlaybackTime, ctx.currentTime);
 
     source.start(startAt);
-    this.updatePlaybackState(true);
 
     this.nextPlaybackTime = startAt + audioBuffer.duration;
   }
@@ -78,7 +68,6 @@ export class AudioPlayerService {
       }
     }
     this.activeSources.clear();
-    this.updatePlaybackState(false);
     this.nextPlaybackTime = this.context?.currentTime ?? 0;
     this.resolvePlaybackWaitersIfIdle();
   }
@@ -92,12 +81,6 @@ export class AudioPlayerService {
     if (this.isPlaying()) return;
     for (const resolve of this.playbackWaiters) resolve();
     this.playbackWaiters.clear();
-  }
-
-  private updatePlaybackState(playing: boolean) {
-    if (this.playbackActive === playing) return;
-    this.playbackActive = playing;
-    for (const listener of this.playbackStateListeners) listener(playing);
   }
 
   async destroy() {

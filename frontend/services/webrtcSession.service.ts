@@ -19,7 +19,6 @@ export class WebRTCSessionService {
   private messageHandler: ((event: MessageEvent) => void) | null = null;
   private eventHandler: EventHandler | null = null;
   private pendingRemoteCandidates: RTCIceCandidateInit[] = [];
-  private microphoneStream: MediaStream | null = null;
   private stopResolver: (() => void) | null = null;
   private stopRejecter: ((error: Error) => void) | null = null;
   private stopping = false;
@@ -45,25 +44,10 @@ export class WebRTCSessionService {
     this.pendingRemoteCandidates = [];
     this.stopping = false;
 
-    const microphoneStream = await navigator.mediaDevices.getUserMedia({
-      audio: {
-        echoCancellation: true,
-        noiseSuppression: true,
-        autoGainControl: true,
-      },
-    });
-    this.microphoneStream = microphoneStream;
-    for (const track of microphoneStream.getAudioTracks()) {
-      track.enabled = false;
-    }
-
     const peerConnection = new RTCPeerConnection({
       iceServers: [{ urls: "stun:stun.l.google.com:19302" }],
     });
     this.peerConnection = peerConnection;
-    for (const track of microphoneStream.getAudioTracks()) {
-      peerConnection.addTrack(track, microphoneStream);
-    }
 
     const dataChannel = peerConnection.createDataChannel("interview", {
       ordered: true,
@@ -145,10 +129,13 @@ export class WebRTCSessionService {
     }
   }
 
-  setMicrophoneEnabled(enabled: boolean) {
-    for (const track of this.microphoneStream?.getAudioTracks() ?? []) {
-      track.enabled = enabled;
-    }
+  sendAudio(pcmBytes: Uint8Array) {
+    if (!this.dataChannel || this.dataChannel.readyState !== "open") return;
+
+    const frame = new Uint8Array(1 + pcmBytes.byteLength);
+    frame[0] = 0x01;
+    frame.set(pcmBytes, 1);
+    this.dataChannel.send(frame.buffer);
   }
 
   async stopAndWait() {
@@ -203,10 +190,8 @@ export class WebRTCSessionService {
     this.rejectStopWait(new Error("Interview connection closed."));
     this.dataChannel?.close();
     this.peerConnection?.close();
-    this.microphoneStream?.getTracks().forEach((track) => track.stop());
     this.dataChannel = null;
     this.peerConnection = null;
-    this.microphoneStream = null;
     this.pendingRemoteCandidates = [];
   }
 
@@ -259,6 +244,7 @@ export class WebRTCSessionService {
             type: "answer",
             sdp: String(answer.payload.sdp),
           });
+          this.eventHandler?.({ type: "state_change", state: "listening" });
 
           for (const candidate of this.pendingRemoteCandidates.splice(0)) {
             await this.addRemoteCandidate(candidate);
