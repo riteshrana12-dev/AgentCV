@@ -1,0 +1,91 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="710" viewBox="0 0 1400 710" role="img" aria-labelledby="title description">
+  <title id="title">Resume optimization component architecture</title>
+  <desc id="description">Component-level flow from the resume upload UI through Node, FastAPI, Redis and an RQ worker, into the LangGraph resume pipeline, then back to saved reports and generated files.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#091222"/><stop offset="1" stop-color="#14223a"/></linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#58d9ff"/><stop offset="1" stop-color="#6481ff"/></linearGradient>
+    <marker id="arrow" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto"><path d="M0 0L9 4.5L0 9Z" fill="#70dfff"/></marker>
+  </defs>
+  <rect width="1400" height="710" rx="24" fill="url(#bg)"/>
+  <text x="42" y="55" fill="#f4f7ff" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="27" font-weight="700">Resume optimizer · component flow</text>
+  <text x="42" y="84" fill="#aab9d5" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="14">A background workflow separates long-running model work from the upload and report UI.</text>
+
+  <g font-family="Inter,Segoe UI,Arial,sans-serif">
+    <rect x="42" y="125" width="230" height="176" rx="16" fill="#142840" stroke="#315675"/>
+    <text x="62" y="158" fill="#f2f7ff" font-size="17" font-weight="700">1 · Next.js UI</text>
+    <text x="62" y="188" fill="#c0cee3" font-size="13">Resume + job description</text>
+    <text x="62" y="211" fill="#c0cee3" font-size="13">Progress via SSE</text>
+    <text x="62" y="234" fill="#c0cee3" font-size="13">ATS report + history</text>
+    <text x="62" y="268" fill="#82dcfa" font-size="11">ResumeOptimizer · ResumeReport</text>
+
+    <rect x="310" y="125" width="230" height="176" rx="16" fill="#142840" stroke="#315675"/>
+    <text x="330" y="158" fill="#f2f7ff" font-size="17" font-weight="700">2 · Express API</text>
+    <text x="330" y="188" fill="#c0cee3" font-size="13">Auth + multipart upload</text>
+    <text x="330" y="211" fill="#c0cee3" font-size="13">Create report record</text>
+    <text x="330" y="234" fill="#c0cee3" font-size="13">Callback + result validation</text>
+    <text x="330" y="268" fill="#82dcfa" font-size="11">Resume routes · Prisma</text>
+
+    <rect x="578" y="125" width="230" height="176" rx="16" fill="#142840" stroke="#315675"/>
+    <text x="598" y="158" fill="#f2f7ff" font-size="17" font-weight="700">3 · FastAPI</text>
+    <text x="598" y="188" fill="#c0cee3" font-size="13">Read original from storage</text>
+    <text x="598" y="211" fill="#c0cee3" font-size="13">Extract PDF / DOCX text</text>
+    <text x="598" y="234" fill="#c0cee3" font-size="13">Parse JD · enqueue job</text>
+    <text x="598" y="268" fill="#82dcfa" font-size="11">/resume/tailor_resume</text>
+
+    <rect x="846" y="125" width="210" height="176" rx="16" fill="#142840" stroke="#315675"/>
+    <text x="866" y="158" fill="#f2f7ff" font-size="17" font-weight="700">4 · Redis + RQ</text>
+    <text x="866" y="188" fill="#c0cee3" font-size="13">resume_tailoring queue</text>
+    <text x="866" y="211" fill="#c0cee3" font-size="13">Worker consumes task</text>
+    <text x="866" y="234" fill="#c0cee3" font-size="13">Keeps API responsive</text>
+    <text x="866" y="268" fill="#82dcfa" font-size="11">Separate Python process</text>
+
+    <rect x="1094" y="125" width="264" height="176" rx="16" fill="#142840" stroke="#315675"/>
+    <text x="1114" y="158" fill="#f2f7ff" font-size="17" font-weight="700">5 · RQ worker</text>
+    <text x="1114" y="188" fill="#c0cee3" font-size="13">Runs the LangGraph state flow</text>
+    <text x="1114" y="211" fill="#c0cee3" font-size="13">Uploads PDF / DOCX outputs</text>
+    <text x="1114" y="234" fill="#c0cee3" font-size="13">Posts result to Node callback</text>
+    <text x="1114" y="268" fill="#82dcfa" font-size="11">worker.py</text>
+  </g>
+  <path d="M272 212H300M540 212H568M808 212H836M1056 212H1084" stroke="#70dfff" stroke-width="2.5" marker-end="url(#arrow)"/>
+
+  <text x="42" y="354" fill="#dceaff" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="17" font-weight="700">LangGraph pipeline · each node updates shared resume state</text>
+  <g font-family="Inter,Segoe UI,Arial,sans-serif" text-anchor="middle">
+    <rect x="42" y="380" width="245" height="132" rx="15" fill="#132b42" stroke="#315b78"/>
+    <text x="164" y="414" fill="#8ce4ff" font-size="15" font-weight="700">ATS evaluator</text>
+    <text x="164" y="442" fill="#bdcde1" font-size="12">Keyword/format checks</text>
+    <text x="164" y="463" fill="#bdcde1" font-size="12">LLM evidence + baseline score</text>
+    <text x="164" y="489" fill="#8fa9c4" font-size="11">spaCy · RapidFuzz · Gemini</text>
+
+    <rect x="317" y="380" width="245" height="132" rx="15" fill="#132b42" stroke="#315b78"/>
+    <text x="439" y="414" fill="#8ce4ff" font-size="15" font-weight="700">Resume tailor</text>
+    <text x="439" y="442" fill="#bdcde1" font-size="12">Rewrites sections for target role</text>
+    <text x="439" y="463" fill="#bdcde1" font-size="12">Uses resume evidence + JD</text>
+    <text x="439" y="489" fill="#8fa9c4" font-size="11">Structured JSON output</text>
+
+    <rect x="592" y="380" width="245" height="132" rx="15" fill="#132b42" stroke="#315b78"/>
+    <text x="714" y="414" fill="#8ce4ff" font-size="15" font-weight="700">Bullets + project advice</text>
+    <text x="714" y="442" fill="#bdcde1" font-size="12">Suggests stronger evidence-backed bullets</text>
+    <text x="714" y="463" fill="#bdcde1" font-size="12">Can use public GitHub context</text>
+    <text x="714" y="489" fill="#8fa9c4" font-size="11">Does not invent experience</text>
+
+    <rect x="867" y="380" width="245" height="132" rx="15" fill="#132b42" stroke="#315b78"/>
+    <text x="989" y="414" fill="#8ce4ff" font-size="15" font-weight="700">Document generator</text>
+    <text x="989" y="442" fill="#bdcde1" font-size="12">PDF + DOCX resume</text>
+    <text x="989" y="463" fill="#bdcde1" font-size="12">Cover letter + cold outreach</text>
+    <text x="989" y="489" fill="#8fa9c4" font-size="11">Uploads files to Supabase</text>
+
+    <rect x="1142" y="380" width="216" height="132" rx="15" fill="#132b42" stroke="#315b78"/>
+    <text x="1250" y="414" fill="#8ce4ff" font-size="15" font-weight="700">ATS re-evaluator</text>
+    <text x="1250" y="442" fill="#bdcde1" font-size="12">Scores tailored document</text>
+    <text x="1250" y="463" fill="#bdcde1" font-size="12">Returns before/after scores</text>
+    <text x="1250" y="489" fill="#8fa9c4" font-size="11">Completes graph run</text>
+  </g>
+  <path d="M287 446H307M562 446H582M837 446H857M1112 446H1132" stroke="#70dfff" stroke-width="2.3" marker-end="url(#arrow)"/>
+
+  <rect x="42" y="548" width="1316" height="112" rx="16" fill="#101d30" stroke="#29425f"/>
+  <text x="66" y="580" fill="#f1f5ff" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="15" font-weight="700">Completion path</text>
+  <text x="66" y="608" fill="#bdcde1" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="13">Generated documents → Supabase Storage</text>
+  <text x="66" y="632" fill="#bdcde1" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="13">Worker callback → Node validates and saves analysis in PostgreSQL → SSE reports completion → UI shows report and history</text>
+  <text x="1334" y="580" text-anchor="end" fill="#85dfff" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="12">Files: object storage</text>
+  <text x="1334" y="608" text-anchor="end" fill="#85dfff" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="12">Reports: relational DB</text>
+</svg>
