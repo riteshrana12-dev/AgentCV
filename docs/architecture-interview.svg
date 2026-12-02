@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="760" viewBox="0 0 1400 760" role="img" aria-labelledby="title description">
+  <title id="title">Live interview component architecture</title>
+  <desc id="description">Interview setup flows from Next.js through Node to FastAPI. Live Opus audio flows over WebRTC to the Node peer, then WebSocket to the Python agent, where VAD, transcription, language model response, and speech synthesis run. Transcript and session events return to the browser and are persisted.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0d1021"/><stop offset="1" stop-color="#211b3b"/></linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#c08cff"/><stop offset="1" stop-color="#777aff"/></linearGradient>
+    <marker id="arrow" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto"><path d="M0 0L9 4.5L0 9Z" fill="#c08cff"/></marker>
+    <marker id="arrow-green" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto"><path d="M0 0L9 4.5L0 9Z" fill="#7de9c1"/></marker>
+  </defs>
+  <rect width="1400" height="760" rx="24" fill="url(#bg)"/>
+  <text x="42" y="55" fill="#f5f4ff" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="27" font-weight="700">Mock interview · component flow</text>
+  <text x="42" y="84" fill="#b8b2d5" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="14">Separate the browser's real-time media path from the AI processing and UI event path.</text>
+
+  <text x="42" y="132" fill="#d9c4ff" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="16" font-weight="700">A · Create the session</text>
+  <g font-family="Inter,Segoe UI,Arial,sans-serif">
+    <rect x="42" y="151" width="300" height="110" rx="15" fill="#211e3c" stroke="#554c7c"/>
+    <text x="64" y="185" fill="#f4f1ff" font-size="16" font-weight="700">Next.js setup form</text>
+    <text x="64" y="212" fill="#c8c2df" font-size="12">Resume · JD · role · level · type · duration</text>
+    <text x="64" y="235" fill="#c8c2df" font-size="12">Create interview session request</text>
+    <rect x="428" y="151" width="360" height="110" rx="15" fill="#211e3c" stroke="#554c7c"/>
+    <text x="450" y="185" fill="#f4f1ff" font-size="16" font-weight="700">Node / Express interview API</text>
+    <text x="450" y="212" fill="#c8c2df" font-size="12">Authenticate · save session in PostgreSQL</text>
+    <text x="450" y="235" fill="#c8c2df" font-size="12">Forward resume + JD for text extraction</text>
+    <rect x="874" y="151" width="450" height="110" rx="15" fill="#211e3c" stroke="#554c7c"/>
+    <text x="896" y="185" fill="#f4f1ff" font-size="16" font-weight="700">FastAPI session preparation</text>
+    <text x="896" y="212" fill="#c8c2df" font-size="12">Extract PDF/DOCX resume text · parse job description</text>
+    <text x="896" y="235" fill="#c8c2df" font-size="12">Return context used to tailor interviewer questions</text>
+  </g>
+  <path d="M342 205H418M788 205H864" stroke="#c08cff" stroke-width="2.4" marker-end="url(#arrow)"/>
+
+  <text x="42" y="310" fill="#d9c4ff" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="16" font-weight="700">B · Run the live interview</text>
+  <g font-family="Inter,Segoe UI,Arial,sans-serif">
+    <rect x="42" y="331" width="290" height="218" rx="16" fill="#211e3c" stroke="#554c7c"/>
+    <text x="64" y="368" fill="#f4f1ff" font-size="17" font-weight="700">Browser interview room</text>
+    <text x="64" y="399" fill="#c8c2df" font-size="13">getUserMedia microphone track</text>
+    <text x="64" y="423" fill="#c8c2df" font-size="13">WebRTC Opus media track</text>
+    <text x="64" y="447" fill="#c8c2df" font-size="13">Data channel: transcript, status, timer</text>
+    <text x="64" y="471" fill="#c8c2df" font-size="13">Mic disabled while agent speaks</text>
+    <text x="64" y="514" fill="#a79cc8" font-size="11">REST signaling · ICE candidates · STUN</text>
+
+    <rect x="390" y="331" width="300" height="218" rx="16" fill="#211e3c" stroke="#554c7c"/>
+    <text x="412" y="368" fill="#f4f1ff" font-size="17" font-weight="700">Node WebRTC bridge</text>
+    <text x="412" y="399" fill="#c8c2df" font-size="13">Werift peer connection</text>
+    <text x="412" y="423" fill="#c8c2df" font-size="13">Relays Opus packets and agent events</text>
+    <text x="412" y="447" fill="#c8c2df" font-size="13">Queues events until data channel opens</text>
+    <text x="412" y="471" fill="#c8c2df" font-size="13">Persists transcript turns and status</text>
+    <text x="412" y="514" fill="#a79cc8" font-size="11">Authenticated REST signaling routes</text>
+
+    <rect x="748" y="331" width="270" height="218" rx="16" fill="#211e3c" stroke="#554c7c"/>
+    <text x="770" y="368" fill="#f4f1ff" font-size="17" font-weight="700">FastAPI agent session</text>
+    <text x="770" y="399" fill="#c8c2df" font-size="13">Internal WebSocket connection</text>
+    <text x="770" y="423" fill="#c8c2df" font-size="13">Session state + duration timer</text>
+    <text x="770" y="447" fill="#c8c2df" font-size="13">Silero VAD detects speech turns</text>
+    <text x="770" y="471" fill="#c8c2df" font-size="13">Shared interview prompt + context</text>
+    <text x="770" y="514" fill="#a79cc8" font-size="11">Async session/turn orchestrator</text>
+
+    <rect x="1076" y="331" width="248" height="218" rx="16" fill="#211e3c" stroke="#554c7c"/>
+    <text x="1098" y="368" fill="#f4f1ff" font-size="17" font-weight="700">Speech + response</text>
+    <text x="1098" y="399" fill="#c8c2df" font-size="13">PyAV: decode Opus, resample PCM</text>
+    <text x="1098" y="423" fill="#c8c2df" font-size="13">Groq Whisper: transcribe</text>
+    <text x="1098" y="447" fill="#c8c2df" font-size="13">Groq LLM → Gemini fallback</text>
+    <text x="1098" y="471" fill="#c8c2df" font-size="13">Groq TTS → Edge TTS fallback</text>
+    <text x="1098" y="514" fill="#a79cc8" font-size="11">Agent text + generated speech</text>
+  </g>
+
+  <path d="M332 420H380" stroke="#c08cff" stroke-width="2.5" marker-end="url(#arrow)"/>
+  <text x="356" y="407" text-anchor="middle" fill="#d9c4ff" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="10">WebRTC</text>
+  <path d="M390 474H342" stroke="#7de9c1" stroke-width="2" marker-end="url(#arrow-green)"/>
+  <text x="366" y="493" text-anchor="middle" fill="#9af0d2" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="9">events + audio</text>
+  <path d="M690 420H738" stroke="#c08cff" stroke-width="2.5" marker-end="url(#arrow)"/>
+  <text x="714" y="407" text-anchor="middle" fill="#d9c4ff" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="10">WebSocket</text>
+  <path d="M748 474H700" stroke="#7de9c1" stroke-width="2" marker-end="url(#arrow-green)"/>
+  <text x="724" y="493" text-anchor="middle" fill="#9af0d2" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="9">response</text>
+  <path d="M1018 420H1066" stroke="#c08cff" stroke-width="2.5" marker-end="url(#arrow)"/>
+  <text x="1042" y="407" text-anchor="middle" fill="#d9c4ff" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="9">audio/text</text>
+  <path d="M1076 474H1028" stroke="#7de9c1" stroke-width="2" marker-end="url(#arrow-green)"/>
+  <text x="1052" y="493" text-anchor="middle" fill="#9af0d2" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="9">transcript</text>
+
+  <rect x="42" y="595" width="1282" height="116" rx="16" fill="#15192f" stroke="#40395f"/>
+  <text x="66" y="630" fill="#f4f1ff" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="15" font-weight="700">What uses each channel?</text>
+  <text x="66" y="660" fill="#c8c2df" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="13">WebRTC media track: candidate and agent audio. WebRTC data channel: transcript, listening/speaking state, timer, and control events.</text>
+  <text x="66" y="684" fill="#c8c2df" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="13">Node ↔ Python WebSocket: internal audio-frame and agent-event bridge. PostgreSQL: session metadata and persisted transcript turns.</text>
+</svg>
