@@ -6,8 +6,6 @@ import { EventHandler, InterviewEvent } from "@/types/interview";
 
 import { AudioPlayerService } from "@/services/audioPlayer.service";
 
-import { AudioCaptureService } from "@/services/audioCapture.service";
-
 import { WebRTCSessionService } from "@/services/webrtcSession.service";
 
 const FRAME_TYPE_AUDIO_OUT = 0x02;
@@ -17,10 +15,7 @@ export function useInterviewAudio(onEvent: EventHandler) {
 
   const playerRef = useRef(new AudioPlayerService());
 
-  const captureRef = useRef(new AudioCaptureService());
-
   const onEventRef = useRef(onEvent);
-  const audioReceivedRef = useRef(false);
   const acceptAgentAudioRef = useRef(false);
   const sessionActiveRef = useRef(false);
   const fallbackDoneRef = useRef<Promise<void>>(Promise.resolve());
@@ -45,32 +40,17 @@ export function useInterviewAudio(onEvent: EventHandler) {
     }
 
     captureActiveRef.current = true;
-
-    try {
-      await captureRef.current.start((pcmBytes) => {
-        if (!micEnabledRef.current || !candidateListeningRef.current || agentSpeakingRef.current) {
-          return;
-        }
-
-        socketRef.current.sendAudio(pcmBytes);
-        onEventRef.current({
-          type: "audio_chunk_sent",
-          bytes: pcmBytes.byteLength,
-        });
-      });
-    } catch (error) {
-      captureActiveRef.current = false;
-      throw error;
-    }
+    socketRef.current.setMicrophoneEnabled(true);
   }, []);
 
   const stopMicCapture = useCallback(async () => {
     if (!captureActiveRef.current) {
+      socketRef.current.setMicrophoneEnabled(false);
       return;
     }
 
     captureActiveRef.current = false;
-    await captureRef.current.stop();
+    socketRef.current.setMicrophoneEnabled(false);
   }, []);
 
   const resumeListeningAfterPlayback = useCallback(async () => {
@@ -106,6 +86,7 @@ export function useInterviewAudio(onEvent: EventHandler) {
         candidateListeningRef.current = true;
         void startMicCapture();
       }
+      onEventRef.current({ type: "agent_audio_activity", playing: false });
     };
     finishFallbackRef.current = (resumeMic) => finish(resumeMic);
 
@@ -113,6 +94,9 @@ export function useInterviewAudio(onEvent: EventHandler) {
     utterance.lang = "en-US";
     utterance.rate = 1;
     utterance.pitch = 1;
+    utterance.onstart = () => {
+      onEventRef.current({ type: "agent_audio_activity", playing: true });
+    };
     utterance.onend = () => finish(true);
     utterance.onerror = () => finish(true);
     window.speechSynthesis.speak(utterance);
@@ -121,6 +105,12 @@ export function useInterviewAudio(onEvent: EventHandler) {
   useEffect(() => {
     onEventRef.current = onEvent;
   }, [onEvent]);
+
+  useEffect(() => {
+    return playerRef.current.subscribePlaybackState((playing) => {
+      onEventRef.current({ type: "agent_audio_activity", playing });
+    });
+  }, []);
 
   const handleTransportEvent = useCallback((event: InterviewEvent) => {
     if (event.type === "transport_error") {
@@ -176,7 +166,6 @@ export function useInterviewAudio(onEvent: EventHandler) {
         }
 
         if (parsed.type === "agent_text") {
-          audioReceivedRef.current = false;
           acceptAgentAudioRef.current = true;
           agentSpeakingRef.current = true;
           candidateListeningRef.current = false;
@@ -214,7 +203,6 @@ export function useInterviewAudio(onEvent: EventHandler) {
     if (frameType === FRAME_TYPE_AUDIO_OUT) {
       if (!acceptAgentAudioRef.current) return;
       acceptAgentAudioRef.current = false;
-      audioReceivedRef.current = true;
       agentSpeakingRef.current = true;
       window.speechSynthesis?.cancel();
       finishFallbackRef.current(false);
@@ -264,6 +252,9 @@ export function useInterviewAudio(onEvent: EventHandler) {
       window.speechSynthesis.cancel();
     }
     await stopMicCapture();
+    // Give the final WebRTC media packets time to reach Node before the stop
+    // command travels over the separate data channel.
+    await new Promise((resolve) => window.setTimeout(resolve, 250));
     await socketRef.current.stopAndWait();
   }, [stopMicCapture]);
 
