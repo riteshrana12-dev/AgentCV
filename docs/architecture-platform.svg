@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="850" viewBox="0 0 1400 850" role="img" aria-labelledby="title description">
+  <title id="title">AgentCV shared tools and service boundaries</title>
+  <desc id="description">Tool responsibilities and the distinct work handled by the Next.js frontend, Express backend, FastAPI AI API, RQ worker, and managed data and AI providers.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#081720"/><stop offset="1" stop-color="#142d35"/></linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#75edc1"/><stop offset="1" stop-color="#55d6ef"/></linearGradient>
+  </defs>
+  <rect width="1400" height="850" rx="24" fill="url(#bg)"/>
+  <text x="42" y="55" fill="#f4fffc" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="27" font-weight="700">AgentCV · shared platform components</text>
+  <text x="42" y="84" fill="#a9c6c1" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="14">The workflows share infrastructure and providers, but keep separate orchestration paths.</text>
+
+  <text x="42" y="132" fill="#8df0cc" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="17" font-weight="700">Tools · purpose and scope</text>
+  <g font-family="Inter,Segoe UI,Arial,sans-serif">
+    <rect x="42" y="151" width="638" height="88" rx="14" fill="#142a32" stroke="#2d5555"/>
+    <text x="66" y="181" fill="#b6ffe4" font-size="15" font-weight="700">LangGraph · resume optimization only</text>
+    <text x="66" y="207" fill="#bfd5d1" font-size="13">Moves shared resume state through evaluation → tailor → rewrite → generate → re-evaluate.</text>
+
+    <rect x="720" y="151" width="638" height="88" rx="14" fill="#142a32" stroke="#2d5555"/>
+    <text x="744" y="181" fill="#b6ffe4" font-size="15" font-weight="700">Redis + RQ · background resume jobs</text>
+    <text x="744" y="207" fill="#bfd5d1" font-size="13">Queues longer resume tasks; the RQ worker consumes them outside the HTTP request.</text>
+
+    <rect x="42" y="257" width="638" height="88" rx="14" fill="#142a32" stroke="#2d5555"/>
+    <text x="66" y="287" fill="#b6ffe4" font-size="15" font-weight="700">WebRTC + Werift · browser live media</text>
+    <text x="66" y="313" fill="#bfd5d1" font-size="13">Browser sends audio on a media track; a Node peer relays media and data-channel events.</text>
+
+    <rect x="720" y="257" width="638" height="88" rx="14" fill="#142a32" stroke="#2d5555"/>
+    <text x="744" y="287" fill="#b6ffe4" font-size="15" font-weight="700">WebSocket (`ws`) · Node-to-Python bridge</text>
+    <text x="744" y="313" fill="#bfd5d1" font-size="13">Carries internal interview audio frames, initialization context, and agent events.</text>
+
+    <rect x="42" y="363" width="638" height="88" rx="14" fill="#142a32" stroke="#2d5555"/>
+    <text x="66" y="393" fill="#b6ffe4" font-size="15" font-weight="700">PyAV + Silero VAD + ONNX Runtime</text>
+    <text x="66" y="419" fill="#bfd5d1" font-size="13">Decode Opus, resample audio, and detect candidate speech turns in the AI service.</text>
+
+    <rect x="720" y="363" width="638" height="88" rx="14" fill="#142a32" stroke="#2d5555"/>
+    <text x="744" y="393" fill="#b6ffe4" font-size="15" font-weight="700">spaCy + RapidFuzz · deterministic resume signals</text>
+    <text x="744" y="419" fill="#bfd5d1" font-size="13">Match terms and identify formatting gaps alongside language-model analysis.</text>
+
+    <rect x="42" y="469" width="638" height="88" rx="14" fill="#142a32" stroke="#2d5555"/>
+    <text x="66" y="499" fill="#b6ffe4" font-size="15" font-weight="700">Groq + Gemini · model providers</text>
+    <text x="66" y="525" fill="#bfd5d1" font-size="13">Groq handles speech and can serve interview LLM requests; Gemini is an LLM fallback.</text>
+
+    <rect x="720" y="469" width="638" height="88" rx="14" fill="#142a32" stroke="#2d5555"/>
+    <text x="744" y="499" fill="#b6ffe4" font-size="15" font-weight="700">Prisma/PostgreSQL + Supabase</text>
+    <text x="744" y="525" fill="#bfd5d1" font-size="13">Prisma persists relational records; Supabase provides identity integration and file storage.</text>
+  </g>
+
+  <text x="42" y="607" fill="#d8fff2" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="17" font-weight="700">Runtime services · what each one owns</text>
+  <g font-family="Inter,Segoe UI,Arial,sans-serif">
+    <rect x="42" y="628" width="310" height="172" rx="15" fill="#10242e" stroke="#2c5254"/>
+    <text x="64" y="663" fill="#f2fffb" font-size="16" font-weight="700">Next.js frontend</text>
+    <text x="64" y="693" fill="#bfd5d1" font-size="12">Pages, auth UI, resume upload</text>
+    <text x="64" y="715" fill="#bfd5d1" font-size="12">Reports/history and interview room</text>
+    <text x="64" y="737" fill="#bfd5d1" font-size="12">Browser media, transcript, timer</text>
+    <text x="64" y="773" fill="#79dcbc" font-size="11">User-facing application</text>
+
+    <rect x="382" y="628" width="310" height="172" rx="15" fill="#10242e" stroke="#2c5254"/>
+    <text x="404" y="663" fill="#f2fffb" font-size="16" font-weight="700">Node / Express API</text>
+    <text x="404" y="693" fill="#bfd5d1" font-size="12">Auth, REST APIs, uploads</text>
+    <text x="404" y="715" fill="#bfd5d1" font-size="12">WebRTC peer and Python bridge</text>
+    <text x="404" y="737" fill="#bfd5d1" font-size="12">Callbacks and Prisma persistence</text>
+    <text x="404" y="773" fill="#79dcbc" font-size="11">Application/backend boundary</text>
+
+    <rect x="722" y="628" width="310" height="172" rx="15" fill="#10242e" stroke="#2c5254"/>
+    <text x="744" y="663" fill="#f2fffb" font-size="16" font-weight="700">Python / FastAPI AI API</text>
+    <text x="744" y="693" fill="#bfd5d1" font-size="12">Resume parse/enqueue endpoints</text>
+    <text x="744" y="715" fill="#bfd5d1" font-size="12">Real-time interview WebSocket</text>
+    <text x="744" y="737" fill="#bfd5d1" font-size="12">Speech + AI orchestration</text>
+    <text x="744" y="773" fill="#79dcbc" font-size="11">AI request and session service</text>
+
+    <rect x="1062" y="628" width="296" height="172" rx="15" fill="#10242e" stroke="#2c5254"/>
+    <text x="1084" y="663" fill="#f2fffb" font-size="16" font-weight="700">Python RQ worker</text>
+    <text x="1084" y="693" fill="#bfd5d1" font-size="12">Consumes queued resume work</text>
+    <text x="1084" y="715" fill="#bfd5d1" font-size="12">Runs LangGraph and exports files</text>
+    <text x="1084" y="737" fill="#bfd5d1" font-size="12">Calls the Node result callback</text>
+    <text x="1084" y="773" fill="#79dcbc" font-size="11">Separate background process</text>
+  </g>
+</svg>
