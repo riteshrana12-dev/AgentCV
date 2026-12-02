@@ -50,6 +50,37 @@ The AI service decodes incoming Opus audio, resamples it for speech processing, 
   <img src="./docs/architecture.svg" alt="Detailed AgentCV architecture split into the resume workflow, interview workflow, shared tools, and service responsibilities" width="100%" />
 </p>
 
+## Feature-level architecture diagrams
+
+The system overview above shows how the services connect. These diagrams break the product down by feature and show the components and handoffs inside each workflow.
+
+### Resume optimization
+
+Follow the upload from the Next.js form through the Express API, FastAPI, Redis/RQ, and the LangGraph nodes. The completion path shows where reports and generated files are stored and how the UI learns that processing is finished.
+
+<p align="center">
+  <a href="./docs/architecture-resume.svg"><img src="./docs/architecture-resume.svg" alt="Resume optimization components: upload UI, Node API, FastAPI, Redis and RQ worker, LangGraph pipeline, callbacks, storage, and report UI" width="100%" /></a>
+</p>
+<p align="center"><a href="./docs/architecture-resume.svg">Open the resume architecture full size</a></p>
+
+### Live interview
+
+The interview diagram separates session setup from the real-time turn loop and labels the browser-to-Node WebRTC path, the Node-to-Python WebSocket bridge, speech processing, model fallbacks, and the return path to the candidate.
+
+<p align="center">
+  <a href="./docs/architecture-interview.svg"><img src="./docs/architecture-interview.svg" alt="Live interview components: setup API, WebRTC browser audio, Node peer bridge, Python agent, VAD, Whisper, LLM, TTS, transcript events, and persistence" width="100%" /></a>
+</p>
+<p align="center"><a href="./docs/architecture-interview.svg">Open the interview architecture full size</a></p>
+
+### Shared tools and service responsibilities
+
+This diagram shows what each infrastructure tool does and the boundary between the Next.js app, Node API, FastAPI AI API, and background RQ worker.
+
+<p align="center">
+  <a href="./docs/architecture-platform.svg"><img src="./docs/architecture-platform.svg" alt="Shared platform tools and responsibilities of the frontend, Node API, Python AI API, and Python RQ worker" width="100%" /></a>
+</p>
+<p align="center"><a href="./docs/architecture-platform.svg">Open the platform architecture full size</a></p>
+
 ## Component-by-component walkthrough
 
 ### Resume optimization components
