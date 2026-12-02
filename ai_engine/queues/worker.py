@@ -38,12 +38,19 @@ def enqueue_resume_tailoring_task(state: dict, callback_url: str):
         "cover_letter": result_state["cover_letter"],
         "cold_email": result_state["cold_email"],
         "linkedin_message": result_state["linkedin_message"],
-        "generated_docx_url": result_state["generated_docx_url"],
-        "generated_pdf_url": result_state["generated_pdf_url"],
+        # These names are part of the Node callback contract.
+        "tailoredResumeUrlDocx": result_state["generated_docx_url"],
+        "tailoredResumeUrlPdf": result_state["generated_pdf_url"],
     }
 
     headers = {"x-worker-secret": os.getenv("WORKER_SECRET")}
     response = requests.post(callback_url, json=payload, headers=headers, timeout=30)
+    if not response.ok:
+        logger.error(
+            "Resume callback rejected (status=%s): %s",
+            response.status_code,
+            response.text[:2000],
+        )
     response.raise_for_status()
 
 
