@@ -1,0 +1,378 @@
+import WebSocket, { type RawData } from "ws";
+import {
+  RTCPeerConnection,
+  RTCDataChannel,
+  RTCIceCandidate,
+  RTCSessionDescription,
+} from "werift";
+import type { RTCIceCandidateInit } from "werift";
+import Client from "../config/prismaClient";
+import { clearWebRTCSignals, storeWebRTCSignal } from "./signalStore";
+
+export type InterviewSessionInit = {
+  resumeText?: string | null;
+  jd?: string | null;
+  position?: string | null;
+  companyName?: string | null;
+  difficulty?: string | null;
+  interviewType?: string | null;
+  focusAreas?: string[] | string | null;
+  duration?: number | null;
+};
+
+type QueuedMessage = { data: string | Buffer; binary: boolean };
+
+export type PeerBridge = {
+  sessionId: string;
+  peer: RTCPeerConnection;
+  aiSocket: WebSocket | null;
+  dataChannel: RTCDataChannel | null;
+  peerId: string;
+  remoteDescriptionSet: boolean;
+  pendingRemoteCandidates: RTCIceCandidateInit[];
+  pendingAiMessages: QueuedMessage[];
+  pendingClientMessages: QueuedMessage[];
+  persistenceQueue: Promise<void>;
+  started: boolean;
+  ended: boolean;
+  closing: boolean;
+};
+
+const bridgeBySession = new Map<string, PeerBridge>();
+const MAX_QUEUED_MESSAGES = 256;
+const OPUS_FRAME_HEADER_BYTES = 7;
+
+function enqueuePersistence(bridge: PeerBridge, task: () => Promise<void>) {
+  bridge.persistenceQueue = bridge.persistenceQueue
+    .catch((error) => {
+      console.error(`Prior interview persistence failed for ${bridge.sessionId}:`, error);
+    })
+    .then(task)
+    .catch((error) => {
+      console.error(`Interview persistence failed for ${bridge.sessionId}:`, error);
+    });
+}
+
+function buildAiInitPayload(session: InterviewSessionInit) {
+  return {
+    type: "init",
+    context: {
+      resume_text: session.resumeText ?? "",
+      jd_text: session.jd ?? "",
+      position: session.position ?? "",
+      company_name: session.companyName ?? "",
+      difficulty: session.difficulty ?? "mid",
+      interview_type: session.interviewType ?? "mixed",
+      focus_areas: Array.isArray(session.focusAreas)
+        ? session.focusAreas.join(", ")
+        : session.focusAreas ?? "",
+      duration_minutes: session.duration ?? 15,
+    },
+  };
+}
+
+function sendDataChannelMessage(bridge: PeerBridge, message: QueuedMessage) {
+  if (!bridge.dataChannel || bridge.dataChannel.readyState !== "open") {
+    if (bridge.pendingAiMessages.length >= MAX_QUEUED_MESSAGES) {
+      bridge.pendingAiMessages.shift();
+    }
+    bridge.pendingAiMessages.push(message);
+    return;
+  }
+
+  bridge.dataChannel.send(message.data);
+}
+
+function forwardAiMessage(bridge: PeerBridge, data: RawData, isBinary: boolean) {
+  if (isBinary) {
+    const binary = Array.isArray(data)
+      ? Buffer.concat(data)
+      : Buffer.isBuffer(data)
+        ? data
+        : Buffer.from(data);
+    sendDataChannelMessage(bridge, { data: binary, binary: true });
+    return;
+  }
+
+  const text = data.toString();
+  let event: { type?: string; state?: string; idx?: number; role?: string; text?: string } | null = null;
+  try {
+    event = JSON.parse(text);
+  } catch {
+    // Non-JSON AI messages are still relayed to the browser.
+  }
+
+  if (event?.type === "state_change" && event.state === "preparing") {
+    bridge.started = true;
+    enqueuePersistence(bridge, async () => {
+      await Client.interviewSession.update({
+        where: { id: bridge.sessionId },
+        data: { status: "in_progress" },
+      });
+    });
+  }
+
+  if (
+    event?.type === "persist_turn" &&
+    Number.isInteger(event.idx) &&
+    (event.role === "user" || event.role === "agent") &&
+    typeof event.text === "string"
+  ) {
+    enqueuePersistence(bridge, async () => {
+      await Client.interviewTurn.create({
+        data: {
+          sessionId: bridge.sessionId,
+          idx: event!.idx!,
+          role: event!.role as "user" | "agent",
+          text: event!.text!,
+          tsMs: BigInt(Date.now()),
+        },
+      });
+    });
+  }
+
+  if (event?.type === "ended") {
+    bridge.ended = true;
+    enqueuePersistence(bridge, async () => {
+      await Client.interviewSession.update({
+        where: { id: bridge.sessionId },
+        data: { status: "completed", endedAt: new Date() },
+      });
+    });
+  }
+
+  if (!event?.type?.startsWith("persist_")) {
+    sendDataChannelMessage(bridge, { data: text, binary: false });
+  }
+}
+
+function sendToAi(bridge: PeerBridge, message: QueuedMessage) {
+  if (bridge.aiSocket?.readyState === WebSocket.OPEN) {
+    bridge.aiSocket.send(message.data, { binary: message.binary });
+    return;
+  }
+
+  if (bridge.pendingClientMessages.length >= MAX_QUEUED_MESSAGES) {
+    bridge.pendingClientMessages.shift();
+  }
+  bridge.pendingClientMessages.push(message);
+}
+
+function connectAiSocket(bridge: PeerBridge, session: InterviewSessionInit) {
+  const aiEngineBaseUrl = (
+    process.env.AI_ENGINE_WS_URL ?? "ws://127.0.0.1:8000/interview/ws"
+  ).replace(/\/$/, "");
+  const aiSocket = new WebSocket(
+    `${aiEngineBaseUrl}/${encodeURIComponent(bridge.sessionId)}`,
+  );
+  bridge.aiSocket = aiSocket;
+
+  aiSocket.on("open", () => {
+    aiSocket.send(JSON.stringify(buildAiInitPayload(session)));
+    for (const queued of bridge.pendingClientMessages.splice(0)) {
+      aiSocket.send(queued.data, { binary: queued.binary });
+    }
+  });
+
+  aiSocket.on("message", (data, isBinary) => {
+    forwardAiMessage(bridge, data, isBinary);
+  });
+
+  aiSocket.on("error", (error) => {
+    console.error(`AI interview socket error for ${bridge.sessionId}:`, error);
+  });
+
+  aiSocket.on("close", () => {
+    if (!bridge.ended && !bridge.closing) {
+      sendDataChannelMessage(bridge, {
+        data: JSON.stringify({
+          type: "error",
+          detail: "The AI interview connection closed unexpectedly.",
+        }),
+        binary: false,
+      });
+      setTimeout(() => destroyBranch(bridge.sessionId), 1000);
+    }
+  });
+}
+
+function forwardOpusPacket(bridge: PeerBridge, packet: Buffer, sequenceNumber: number, timestamp: number) {
+  const framedPacket = Buffer.allocUnsafe(OPUS_FRAME_HEADER_BYTES + packet.length);
+  framedPacket[0] = 0x03; // AUDIO_OPUS_IN
+  framedPacket.writeUInt16BE(sequenceNumber, 1);
+  framedPacket.writeUInt32BE(timestamp >>> 0, 3);
+  packet.copy(framedPacket, OPUS_FRAME_HEADER_BYTES);
+  sendToAi(bridge, { data: framedPacket, binary: true });
+}
+
+function attachRemoteAudioTrack(bridge: PeerBridge, track: import("werift").MediaStreamTrack) {
+  if (track.kind !== "audio") return;
+  const codec = track.codec?.mimeType?.toLowerCase();
+  if (codec && codec !== "audio/opus") {
+    console.error(`Unsupported interview audio codec for ${bridge.sessionId}: ${codec}`);
+    return;
+  }
+
+  track.onReceiveRtp.subscribe((packet) => {
+    if (bridge.closing || bridge.ended) return;
+    forwardOpusPacket(
+      bridge,
+      packet.payload,
+      packet.header.sequenceNumber,
+      packet.header.timestamp,
+    );
+  });
+}
+
+function attachDataChannel(bridge: PeerBridge, channel: RTCDataChannel) {
+  bridge.dataChannel = channel;
+
+  channel.onopen = () => {
+    for (const queued of bridge.pendingAiMessages.splice(0)) {
+      channel.send(queued.data);
+    }
+  };
+
+  channel.onmessage = (event: { data: string | Buffer | ArrayBufferView | ArrayBuffer }) => {
+    const payload = event.data;
+    if (typeof payload === "string") {
+      sendToAi(bridge, { data: payload, binary: false });
+      return;
+    }
+
+    const buffer = Buffer.isBuffer(payload)
+      ? payload
+      : ArrayBuffer.isView(payload)
+        ? Buffer.from(payload.buffer, payload.byteOffset, payload.byteLength)
+        : Buffer.from(payload as ArrayBuffer);
+    sendToAi(bridge, { data: buffer, binary: true });
+  };
+
+  channel.onclose = () => destroyBranch(bridge.sessionId);
+  channel.onerror = (error) => {
+    console.error(`WebRTC data channel error for ${bridge.sessionId}:`, error);
+  };
+}
+
+export async function handleWebRTCSignal(
+  sessionId: string,
+  peerId: string,
+  type: "offer" | "answer" | "candidate",
+  payload: Record<string, unknown> | null,
+  session: InterviewSessionInit,
+) {
+  let bridge = bridgeBySession.get(sessionId);
+
+  if (!bridge) {
+    const peer = new RTCPeerConnection({
+      iceServers: [{ urls: "stun:stun.l.google.com:19302" }],
+    });
+    bridge = {
+      sessionId,
+      peer,
+      aiSocket: null,
+      dataChannel: null,
+      peerId,
+      remoteDescriptionSet: false,
+      pendingRemoteCandidates: [],
+      pendingAiMessages: [],
+      pendingClientMessages: [],
+      persistenceQueue: Promise.resolve(),
+      started: true,
+      ended: false,
+      closing: false,
+    };
+    bridgeBySession.set(sessionId, bridge);
+    connectAiSocket(bridge, session);
+
+    peer.onicecandidate = (event) => {
+      if (!event.candidate) return;
+      storeWebRTCSignal(sessionId, peerId, "candidate", {
+        candidate: event.candidate.toJSON(),
+      });
+    };
+
+    peer.ondatachannel = (event) => attachDataChannel(bridge!, event.channel);
+    peer.ontrack = (event) => attachRemoteAudioTrack(bridge!, event.track);
+
+    peer.connectionStateChange.subscribe((state) => {
+      if (state === "failed" || state === "closed") {
+        destroyBranch(sessionId);
+      }
+    });
+  }
+
+  if (bridge.peerId !== peerId) {
+    throw new Error("This interview session already has an active WebRTC peer.");
+  }
+
+  if (type === "offer") {
+    const sdp = payload?.sdp;
+    if (typeof sdp !== "string") throw new Error("WebRTC offer is missing SDP.");
+
+    bridge.started = true;
+    await bridge.peer.setRemoteDescription(new RTCSessionDescription(sdp, "offer"));
+    bridge.remoteDescriptionSet = true;
+
+    for (const candidate of bridge.pendingRemoteCandidates.splice(0)) {
+      await bridge.peer.addIceCandidate(new RTCIceCandidate(candidate));
+    }
+
+    const answer = await bridge.peer.createAnswer();
+    await bridge.peer.setLocalDescription(answer);
+    storeWebRTCSignal(sessionId, peerId, "answer", {
+      sdp: answer.sdp,
+      type: answer.type,
+    });
+    return;
+  }
+
+  if (type === "candidate") {
+    const candidate = payload?.candidate as RTCIceCandidateInit | undefined;
+    if (!candidate) return;
+
+    if (bridge.remoteDescriptionSet) {
+      await bridge.peer.addIceCandidate(new RTCIceCandidate(candidate));
+    } else {
+      bridge.pendingRemoteCandidates.push(candidate);
+    }
+    return;
+  }
+
+  if (type === "answer") {
+    const sdp = payload?.sdp;
+    if (typeof sdp === "string") {
+      await bridge.peer.setRemoteDescription(new RTCSessionDescription(sdp, "answer"));
+    }
+  }
+}
+
+export function destroyBranch(sessionId: string, peerId?: string) {
+  const bridge = bridgeBySession.get(sessionId);
+  if (!bridge || bridge.closing || (peerId && bridge.peerId !== peerId)) return;
+
+  bridge.closing = true;
+  bridgeBySession.delete(sessionId);
+  clearWebRTCSignals(sessionId, bridge.peerId);
+  if (bridge.dataChannel?.readyState === "open") bridge.dataChannel.close();
+  if (bridge.peer.connectionState !== "closed") bridge.peer.close();
+  if (
+    bridge.aiSocket &&
+    (bridge.aiSocket.readyState === WebSocket.OPEN ||
+      bridge.aiSocket.readyState === WebSocket.CONNECTING)
+  ) {
+    bridge.aiSocket.close();
+  }
+
+  void bridge.persistenceQueue
+    .catch((error) => console.error(`Interview persistence failed for ${sessionId}:`, error))
+    .then(async () => {
+      if (bridge.started && !bridge.ended) {
+        await Client.interviewSession.update({
+          where: { id: sessionId },
+          data: { status: "abandoned", endedAt: new Date() },
+        });
+      }
+    })
+    .catch((error) => console.error(`Interview cleanup failed for ${sessionId}:`, error));
+}
