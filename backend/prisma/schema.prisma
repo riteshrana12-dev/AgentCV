@@ -82,7 +82,6 @@ model Suggestion {
   projectSuggestionAdvice String
   matchedSkills           String[]
   missingSkills           Json
-  analysis                Json?
   resumeId                String   @unique
   resume                  Resume   @relation(fields: [resumeId], references: [id], onDelete: Cascade)
 }

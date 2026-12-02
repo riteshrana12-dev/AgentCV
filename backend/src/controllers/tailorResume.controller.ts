@@ -1,5 +1,4 @@
 import { Request, Response } from "express";
-import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import client from "../config/prismaClient";
 
@@ -83,8 +82,8 @@ const tailorResumeSchema = z.object({
   cover_letter: z.string(),
   cold_email: z.string(),
   linkedin_message: z.string(),
-  tailoredResumeUrlDocx: z.url(),
-  tailoredResumeUrlPdf: z.url(),
+  generated_docx_url: z.string().url(),
+  generated_pdf_url: z.string().url(),
 });
 
 const tailorResumeResult = async (req: Request, res: Response) => {
@@ -116,65 +115,44 @@ const tailorResumeResult = async (req: Request, res: Response) => {
       cover_letter,
       cold_email,
       linkedin_message,
-      tailoredResumeUrlDocx,
-      tailoredResumeUrlPdf,
+      generated_docx_url,
+      generated_pdf_url,
     } = parseResult.data;
 
-    const analysis = {
-      score_breakdown,
-      tailored_score_breakdown,
-      weak_verbs,
-      formatting_alerts,
-      requirement_analysis,
-      experience_evidence,
-      curation_signals,
-      strategic_recommendation,
-    } satisfies Prisma.InputJsonObject;
+    await client.resume.update({
+      where: { id: resume_id },
+      data: {
+        status: "finished",
+        atsScore: ats_score,
+        tailoredAtsScore: tailored_ats_score,
+        tailoredResumeUrlPdf: generated_pdf_url,
+        tailoreResumeUrlDocx: generated_docx_url,
+      },
+    });
 
-    const resumeResult = await client.$transaction(async (transaction) => {
-      const updatedResume = await transaction.resume.update({
-        where: { id: resume_id },
-        data: {
-          atsScore: ats_score,
-          tailoredAtsScore: tailored_ats_score,
-          tailoredResumeUrlPdf,
-          tailoreResumeUrlDocx: tailoredResumeUrlDocx,
-        },
-      });
-
-      await transaction.suggestion.upsert({
-        where: { resumeId: resume_id },
-        update: {
-          coverLetter: cover_letter,
-          coldEmail: cold_email,
-          linkedinMessage: linkedin_message,
-          tailoredBulletsPoints: tailored_bullets,
-          projectRecommendation: project_recommendation_type,
-          projectSuggestionAdvice: project_advice_message,
-          matchedSkills: matched_skills,
-          missingSkills: missing_skills,
-          analysis,
-        },
-        create: {
-          resumeId: resume_id,
-          coverLetter: cover_letter,
-          coldEmail: cold_email,
-          linkedinMessage: linkedin_message,
-          tailoredBulletsPoints: tailored_bullets,
-          projectRecommendation: project_recommendation_type,
-          projectSuggestionAdvice: project_advice_message,
-          matchedSkills: matched_skills,
-          missingSkills: missing_skills,
-          analysis,
-        },
-      });
-
-      await transaction.resume.update({
-        where: { id: resume_id },
-        data: { status: "finished" },
-      });
-
-      return updatedResume;
+    await client.suggestion.upsert({
+      where: { resumeId: resume_id },
+      update: {
+        coverLetter: cover_letter,
+        coldEmail: cold_email,
+        linkedinMessage: linkedin_message,
+        tailoredBulletsPoints: tailored_bullets,
+        projectRecommendation: project_recommendation_type,
+        projectSuggestionAdvice: project_advice_message,
+        matchedSkills: matched_skills,
+        missingSkills: missing_skills,
+      },
+      create: {
+        resumeId: resume_id,
+        coverLetter: cover_letter,
+        coldEmail: cold_email,
+        linkedinMessage: linkedin_message,
+        tailoredBulletsPoints: tailored_bullets,
+        projectRecommendation: project_recommendation_type,
+        projectSuggestionAdvice: project_advice_message,
+        matchedSkills: matched_skills,
+        missingSkills: missing_skills,
+      },
     });
 
     return res.status(200).json({
@@ -198,9 +176,8 @@ const tailorResumeResult = async (req: Request, res: Response) => {
         cover_letter,
         cold_email,
         linkedin_message,
-        tailoredResumeUrlDocx: tailoredResumeUrlDocx,
-        tailoredResumeUrlPdf: tailoredResumeUrlPdf,
-        originalResumeUrl: resumeResult.originalResumeUrl,
+        generated_docx_url,
+        generated_pdf_url,
       },
     });
   } catch (err: any) {

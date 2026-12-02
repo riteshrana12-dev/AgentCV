@@ -10,21 +10,19 @@ const tailorResumeEventStream = async (req: Request, res: Response) => {
     const resumeId = req.params.id;
     res.write(`data: ${JSON.stringify({ status: "connected" })}\n\n`);
     const interval = setInterval(async () => {
-      const resume = await Client.resume.findFirst({
-        where: { id: resumeId as string, userId: req.userId! },
+      const resume = await Client.resume.findUnique({
+        where: { id: resumeId as string },
         include: {
           suggestion: {
             select: {
               id: true,
               coverLetter: true,
-              coldEmail: true,
               linkedinMessage: true,
               tailoredBulletsPoints: true,
               projectRecommendation: true,
               projectSuggestionAdvice: true,
               matchedSkills: true,
               missingSkills: true,
-              analysis: true,
             },
           },
         },
