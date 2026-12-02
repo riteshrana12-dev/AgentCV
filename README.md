@@ -1,147 +1,163 @@
-# ⚡ ATS Optimization Engine (`ai-engine`)
+# AgentCV
 
-> **Work In Progress** 🚧  
-> _This microservice is currently under active development and testing. Core workflows, schemas, and node logic are continuously being optimized for production deployment._
+<div align="center">
 
----
+### Your AI workspace for stronger applications and interview practice
 
-## 📌 Project Overview
+Tailor a resume to a role, review the ATS analysis, prepare with a voice-based mock interview, and revisit saved application work in one place.
 
-The **ATS Optimization Engine** is an asynchronous, high-performance AI microservice designed to evaluate, optimize, and generate job application packages. Built on **FastAPI**, **LangGraph**, and **Gemini 2.5 Flash**, the system accepts candidate resumes alongside target job descriptions to produce tailored resume bullets, skill gap analyses, outreach collateral, and interactive interview preparation workflows.
+![Next.js](https://img.shields.io/badge/Next.js-16-black?logo=next.js)
+![React](https://img.shields.io/badge/React-19-149eca?logo=react)
+![Node.js](https://img.shields.io/badge/Node.js-22%2B-43853d?logo=nodedotjs)
+![Python](https://img.shields.io/badge/Python-FastAPI-3776ab?logo=python)
+![WebRTC](https://img.shields.io/badge/Voice-WebRTC-6c5ce7)
+![Status](https://img.shields.io/badge/Status-Deployment%20in%20progress-f0a33a)
+[![LinkedIn](https://img.shields.io/badge/LinkedIn-Connect-0A66C2?logo=linkedin)](https://www.linkedin.com/in/ritesh-rana12)
 
-To ensure production scalability and security, all incoming document files (`.pdf`, `.docx`, `.doc`) are processed entirely **in-memory** from cloud storage, avoiding local disk writes and transient file artifacts.
+<br>
 
----
+<img src="https://readme-typing-svg.demolab.com?font=Inter&weight=600&size=23&duration=2800&pause=900&color=7DDCFF&center=true&vCenter=true&width=820&height=48&lines=Tailor+your+resume+for+the+role;Practice+with+a+real-time+voice+interviewer;Keep+your+career+prep+in+one+workspace" alt="Animated AgentCV feature tagline" />
 
-## 🔑 Key Capabilities
-
-- **In-Memory Byte Processing**: Directly reads and parses document buffers retrieved from Supabase Storage without writing files to local disk storage.
-- **Hybrid ATS Evaluation**: Combines deterministic natural language processing (`spaCy`, `rapidfuzz`) for exact keyword and formatting extraction with **Gemini 2.5 Flash** for deep semantic resume-to-JD matching.
-- **3-Node Agentic Pipeline**:
-  - **Node 1 (Evaluator)**: Performs requirement extraction, missing skill identification, and calculates a multi-factor composite ATS score.
-  - **Node 2 (Rewriter)**: Tailors bullet points without hallucinating candidate details, incorporating live candidate GitHub repository analysis for technical skill alignment.
-  - **Node 3 (Generator)**: Produces job-specific cover letters, cold emails, and LinkedIn outreach messages while streaming newly formatted DOCX and PDF resume files back to cloud storage.
-- **Targeted Interview Agent**: Dynamically generates tailored technical, behavioral, and gap-focused interview questions derived directly from the evaluation node's output.
-- **Asynchronous Task Architecture**: Offloads heavy LLM and graph execution to a dedicated **Redis RQ** worker queue, returning results asynchronously via webhooks.
-- **Stateless Authentication**: Validates Google OAuth ID tokens directly via `google-auth` for secure, stateless service-to-service communication.
+</div>
 
 ---
 
-## 🎯 Interview Agent Integration
+> **Project status:** Deployment is in progress. The core resume and voice interview workflows are being prepared while interview evaluation reports and stronger runtime resilience are under development.
 
-Beyond static document generation, the system features an **Interview Agent** designed to prepare candidates for real-world screening calls:
+## What AgentCV does
 
-- **Gap-Targeted Questions**: Analyzes the candidate's `truly_missing` and `partially_supported` skills to formulate technical probing questions standard interviewers will likely ask.
-- **Behavioral & STAR Preparation**: Generates scenario-based questions built around the candidate's verified `experience_evidence` to help frame responses using the STAR method.
-- **JD-Specific Technical Deep-Dives**: Extracts core architectural and tool-specific requirements from the Job Description to simulate role-specific technical rounds.
-- **Constructive Feedback & Scoring**: Evaluates candidate mock responses, pinpointing weak explanations, technical inaccuracies, or areas needing stronger evidence.
+AgentCV brings two career workflows together:
 
----
+| Workspace | What you can do |
+| --- | --- |
+| **Resume optimizer** | Upload a resume and job description, review ATS and skill analysis, generate a tailored resume, and create role-specific application messages. |
+| **Mock interview** | Set the role, interview style, level, and duration, then practice with a voice-based interviewer grounded in your resume and the job description. |
+| **History** | Return to saved resume analyses and review the generated documents and recommendations. |
 
-## 🛠 Tech Stack
+### Resume workflow
 
-- **Framework**: FastAPI (Python 3.11+)
-- **Agentic Orchestration**: LangGraph, LangChain Core
-- **Language Model**: Google GenAI SDK (`gemini-2.5-flash`)
-- **NLP & Text Normalization**: spaCy, RapidFuzz
-- **Background Processing**: Redis, Redis RQ
-- **Cloud Storage & Auth**: Supabase Storage (`supabase-py`), Google OAuth (`google-auth`)
-- **Document Exporting**: `python-docx`, ReportLab
+The resume pipeline combines deterministic checks with language-model analysis. It extracts text from PDF and Word documents, compares the resume with the target job description, and returns ATS scores, matched and missing skills, evidence, formatting alerts, and recommendations. It can also produce tailored resume content, PDF/DOCX documents, a cover letter, a cold email, and a LinkedIn message.
 
----
+Resume work runs asynchronously: the Python service queues longer jobs in Redis/RQ, and the worker sends the completed result to the Node API. Generated documents and uploaded files use Supabase Storage; report data is saved in PostgreSQL and can be reviewed later.
 
-## 📋 Active Development Roadmap
+### Voice interview workflow
 
-- [x] In-memory PDF/DOCX byte extraction and line normalization pipeline
-- [x] Deterministic spaCy keyword engine + LLM evaluation node
-- [x] 3-Node sequential LangGraph workflow execution engine
-- [x] Background job processing queue with Redis RQ & webhooks
-- [x] Direct binary document export (PDF/DOCX) to Supabase Storage
-- [ ] Interview Agent workflow integration and interactive session state
-- [ ] Comprehensive unit and integration test suite for agent state transitions
-- [ ] API rate-limiting middleware and enhanced request validation
-- [ ] Memory optimization for spaCy NLP pipelines under high concurrent load
+The browser captures microphone audio as a WebRTC media track. WebRTC carries the live media between the browser and the Node peer. Interview state, transcript updates, timers, and other UI events travel over the WebRTC data channel. Node relays the session to the Python interview agent over an internal WebSocket connection.
 
----
+The AI service decodes incoming Opus audio, resamples it for speech processing, uses Silero VAD to detect speech turns, and sends audio to Groq Whisper for transcription. The interviewer uses the supplied resume and job context to ask adaptive questions. Generated speech uses Groq TTS when configured, with Edge TTS as a speech-output fallback.
 
-## 📄 License
+<p align="center">
+  <img src="./docs/architecture.svg" alt="AgentCV architecture: Next.js browser, Express and WebRTC backend, FastAPI AI engine, speech pipeline, PostgreSQL, and Supabase Storage" width="100%" />
+</p>
 
-Internal Proprietary — All rights reserved.
+## How the technology fits
 
-source venv/bin/activate
-uvicorn ai_engine.main:app --reload --host 0.0.0.0 --port 8000
+| Technology | Where it is used | Why it is used |
+| --- | --- | --- |
+| **Next.js, React, TypeScript** | Web application | Builds the responsive product UI and typed pages for authentication, interviews, and resume history. |
+| **Tailwind CSS, shadcn/ui, Base UI, Lucide** | Frontend design system | Provides reusable accessible controls, consistent layouts, and a visual foundation without rebuilding common UI primitives. |
+| **Zustand** | Frontend state | Shares interview setup, authentication, and resume workflow state across pages. |
+| **Recharts, docx-preview, Sonner** | Frontend features | Visualizes analysis, previews Word documents, and shows application feedback. |
+| **Node.js, Express, TypeScript** | Backend API | Handles authentication, resume uploads, session creation, REST endpoints, WebRTC signaling, and persistence. |
+| **Werift and WebRTC** | Node interview media bridge | Lets the server participate as a WebRTC peer and relay browser audio and interview events. |
+| **WebSocket (`ws`)** | Node-to-AI connection | Bridges the Node interview peer to the Python agent and forwards audio frames and agent events. |
+| **Python, FastAPI** | AI service | Hosts resume-processing APIs and the real-time interview agent. |
+| **LangGraph, Google GenAI, Groq** | AI workflows | Orchestrates resume analysis and interview turns; Groq is used for speech services and can provide the interview LLM, with Gemini as an LLM fallback. |
+| **Groq Whisper, Edge TTS** | Interview speech | Transcribes candidate speech and supplies a fallback speech synthesis provider. |
+| **PyAV, Silero VAD, ONNX Runtime** | Interview audio processing | Decodes Opus, resamples audio, and detects candidate speech turns. |
+| **spaCy, RapidFuzz** | Resume analysis | Adds deterministic skill and keyword matching alongside semantic model analysis. |
+| **Redis and RQ** | Resume background jobs | Keeps longer resume tailoring work off the interactive request path. |
+| **PostgreSQL and Prisma** | Application data | Stores users, resume analyses, interview sessions, and conversation turns with typed database access. |
+| **Supabase Auth and Storage** | Identity and files | Supports social sign-in and stores uploaded resumes and generated documents. |
 
+## Repository layout
+
+```text
+frontend/   Next.js application, UI components, interview client, and resume history
+backend/    Express API, Prisma schema, auth, resume endpoints, and WebRTC bridge
+ai_engine/  FastAPI service, resume graph, interview agent, speech, and background worker
+```
+
+## Run locally
+
+### Requirements
+
+- Node.js **22 or newer**
+- Python **3.12**
+- PostgreSQL and Redis
+- Supabase project credentials
+- A model provider key for the workflows you want to run (Gemini and/or Groq)
+
+### Configure environment
+
+Use the example files as a guide and create local environment files. Keep credentials out of Git.
+
+| Service | Template | Local file |
+| --- | --- | --- |
+| Frontend | `frontend/.env.example` | `frontend/.env.local` |
+| Node API | `backend/.env.example` | `backend/.env` |
+| AI service and worker | `ai_engine/.env.example` | `ai_engine/.env` |
+
+Set the database, Redis, Supabase, frontend/API origins, and AI provider values required by your environment. For a non-local setup, configure the backend's AI service URL and the frontend API URL to point at the deployed services.
+
+### Start the services
+
+Run each service in its own terminal from the repository root (or adjust paths for your shell):
+
+```powershell
+# Terminal 1: Python AI API
+.\ai_engine\venv\Scripts\Activate.ps1
+python -m uvicorn ai_engine.main:app --reload --host 0.0.0.0 --port 8000
+
+# Terminal 2: resume background worker
+.\ai_engine\venv\Scripts\Activate.ps1
 rq worker resume_tailoring
 
-File "/usr/lib/python3.12/asyncio/base*events.py", line 687, in run_until_complete
-return future.result()
-^^^^^^^^^^^^^^^
-File "/mnt/c/Users/Ritesh Rana/Desktop/AgentCV/ai_engine/venv/lib/python3.12/site-packages/langgraph/pregel/main.py", line 4090, in ainvoke
-async for chunk in self.astream(
-File "/mnt/c/Users/Ritesh Rana/Desktop/AgentCV/ai_engine/venv/lib/python3.12/site-packages/langgraph/pregel/main.py", line 3440, in astream
-async for * in runner.atick(
-File "/mnt/c/Users/Ritesh Rana/Desktop/AgentCV/ai_engine/venv/lib/python3.12/site-packages/langgraph/pregel/\_runner.py", line 396, in atick
-await arun_with_retry(
-File "/mnt/c/Users/Ritesh Rana/Desktop/AgentCV/ai_engine/venv/lib/python3.12/site-packages/langgraph/pregel/\_retry.py", line 744, in arun_with_retry
-return await task.proc.ainvoke(task.input, config)
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-File "/mnt/c/Users/Ritesh Rana/Desktop/AgentCV/ai_engine/venv/lib/python3.12/site-packages/langgraph/\_internal/\_runnable.py", line 756, in ainvoke
-input = await asyncio.create_task(
-^^^^^^^^^^^^^^^^^^^^^^^^^^
-File "/mnt/c/Users/Ritesh Rana/Desktop/AgentCV/ai_engine/venv/lib/python3.12/site-packages/langgraph/\_internal/\_runnable.py", line 522, in ainvoke
-ret = await self.afunc(*args, \*\*kwargs)
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-File "/mnt/c/Users/Ritesh Rana/Desktop/AgentCV/ai_engine/venv/lib/python3.12/site-packages/langchain_core/runnables/config.py", line 707, in run_in_executor
-return await asyncio.get_running_loop().run_in_executor(
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-File "/usr/lib/python3.12/concurrent/futures/thread.py", line 58, in run
-result = self.fn(*self.args, **self.kwargs)
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-File "/mnt/c/Users/Ritesh Rana/Desktop/AgentCV/ai_engine/venv/lib/python3.12/site-packages/langchain_core/runnables/config.py", line 698, in wrapper
-return func(\*args, **kwargs)
-^^^^^^^^^^^^^^^^^^^^^
-File "/mnt/c/Users/Ritesh Rana/Desktop/AgentCV/ai_engine/agents/nodes/tailor_resume.py", line 50, in tailor_resume_node
-response = client.models.generate_content(
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-File "/mnt/c/Users/Ritesh Rana/Desktop/AgentCV/ai_engine/venv/lib/python3.12/site-packages/google/genai/models.py", line 6270, in generate_content
-response = self.\_generate_content(
-^^^^^^^^^^^^^^^^^^^^^^^
-File "/mnt/c/Users/Ritesh Rana/Desktop/AgentCV/ai_engine/venv/lib/python3.12/site-packages/google/genai/models.py", line 4707, in \_generate_content
-response = self.\_api_client.request(
-^^^^^^^^^^^^^^^^^^^^^^^^^
-File "/mnt/c/Users/Ritesh Rana/Desktop/AgentCV/ai_engine/venv/lib/python3.12/site-packages/google/genai/\_api_client.py", line 1747, in request
-response = self.\_request(http_request, http_options, stream=False)
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-File "/mnt/c/Users/Ritesh Rana/Desktop/AgentCV/ai_engine/venv/lib/python3.12/site-packages/google/genai/\_api_client.py", line 1534, in \_request
-return self.\_retry(self.\_request_once, http_request, stream) # type: ignore[no-any-return]
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-File "/mnt/c/Users/Ritesh Rana/Desktop/AgentCV/ai_engine/venv/lib/python3.12/site-packages/tenacity/**init**.py", line 470, in **call**
-do = self.iter(retry_state=retry_state)
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-File "/mnt/c/Users/Ritesh Rana/Desktop/AgentCV/ai_engine/venv/lib/python3.12/site-packages/tenacity/**init**.py", line 371, in iter
-result = action(retry_state)
-^^^^^^^^^^^^^^^^^^^
-File "/mnt/c/Users/Ritesh Rana/Desktop/AgentCV/ai_engine/venv/lib/python3.12/site-packages/tenacity/**init**.py", line 413, in exc_check
-raise retry_exc.reraise()
-^^^^^^^^^^^^^^^^^^^
-File "/mnt/c/Users/Ritesh Rana/Desktop/AgentCV/ai_engine/venv/lib/python3.12/site-packages/tenacity/**init**.py", line 184, in reraise
-raise self.last_attempt.result()
-^^^^^^^^^^^^^^^^^^^^^^^^^^
-File "/usr/lib/python3.12/concurrent/futures/\_base.py", line 449, in result
-return self.**get_result()
-^^^^^^^^^^^^^^^^^^^
-File "/usr/lib/python3.12/concurrent/futures/\_base.py", line 401, in **get_result
-raise self.\_exception
-File "/mnt/c/Users/Ritesh Rana/Desktop/AgentCV/ai_engine/venv/lib/python3.12/site-packages/tenacity/**init**.py", line 473, in **call**
-result = fn(\*args, \*\*kwargs)
-^^^^^^^^^^^^^^^^^^^
-File "/mnt/c/Users/Ritesh Rana/Desktop/AgentCV/ai_engine/venv/lib/python3.12/site-packages/google/genai/\_api_client.py", line 1511, in \_request_once
-errors.APIError.raise_for_response(response)
-File "/mnt/c/Users/Ritesh Rana/Desktop/AgentCV/ai_engine/venv/lib/python3.12/site-packages/google/genai/errors.py", line 173, in raise_for_response
-cls.raise_error(response.status_code, response_json, response)
-File "/mnt/c/Users/Ritesh Rana/Desktop/AgentCV/ai_engine/venv/lib/python3.12/site-packages/google/genai/errors.py", line 204, in raise_error
-raise ServerError(status_code, response_json, response)
-google.genai.errors.ServerError: 503 UNAVAILABLE. {'error': {'code': 503, 'message': 'This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.', 'status': 'UNAVAILABLE'}}
-During task with name 'tailor_resume' and id '93edb7eb-b1ec-9f99-7245-f83e9e573c3a'
+# Terminal 3: Node API
+cd backend
+npm install
+npm run dev
 
-21:45:18 Worker d11afa47ae4d4da0920997987a2037be: cleaning registries for queue: resume_tailoring
+# Terminal 4: Next.js frontend
+cd frontend
+npm install
+npm run dev
+```
+
+Apply the Prisma migrations for your database before using database-backed features. The frontend development server defaults to `http://localhost:3000`; the Node API defaults to port `3001`, and the AI API defaults to port `8000`.
+
+## Current capabilities and work in progress
+
+### Available in the project
+
+- Email/password and Google/GitHub sign-in flows.
+- Resume upload and job-description-based tailoring.
+- ATS scores, skill matching, recommendations, generated application content, and PDF/DOCX links.
+- Saved resume analysis history and report views.
+- Configurable mock interview setup and real-time voice conversation over WebRTC.
+- Live interview state, transcript, and timer events through the WebRTC data channel.
+- Per-session interview turns persisted for later use.
+- LLM and speech-provider fallback paths for selected interview services.
+
+### In progress and planned
+
+- **Deployment is in progress.** Hosting configuration, production environment values, and service connectivity are being finalized.
+- **Interview evaluation report:** produce a post-interview summary with competency scores, evidence from the transcript, strengths, improvement areas, and actionable practice recommendations. This report is not yet presented as a completed feature.
+- **Resilient agent/provider failover:** expand the existing provider fallback paths into a clearer recovery strategy for model/API outages, including bounded retries, timeouts, and a user-friendly session recovery path.
+- **Interview quality controls:** validate report consistency against the transcript and avoid scoring unsupported claims.
+- **Operational readiness:** add automated flow coverage, structured monitoring, rate limits, and deployment health checks before production use.
+- **Candidate controls:** consider transcript export, session deletion, and clear retention settings for interview data.
+
+## Security and data
+
+- Keep API secrets in local environment files or the hosting provider's secret manager. Never commit actual `.env` files.
+- Resume and interview data can contain personal information. Configure storage access, retention, and production database permissions for your deployment.
+- OAuth provider secrets belong in Supabase provider settings; only public client configuration belongs in the frontend.
+
+## License
+
+Internal proprietary project. All rights reserved. See [`LICENSE`](LICENSE).
+
+## Connect
+
+[![LinkedIn profile](https://img.shields.io/badge/LinkedIn-Ritesh%20Rana-0A66C2?style=for-the-badge&logo=linkedin)](https://www.linkedin.com/in/ritesh-rana12)
