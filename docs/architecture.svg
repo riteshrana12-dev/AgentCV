@@ -1,190 +1,44 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="1900" viewBox="0 0 1500 1900" role="img" aria-labelledby="title description">
-  <title id="title">AgentCV component architecture</title>
-  <desc id="description">Detailed component diagrams for resume optimization and voice interviews, followed by shared tools and a responsibility breakdown of the frontend, Node API, Python AI API, and resume worker services.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="430" viewBox="0 0 1400 430" role="img" aria-labelledby="title description">
+  <title id="title">AgentCV system architecture overview</title>
+  <desc id="description">The Next.js browser uses REST and WebRTC to connect to a Node Express backend. Node connects to the FastAPI AI service over WebSocket and calls it for resume processing. Redis and RQ run resume jobs. PostgreSQL, Supabase Storage, and model providers support the services.</desc>
   <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#08101f"/><stop offset="1" stop-color="#121e36"/></linearGradient>
-    <linearGradient id="resume" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#58d9ff"/><stop offset="1" stop-color="#5684ff"/></linearGradient>
-    <linearGradient id="interview" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#bd8cff"/><stop offset="1" stop-color="#7d72ff"/></linearGradient>
-    <linearGradient id="shared" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#76edc1"/><stop offset="1" stop-color="#41cba0"/></linearGradient>
-    <marker id="arrow-blue" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto"><path d="M0 0L9 4.5L0 9Z" fill="#58d9ff"/></marker>
-    <marker id="arrow-violet" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto"><path d="M0 0L9 4.5L0 9Z" fill="#bd8cff"/></marker>
-    <marker id="arrow-green" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto"><path d="M0 0L9 4.5L0 9Z" fill="#76edc1"/></marker>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#08101f"/><stop offset="1" stop-color="#14213a"/></linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#58d9ff"/><stop offset=".5" stop-color="#9b8cff"/><stop offset="1" stop-color="#75edc1"/></linearGradient>
+    <marker id="arrow" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto"><path d="M0 0L9 4.5L0 9Z" fill="#8dcfff"/></marker>
   </defs>
+  <rect width="1400" height="430" rx="24" fill="url(#bg)"/>
+  <text x="44" y="58" fill="#f5f7ff" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="28" font-weight="700">System overview</text>
+  <text x="44" y="88" fill="#aab9d5" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="14">The browser, application API, AI service, worker, and managed infrastructure work together.</text>
+  <rect x="44" y="130" width="270" height="170" rx="18" fill="#14243a" stroke="#58d9ff" stroke-opacity=".7"/>
+  <text x="70" y="170" fill="#f4f7ff" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="20" font-weight="700">Next.js frontend</text>
+  <text x="70" y="204" fill="#c2d2e9" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="14">Resume optimizer + history</text>
+  <text x="70" y="230" fill="#c2d2e9" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="14">WebRTC interview room</text>
+  <text x="70" y="256" fill="#c2d2e9" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="14">Auth, transcript, status, timer</text>
 
-  <rect width="1500" height="1900" rx="30" fill="url(#bg)"/>
-  <circle cx="1330" cy="260" r="240" fill="#547bff" opacity=".06"/>
-  <circle cx="100" cy="1110" r="270" fill="#9865ff" opacity=".05"/>
+  <rect x="402" y="130" width="270" height="170" rx="18" fill="#1c203c" stroke="#aa8cff" stroke-opacity=".7"/>
+  <text x="428" y="170" fill="#f4f2ff" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="20" font-weight="700">Node / Express</text>
+  <text x="428" y="204" fill="#cec9e7" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="14">REST API + authentication</text>
+  <text x="428" y="230" fill="#cec9e7" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="14">WebRTC peer/media bridge</text>
+  <text x="428" y="256" fill="#cec9e7" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="14">Prisma persistence + callbacks</text>
 
-  <text x="58" y="70" fill="#f5f7ff" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="34" font-weight="700">AgentCV · component architecture</text>
-  <text x="58" y="105" fill="#a8b5d1" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="17">Two product workflows · shared platform tools · four runtime services</text>
+  <rect x="760" y="130" width="270" height="170" rx="18" fill="#15302e" stroke="#75edc1" stroke-opacity=".7"/>
+  <text x="786" y="170" fill="#f2fffa" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="20" font-weight="700">Python / FastAPI</text>
+  <text x="786" y="204" fill="#c2ded6" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="14">Resume parse + job queue</text>
+  <text x="786" y="230" fill="#c2ded6" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="14">Live interview AI endpoint</text>
+  <text x="786" y="256" fill="#c2ded6" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="14">Speech and model integrations</text>
 
-  <!-- RESUME FLOW -->
-  <rect x="38" y="140" width="1424" height="575" rx="24" fill="#0d192c" stroke="#58d9ff" stroke-opacity=".42" stroke-width="1.5"/>
-  <rect x="38" y="140" width="1424" height="8" rx="4" fill="url(#resume)"/>
-  <text x="68" y="190" fill="#7de3ff" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="24" font-weight="700">01 · Resume optimization</text>
-  <text x="68" y="218" fill="#a8b5d1" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="14">Upload → asynchronous analysis → generated documents → saved report and history</text>
+  <rect x="1118" y="130" width="238" height="170" rx="18" fill="#1e2a39" stroke="#6885a5" stroke-opacity=".8"/>
+  <text x="1142" y="170" fill="#f4f7ff" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="20" font-weight="700">RQ worker</text>
+  <text x="1142" y="204" fill="#c3cede" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="14">Redis-backed queue</text>
+  <text x="1142" y="230" fill="#c3cede" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="14">LangGraph resume flow</text>
+  <text x="1142" y="256" fill="#c3cede" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="14">Background document export</text>
 
-  <rect x="68" y="250" width="230" height="150" rx="16" fill="#13243b" stroke="#294564"/>
-  <text x="90" y="284" fill="#f4f7ff" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="18" font-weight="700">1. Frontend</text>
-  <text x="90" y="312" fill="#bac9e4" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="13">Resume + job description</text>
-  <text x="90" y="335" fill="#bac9e4" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="13">Upload · progress · report</text>
-  <text x="90" y="358" fill="#bac9e4" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="13">Saved analysis history</text>
+  <path d="M314 215H392M672 215H750M1030 215H1108" stroke="#8dcfff" stroke-width="2.6" marker-end="url(#arrow)"/>
+  <text x="353" y="196" text-anchor="middle" fill="#9be4ff" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="11">REST / WebRTC</text>
+  <text x="711" y="196" text-anchor="middle" fill="#d0bdff" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="11">WebSocket + REST</text>
+  <text x="1069" y="196" text-anchor="middle" fill="#a5efd8" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="11">Redis queue</text>
 
-  <rect x="340" y="250" width="250" height="150" rx="16" fill="#13243b" stroke="#294564"/>
-  <text x="362" y="284" fill="#f4f7ff" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="18" font-weight="700">2. Node API</text>
-  <text x="362" y="312" fill="#bac9e4" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="13">Authenticate and accept upload</text>
-  <text x="362" y="335" fill="#bac9e4" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="13">Store original · create report</text>
-  <text x="362" y="358" fill="#bac9e4" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="13">Receive worker callback</text>
-
-  <rect x="632" y="250" width="250" height="150" rx="16" fill="#13243b" stroke="#294564"/>
-  <text x="654" y="284" fill="#f4f7ff" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="18" font-weight="700">3. Python API</text>
-  <text x="654" y="312" fill="#bac9e4" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="13">Fetch resume bytes</text>
-  <text x="654" y="335" fill="#bac9e4" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="13">Extract PDF / DOCX text</text>
-  <text x="654" y="358" fill="#bac9e4" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="13">Parse JD · enqueue task</text>
-
-  <rect x="924" y="250" width="230" height="150" rx="16" fill="#13243b" stroke="#294564"/>
-  <text x="946" y="284" fill="#f4f7ff" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="18" font-weight="700">4. Redis + RQ</text>
-  <text x="946" y="312" fill="#bac9e4" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="13">Queue resume_tailoring</text>
-  <text x="946" y="335" fill="#bac9e4" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="13">Run long work off-request</text>
-  <text x="946" y="358" fill="#bac9e4" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="13">Worker executes the graph</text>
-
-  <rect x="1196" y="250" width="230" height="150" rx="16" fill="#13243b" stroke="#294564"/>
-  <text x="1218" y="284" fill="#f4f7ff" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="18" font-weight="700">5. RQ worker</text>
-  <text x="1218" y="312" fill="#bac9e4" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="13">Invoke LangGraph workflow</text>
-  <text x="1218" y="335" fill="#bac9e4" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="13">Upload generated files</text>
-  <text x="1218" y="358" fill="#bac9e4" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="13">POST result to Node</text>
-
-  <path d="M298 325H330" stroke="#58d9ff" stroke-width="2.5" marker-end="url(#arrow-blue)"/>
-  <path d="M590 325H622" stroke="#58d9ff" stroke-width="2.5" marker-end="url(#arrow-blue)"/>
-  <path d="M882 325H914" stroke="#58d9ff" stroke-width="2.5" marker-end="url(#arrow-blue)"/>
-  <path d="M1154 325H1186" stroke="#58d9ff" stroke-width="2.5" marker-end="url(#arrow-blue)"/>
-
-  <text x="68" y="438" fill="#dbe8ff" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="16" font-weight="700">LangGraph · sequential resume workflow</text>
-  <text x="1426" y="438" text-anchor="end" fill="#8ea1c4" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="12">Each node reads and updates shared AgentState</text>
-
-  <rect x="68" y="458" width="246" height="94" rx="14" fill="#142942" stroke="#315779"/>
-  <text x="191" y="489" text-anchor="middle" fill="#8fe7ff" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="14" font-weight="700">Evaluator</text>
-  <text x="191" y="514" text-anchor="middle" fill="#bdcce5" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="12">ATS baseline · evidence · gaps</text>
-  <rect x="340" y="458" width="246" height="94" rx="14" fill="#142942" stroke="#315779"/>
-  <text x="463" y="489" text-anchor="middle" fill="#8fe7ff" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="14" font-weight="700">Tailor resume</text>
-  <text x="463" y="514" text-anchor="middle" fill="#bdcce5" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="12">Rewrite sections for target JD</text>
-  <rect x="612" y="458" width="246" height="94" rx="14" fill="#142942" stroke="#315779"/>
-  <text x="735" y="489" text-anchor="middle" fill="#8fe7ff" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="14" font-weight="700">Bullets + project advice</text>
-  <text x="735" y="514" text-anchor="middle" fill="#bdcce5" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="12">Evidence-aware edits · GitHub context</text>
-  <rect x="884" y="458" width="246" height="94" rx="14" fill="#142942" stroke="#315779"/>
-  <text x="1007" y="489" text-anchor="middle" fill="#8fe7ff" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="14" font-weight="700">Generate documents</text>
-  <text x="1007" y="514" text-anchor="middle" fill="#bdcce5" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="12">PDF · DOCX · cover letter · outreach</text>
-  <rect x="1156" y="458" width="270" height="94" rx="14" fill="#142942" stroke="#315779"/>
-  <text x="1291" y="489" text-anchor="middle" fill="#8fe7ff" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="14" font-weight="700">Re-evaluate tailored resume</text>
-  <text x="1291" y="514" text-anchor="middle" fill="#bdcce5" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="12">Compare tailored ATS score to baseline</text>
-  <path d="M314 505H330M586 505H602M858 505H874M1130 505H1146" stroke="#58d9ff" stroke-width="2" marker-end="url(#arrow-blue)"/>
-
-  <rect x="68" y="577" width="1360" height="92" rx="15" fill="#101f32" stroke="#253d5a"/>
-  <text x="94" y="609" fill="#f3f6ff" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="14" font-weight="700">Results and persistence</text>
-  <text x="94" y="638" fill="#b8c7df" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="13">Worker callback → Node validates and saves report → PostgreSQL stores analysis → Supabase stores files → SSE updates the browser → history pages load saved results</text>
-
-  <!-- INTERVIEW FLOW -->
-  <rect x="38" y="745" width="1424" height="555" rx="24" fill="#11152d" stroke="#bd8cff" stroke-opacity=".45" stroke-width="1.5"/>
-  <rect x="38" y="745" width="1424" height="8" rx="4" fill="url(#interview)"/>
-  <text x="68" y="795" fill="#cfb2ff" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="24" font-weight="700">02 · Live voice interview</text>
-  <text x="68" y="823" fill="#a8b5d1" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="14">Session setup and signaling use authenticated REST; live voice uses WebRTC; Node bridges the agent over WebSocket.</text>
-
-  <rect x="68" y="855" width="250" height="190" rx="16" fill="#1a1d3b" stroke="#4d477b"/>
-  <text x="90" y="890" fill="#f5f4ff" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="18" font-weight="700">1. Interview UI</text>
-  <text x="90" y="919" fill="#c6c2e6" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="13">Resume · JD · role · level</text>
-  <text x="90" y="942" fill="#c6c2e6" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="13">WebRTC mic track</text>
-  <text x="90" y="965" fill="#c6c2e6" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="13">Transcript · status · timer</text>
-  <text x="90" y="1002" fill="#918ab7" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="11">Browser echo/noise controls enabled</text>
-
-  <rect x="360" y="855" width="270" height="190" rx="16" fill="#1a1d3b" stroke="#4d477b"/>
-  <text x="382" y="890" fill="#f5f4ff" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="18" font-weight="700">2. Node WebRTC bridge</text>
-  <text x="382" y="919" fill="#c6c2e6" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="13">Werift peer connection</text>
-  <text x="382" y="942" fill="#c6c2e6" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="13">Forward audio + data events</text>
-  <text x="382" y="965" fill="#c6c2e6" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="13">Persist turns and session state</text>
-  <text x="382" y="1002" fill="#918ab7" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="11">REST signal routes · WebSocket client</text>
-
-  <rect x="672" y="855" width="270" height="190" rx="16" fill="#1a1d3b" stroke="#4d477b"/>
-  <text x="694" y="890" fill="#f5f4ff" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="18" font-weight="700">3. Python interview agent</text>
-  <text x="694" y="919" fill="#c6c2e6" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="13">Decode Opus · resample PCM</text>
-  <text x="694" y="942" fill="#c6c2e6" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="13">Silero VAD ends candidate turns</text>
-  <text x="694" y="965" fill="#c6c2e6" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="13">Whisper transcribes speech</text>
-  <text x="694" y="1002" fill="#918ab7" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="11">Session state + shared interview prompt</text>
-
-  <rect x="984" y="855" width="442" height="190" rx="16" fill="#1a1d3b" stroke="#4d477b"/>
-  <text x="1008" y="890" fill="#f5f4ff" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="18" font-weight="700">4. Interview response pipeline</text>
-  <rect x="1008" y="912" width="118" height="52" rx="11" fill="#2a2448"/>
-  <text x="1067" y="934" text-anchor="middle" fill="#dfd1ff" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="12" font-weight="700">Groq Whisper</text>
-  <text x="1067" y="951" text-anchor="middle" fill="#aaa0ce" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="10">speech to text</text>
-  <rect x="1146" y="912" width="118" height="52" rx="11" fill="#2a2448"/>
-  <text x="1205" y="934" text-anchor="middle" fill="#dfd1ff" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="12" font-weight="700">LLM</text>
-  <text x="1205" y="951" text-anchor="middle" fill="#aaa0ce" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="10">Groq → Gemini</text>
-  <rect x="1284" y="912" width="118" height="52" rx="11" fill="#2a2448"/>
-  <text x="1343" y="934" text-anchor="middle" fill="#dfd1ff" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="12" font-weight="700">TTS</text>
-  <text x="1343" y="951" text-anchor="middle" fill="#aaa0ce" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="10">Groq → Edge</text>
-  <text x="1008" y="1002" fill="#c6c2e6" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="12">Question planning, follow-ups, and spoken responses</text>
-
-  <path d="M318 949H350" stroke="#bd8cff" stroke-width="2.5" marker-end="url(#arrow-violet)"/>
-  <text x="334" y="933" text-anchor="middle" fill="#d7c3ff" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="9">media</text>
-  <path d="M630 949H662" stroke="#bd8cff" stroke-width="2.5" marker-end="url(#arrow-violet)"/>
-  <text x="646" y="933" text-anchor="middle" fill="#d7c3ff" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="9">WebSocket</text>
-  <path d="M942 949H974" stroke="#bd8cff" stroke-width="2.5" marker-end="url(#arrow-violet)"/>
-  <text x="958" y="933" text-anchor="middle" fill="#d7c3ff" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="9">turn audio</text>
-
-  <rect x="68" y="1080" width="1358" height="90" rx="15" fill="#171a35" stroke="#39355c"/>
-  <text x="94" y="1112" fill="#f3f1ff" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="14" font-weight="700">Return path and session persistence</text>
-  <text x="94" y="1141" fill="#c2bedc" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="13">Agent text + generated audio → Node → WebRTC data channel + audio → browser · Node saves transcript turns and completion state in PostgreSQL</text>
-  <path d="M1210 1055V1070H500V1055" fill="none" stroke="#76edc1" stroke-width="2" marker-end="url(#arrow-green)"/>
-  <text x="854" y="1067" text-anchor="middle" fill="#9debd2" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="10">response and speech return via Node</text>
-
-  <rect x="68" y="1190" width="1358" height="70" rx="14" fill="#1c1c38" stroke="#403d64"/>
-  <text x="94" y="1218" fill="#eeeaff" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="13" font-weight="700">Important distinction</text>
-  <text x="94" y="1242" fill="#c2bedc" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="12">The interview agent uses its own async session/turn orchestrator; LangGraph is used for the resume workflow, not this live interview loop.</text>
-
-  <!-- SHARED TOOLS -->
-  <rect x="38" y="1330" width="1424" height="240" rx="24" fill="#0d1d2a" stroke="#76edc1" stroke-opacity=".4" stroke-width="1.5"/>
-  <rect x="38" y="1330" width="1424" height="8" rx="4" fill="url(#shared)"/>
-  <text x="68" y="1380" fill="#8af0cb" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="23" font-weight="700">03 · Shared tools and what they do</text>
-  <rect x="68" y="1405" width="420" height="64" rx="12" fill="#132b32"/>
-  <text x="88" y="1431" fill="#b8ffe6" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="14" font-weight="700">LangGraph</text>
-  <text x="88" y="1452" fill="#b2cec8" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="12">Runs resume analysis nodes in a defined stateful sequence.</text>
-  <rect x="510" y="1405" width="420" height="64" rx="12" fill="#132b32"/>
-  <text x="530" y="1431" fill="#b8ffe6" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="14" font-weight="700">Redis + RQ</text>
-  <text x="530" y="1452" fill="#b2cec8" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="12">Queues and runs resume jobs outside the API request.</text>
-  <rect x="952" y="1405" width="474" height="64" rx="12" fill="#132b32"/>
-  <text x="972" y="1431" fill="#b8ffe6" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="14" font-weight="700">WebRTC + WebSocket</text>
-  <text x="972" y="1452" fill="#b2cec8" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="12">WebRTC carries browser media; WebSocket bridges Node to Python.</text>
-  <rect x="68" y="1483" width="420" height="64" rx="12" fill="#132b32"/>
-  <text x="88" y="1509" fill="#b8ffe6" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="14" font-weight="700">PyAV + Silero VAD + Whisper</text>
-  <text x="88" y="1530" fill="#b2cec8" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="12">Decode/resample Opus, detect speech turns, and transcribe.</text>
-  <rect x="510" y="1483" width="420" height="64" rx="12" fill="#132b32"/>
-  <text x="530" y="1509" fill="#b8ffe6" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="14" font-weight="700">spaCy + RapidFuzz</text>
-  <text x="530" y="1530" fill="#b2cec8" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="12">Provide deterministic keyword, skill, and formatting signals.</text>
-  <rect x="952" y="1483" width="474" height="64" rx="12" fill="#132b32"/>
-  <text x="972" y="1509" fill="#b8ffe6" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="14" font-weight="700">Prisma/PostgreSQL · Supabase</text>
-  <text x="972" y="1530" fill="#b2cec8" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="12">Relational app data · authentication and document storage.</text>
-
-  <!-- MICROSERVICES -->
-  <rect x="38" y="1600" width="1424" height="260" rx="24" fill="#101a2d" stroke="#60769e" stroke-opacity=".42" stroke-width="1.5"/>
-  <text x="68" y="1650" fill="#d7e3ff" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="23" font-weight="700">04 · Services and responsibilities</text>
-  <rect x="68" y="1680" width="310" height="145" rx="15" fill="#17243b" stroke="#344767"/>
-  <text x="90" y="1715" fill="#f2f5ff" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="16" font-weight="700">Next.js frontend</text>
-  <text x="90" y="1744" fill="#b8c6df" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="12">Pages, forms, auth UI, resume reports,</text>
-  <text x="90" y="1765" fill="#b8c6df" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="12">WebRTC client, transcript and timers.</text>
-
-  <rect x="398" y="1680" width="310" height="145" rx="15" fill="#17243b" stroke="#344767"/>
-  <text x="420" y="1715" fill="#f2f5ff" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="16" font-weight="700">Node / Express API</text>
-  <text x="420" y="1744" fill="#b8c6df" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="12">Auth, upload/session APIs, WebRTC peer</text>
-  <text x="420" y="1765" fill="#b8c6df" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="12">bridge, callback handling and persistence.</text>
-
-  <rect x="728" y="1680" width="310" height="145" rx="15" fill="#17243b" stroke="#344767"/>
-  <text x="750" y="1715" fill="#f2f5ff" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="16" font-weight="700">Python / FastAPI AI API</text>
-  <text x="750" y="1744" fill="#b8c6df" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="12">Resume parsing/enqueue endpoints and</text>
-  <text x="750" y="1765" fill="#b8c6df" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="12">the real-time interview agent endpoint.</text>
-
-  <rect x="1058" y="1680" width="368" height="145" rx="15" fill="#17243b" stroke="#344767"/>
-  <text x="1080" y="1715" fill="#f2f5ff" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="16" font-weight="700">Python RQ worker process</text>
-  <text x="1080" y="1744" fill="#b8c6df" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="12">Consumes Redis resume jobs, runs LangGraph,</text>
-  <text x="1080" y="1765" fill="#b8c6df" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="12">uploads documents, calls back to Node.</text>
-
-  <text x="750" y="1880" text-anchor="middle" fill="#7989a7" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="12">Managed dependencies: PostgreSQL · Redis · Supabase · Groq · Google Gemini · Edge TTS</text>
+  <rect x="44" y="330" width="1312" height="58" rx="14" fill="#101d30" stroke="#293e5a"/>
+  <text x="700" y="365" text-anchor="middle" fill="#c4d3e9" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="14">Shared infrastructure: PostgreSQL + Prisma · Supabase Auth/Storage · Groq · Gemini · Edge TTS</text>
+  <rect x="44" y="130" width="1312" height="5" rx="2.5" fill="url(#accent)"/>
 </svg>
