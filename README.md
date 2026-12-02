@@ -47,28 +47,61 @@ The browser captures microphone audio as a WebRTC media track. WebRTC carries th
 The AI service decodes incoming Opus audio, resamples it for speech processing, uses Silero VAD to detect speech turns, and sends audio to Groq Whisper for transcription. The interviewer uses the supplied resume and job context to ask adaptive questions. Generated speech uses Groq TTS when configured, with Edge TTS as a speech-output fallback.
 
 <p align="center">
-  <img src="./docs/architecture.svg" alt="AgentCV architecture: Next.js browser, Express and WebRTC backend, FastAPI AI engine, speech pipeline, PostgreSQL, and Supabase Storage" width="100%" />
+  <img src="./docs/architecture.svg" alt="Detailed AgentCV architecture split into the resume workflow, interview workflow, shared tools, and service responsibilities" width="100%" />
 </p>
 
-## How the technology fits
+## Component-by-component walkthrough
 
-| Technology | Where it is used | Why it is used |
-| --- | --- | --- |
-| **Next.js, React, TypeScript** | Web application | Builds the responsive product UI and typed pages for authentication, interviews, and resume history. |
-| **Tailwind CSS, shadcn/ui, Base UI, Lucide** | Frontend design system | Provides reusable accessible controls, consistent layouts, and a visual foundation without rebuilding common UI primitives. |
-| **Zustand** | Frontend state | Shares interview setup, authentication, and resume workflow state across pages. |
-| **Recharts, docx-preview, Sonner** | Frontend features | Visualizes analysis, previews Word documents, and shows application feedback. |
-| **Node.js, Express, TypeScript** | Backend API | Handles authentication, resume uploads, session creation, REST endpoints, WebRTC signaling, and persistence. |
-| **Werift and WebRTC** | Node interview media bridge | Lets the server participate as a WebRTC peer and relay browser audio and interview events. |
-| **WebSocket (`ws`)** | Node-to-AI connection | Bridges the Node interview peer to the Python agent and forwards audio frames and agent events. |
-| **Python, FastAPI** | AI service | Hosts resume-processing APIs and the real-time interview agent. |
-| **LangGraph, Google GenAI, Groq** | AI workflows | Orchestrates resume analysis and interview turns; Groq is used for speech services and can provide the interview LLM, with Gemini as an LLM fallback. |
-| **Groq Whisper, Edge TTS** | Interview speech | Transcribes candidate speech and supplies a fallback speech synthesis provider. |
-| **PyAV, Silero VAD, ONNX Runtime** | Interview audio processing | Decodes Opus, resamples audio, and detects candidate speech turns. |
-| **spaCy, RapidFuzz** | Resume analysis | Adds deterministic skill and keyword matching alongside semantic model analysis. |
-| **Redis and RQ** | Resume background jobs | Keeps longer resume tailoring work off the interactive request path. |
-| **PostgreSQL and Prisma** | Application data | Stores users, resume analyses, interview sessions, and conversation turns with typed database access. |
-| **Supabase Auth and Storage** | Identity and files | Supports social sign-in and stores uploaded resumes and generated documents. |
+### Resume optimization components
+
+1. **Frontend:** collects the resume and job description, shows processing progress, renders the comparison/report, and opens saved history.
+2. **Node API:** authenticates the request, stores the original resume, creates the database record, and asks the Python API to start processing.
+3. **Python resume API:** reads file bytes from storage, extracts PDF/DOCX text, parses the job description, and enqueues the tailoring task.
+4. **Redis + RQ:** holds the task so multi-step model work can run outside the user's HTTP request.
+5. **RQ worker + LangGraph:** processes shared resume state through ATS evaluation, resume tailoring, evidence-aware bullet/project recommendations, document generation, and a final ATS re-evaluation.
+6. **Callback + storage:** the worker uploads PDF/DOCX files to Supabase Storage and posts the structured result to Node. Node validates and saves analysis and suggestions in PostgreSQL.
+7. **Results UI:** server-sent events (SSE) notify the browser when the report is ready; history routes fetch saved reports later.
+
+### Interview components
+
+1. **Session setup:** the frontend submits the candidate's resume, job description, role, interview type, difficulty, and duration to the authenticated Node API.
+2. **Session preparation:** Node creates the session, and FastAPI extracts the resume and job-description text for the interview context.
+3. **Browser-to-Node media:** the browser captures microphone audio and connects to Node using a WebRTC media track. REST endpoints exchange WebRTC signaling; the WebRTC data channel carries transcript, state, timer, and control events.
+4. **Node-to-agent bridge:** the Node WebRTC peer forwards framed audio and events to the Python interview agent over an internal WebSocket. Node also persists the transcript turns and session status.
+5. **Speech and turn handling:** PyAV decodes and resamples Opus audio; Silero VAD detects speech and turn completion; Groq Whisper transcribes candidate speech.
+6. **Interviewer response:** the interview agent uses the shared interview prompt and session context to plan questions and follow-ups. It sends transcript text and generated speech back through Node to the browser.
+
+The live interview uses its own asynchronous session/turn orchestrator. **LangGraph is used for the resume pipeline, not for the live interview loop.**
+
+## Tools and why they are used
+
+| Tool | What it does in AgentCV |
+| --- | --- |
+| **LangGraph** | Connects the resume evaluator, rewriter, generator, and re-evaluator into an explicit stateful workflow. |
+| **Redis + RQ** | Queues resume tailoring tasks and runs them in a worker process instead of blocking an API request. |
+| **spaCy + RapidFuzz** | Supplies deterministic resume/JD keyword and formatting signals that complement LLM analysis. |
+| **PyAV + Silero VAD + ONNX Runtime** | Decodes/resamples interview audio and detects candidate speech turns locally in the AI service. |
+| **Groq Whisper** | Converts completed/interim candidate audio segments into transcript text. |
+| **Groq + Gemini** | Generates interview questions and responses; the interview LLM path can fall back from Groq to Gemini. |
+| **Groq TTS + Edge TTS** | Generates agent speech, with Edge TTS as a fallback when Groq speech generation fails. |
+| **WebRTC + Werift** | Carries browser interview audio and data-channel events to/from the Node peer. |
+| **WebSocket (`ws`)** | Bridges the Node peer to the Python interview agent for audio frames and agent events. |
+| **Prisma + PostgreSQL** | Stores user, resume, report, session, and interview-turn records. |
+| **Supabase Auth + Storage** | Provides social identity integration and stores original and generated resume files. |
+| **Next.js + React + TypeScript** | Builds the typed browser application and its pages and client workflows. |
+| **Tailwind CSS + shadcn/ui + Base UI** | Provides reusable, accessible interface primitives and consistent styling. |
+| **Zustand** | Shares authentication, interview setup, and resume workflow state between frontend components. |
+| **Recharts + docx-preview + Sonner** | Visualizes report data, previews generated Word documents, and shows UI notifications. |
+
+## Microservices and service boundaries
+
+| Service | Responsibilities |
+| --- | --- |
+| **Next.js frontend** | Renders authentication, resume optimization/history, interview setup, and the live interview room. Owns browser-side WebRTC, microphone controls, transcript display, and timers. |
+| **Node.js / Express API** | Handles authenticated REST APIs, uploads and session creation, WebRTC signaling, the Werift peer bridge, Python WebSocket connection, worker callbacks, and persistence through Prisma. |
+| **Python / FastAPI AI API** | Exposes resume and interview endpoints. Parses documents and job descriptions, enqueues resume work, and runs the real-time interview agent endpoint. |
+| **Python RQ worker** | A separate background process that consumes Redis resume jobs, runs the LangGraph pipeline, uploads generated documents, and calls the Node callback endpoint. |
+| **Managed platform services** | PostgreSQL stores relational records; Redis backs the job queue; Supabase provides auth and file storage; Groq, Gemini, and Edge TTS provide model and speech capabilities. |
 
 ## Repository layout
 
