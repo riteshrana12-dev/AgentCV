@@ -1,15 +1,10 @@
 import json
-import os
-
-from dotenv import load_dotenv
-from google import genai
-from google.genai import types
 
 from ai_engine.agents.state import AgentState
 from ai_engine.agents.system_prompts.tailor_resume_prompt import TAILOR_RESUME_PROMPT
+from ai_engine.services.llm_service import generate_json
 
-load_dotenv(dotenv_path=os.path.join(os.path.dirname(__file__), "../../.env"))
-
+# BUILD PROMPT
 def _json_prompt(state: AgentState) -> str:
     requirements = {
         "matched_skills": state.get("matched_skills", []),
@@ -29,7 +24,63 @@ def _json_prompt(state: AgentState) -> str:
     return prompt
 
 
+# VALIDATE GENERATED RESUME
+def _validate_tailored_resume(result: dict):
 
+    if not isinstance(result["name"], str):
+        raise ValueError("Invalid candidate name")
+
+    if not isinstance(result["contact"], str):
+        raise ValueError("Invalid contact details")
+
+    sections = result["sections"]
+
+    if not isinstance(sections, list) or not sections:
+
+        raise ValueError(
+            "Resume sections must be a non-empty list"
+        )
+
+    for section in sections:
+
+        if not isinstance(section, dict):
+
+            raise ValueError(
+                "Invalid resume section"
+            )
+
+        title = section.get("title")
+
+        lines = section.get("lines")
+
+        if (
+            not isinstance(title, str)
+            or not title.strip()
+        ):
+
+            raise ValueError(
+                "Invalid resume section title"
+            )
+
+        if (
+            not isinstance(lines, list)
+            or not lines
+        ):
+
+            raise ValueError(
+                "Resume section contains no lines"
+            )
+
+        if not all(
+            isinstance(line, str) and line.strip()
+            for line in lines
+        ):
+
+            raise ValueError(
+                "Invalid resume section content"
+            )
+
+# NORMALIZE RESULT
 def _normalize_result(result: dict) -> dict:
     sections = []
     for section in result.get("sections", []):
@@ -44,17 +95,31 @@ def _normalize_result(result: dict) -> dict:
     }
 
 
+# TAILOR RESUME NODE
 def tailor_resume_node(state: AgentState) -> dict:
     """Build the complete JD-aligned resume consumed by the exporter."""
-    client = genai.Client(api_key=os.getenv("GEMINI_API_KEY"))
-    response = client.models.generate_content(
-        model="gemini-3.5-flash-lite",
-        contents=_json_prompt(state),
-        config=types.GenerateContentConfig(
-            response_mime_type="application/json",
-            temperature=0.2,
+
+    # 1. Prepare existing prompt
+
+    prompt = _json_prompt(state)
+
+    # 2. Generate tailored resume with fallback
+    result = generate_json(
+        prompt=prompt,
+        temperature=0.2,
+        operation="resume_tailoring",
+        required_fields=(
+            "name",
+            "contact",
+            "sections"
         ),
+        validator=_validate_tailored_resume
     )
-    tailored_resume = _normalize_result(json.loads(response.text))
-    print("Tailored resume structure:", tailored_resume)
+
+    # 3. Normalize structured resume
+
+    tailored_resume = _normalize_result(result)
+
+   
+    # 4. Return updated state
     return {"tailored_resume": tailored_resume}
