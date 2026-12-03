@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Geist } from "next/font/google";
-import { FileUser } from "lucide-react";
+import { ExternalLink, FileUser } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { SiteNav } from "@/components/navigation/SiteNav";
 import { Toaster } from "@/components/ui/sonner";
@@ -36,9 +36,27 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             <main className="flex-1 px-4 py-8 sm:px-6 sm:py-10">{children}</main>
 
             <footer className="border-t bg-muted/20">
-              <div className="mx-auto flex max-w-7xl flex-col gap-2 px-4 py-6 text-sm text-muted-foreground sm:flex-row sm:items-center sm:justify-between sm:px-6">
+              <div className="mx-auto flex max-w-7xl flex-col gap-4 px-4 py-6 text-sm text-muted-foreground sm:flex-row sm:items-center sm:justify-between sm:px-6">
                 <p>AgentCV · Tools for your next career move</p>
                 <p>Review AI-generated content before you use it.</p>
+                <nav aria-label="Creator profiles" className="flex items-center gap-4">
+                  <a
+                    href="https://www.linkedin.com/in/ritesh-rana12"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 transition-colors hover:text-foreground"
+                  >
+                    LinkedIn <ExternalLink aria-hidden="true" className="size-3.5" />
+                  </a>
+                  <a
+                    href="https://github.com/riteshrana12-dev"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 transition-colors hover:text-foreground"
+                  >
+                    GitHub <ExternalLink aria-hidden="true" className="size-3.5" />
+                  </a>
+                </nav>
               </div>
             </footer>
           </div>
