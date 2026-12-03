@@ -77,7 +77,6 @@ import {
   ResizablePanel,
   ResizablePanelGroup,
 } from "@/components/ui/resizable";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -458,9 +457,13 @@ function OutreachDraft({ title, value }: { title: string; value: string }) {
       <AccordionContent>
         {value ? (
           <div className="space-y-3">
-            <ScrollArea className="max-h-80 rounded-lg bg-muted/40 p-4">
+            <div
+              tabIndex={0}
+              aria-label={`${title} content`}
+              className="hide-scrollbar max-h-80 overflow-y-auto overscroll-contain rounded-lg bg-muted/40 p-4"
+            >
               <p className="whitespace-pre-wrap leading-7">{value}</p>
-            </ScrollArea>
+            </div>
             <CopyAction text={value} label={title} />
           </div>
         ) : (
