@@ -52,7 +52,10 @@ export function OAuthButtons() {
           <span aria-hidden="true" className="mr-1 font-bold text-base">G</span> Google
         </Button>
         <Button type="button" variant="outline" onClick={() => begin("github")}>
-          <span aria-hidden="true" className="mr-1 flex size-5 items-center justify-center rounded-full bg-foreground text-[10px] font-bold text-background">GH</span> GitHub
+          <svg aria-hidden="true" viewBox="0 0 24 24" className="mr-1 size-5 fill-current">
+            <path d="M12 .297a12 12 0 0 0-3.794 23.385c.6.111.82-.261.82-.577v-2.234c-3.338.726-4.043-1.416-4.043-1.416-.546-1.387-1.333-1.756-1.333-1.756-1.09-.745.082-.729.082-.729 1.205.085 1.839 1.237 1.839 1.237 1.07 1.834 2.807 1.304 3.492.997.108-.775.418-1.305.762-1.604-2.665-.303-5.466-1.333-5.466-5.931 0-1.311.469-2.381 1.236-3.221-.124-.303-.536-1.524.117-3.176 0 0 1.008-.322 3.301 1.23a11.5 11.5 0 0 1 6.01 0c2.291-1.552 3.297-1.23 3.297-1.23.655 1.652.243 2.873.12 3.176.77.84 1.235 1.91 1.235 3.221 0 4.61-2.805 5.625-5.476 5.921.43.372.814 1.102.814 2.222v3.293c0 .319.216.694.825.576A12.001 12.001 0 0 0 12 .297Z" />
+          </svg>
+          GitHub
         </Button>
       </div>
       {configError && <p role="alert" className="text-sm text-destructive">{configError}</p>}
