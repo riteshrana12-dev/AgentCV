@@ -1,26 +1,37 @@
 import json 
-from dotenv import load_dotenv
-import os
 import logging
 logger = logging.getLogger("uvicorn")
 from uuid import uuid4
 from ai_engine.config.supabase_config import supabase
 
-load_dotenv(dotenv_path=os.path.join(os.path.dirname(__file__), "../../.env"))
-from google import genai
-from google.genai import types
 from ai_engine.agents.state import AgentState
 from ai_engine.tools.exporter import ExportResumeData, ResumeSection, export_docx, export_pdf
 from ai_engine.agents.system_prompts.generator_prompt import GENERATOR_PROMPT
+from ai_engine.services.llm_service import generate_json
+
+logger = logging.getLogger("uvicorn")
+
+def _validate_generator_result(result: dict):
+
+    for field in (
+        "cover_letter",
+        "cold_email",
+        "linkedin_message"
+    ):
+
+        if (
+            not isinstance(result[field], str)
+            or not result[field].strip()
+        ):
+
+            raise ValueError(
+                f"Invalid generated content: {field}"
+            )
 
 
+def generate_docs_node(state: AgentState)-> dict:    
 
-
-def generate_docs_node(state: AgentState)-> dict:
-
-    client = genai.Client(api_key=os.getenv("GEMINI_API_KEY"))
-    
-
+    # 1. Prepare existing prompt
 
     prompt = GENERATOR_PROMPT.format(
         matched_skills = json.dumps(state.get("matched_skills",[])),
@@ -29,20 +40,24 @@ def generate_docs_node(state: AgentState)-> dict:
         raw_resume=state["raw_resume"]
     )
 
-    response = client.models.generate_content(
-        model="gemini-3.5-flash-lite",
-        contents=prompt,
-        config=types.GenerateContentConfig(
-            response_mime_type="application/json",
-            temperature=0.4
-        )
+    # LLM CALL
+    result = generate_json(
+        prompt=prompt,
+        temperature=0.4,
+        operation="document_generator", 
+        required_fields=(
+            "cover_letter",
+            "cold_email",
+            "linkedin_message"
+        ),
+        validator=_validate_generator_result
     )
-
-    result = json.loads(response.text)
+    
     tailored_resume = state.get("tailored_resume", {})
     if not tailored_resume or not tailored_resume.get("sections"):
         raise ValueError("tailor_resume node returned no structured resume sections")
 
+    # 4. Normalize resume sections
     sections_by_title: dict[str, ResumeSection] = {}
     for section in tailored_resume["sections"]:
         title = str(section.get("title", "")).strip()
@@ -56,6 +71,7 @@ def generate_docs_node(state: AgentState)-> dict:
     if not sections_by_title:
         raise ValueError("tailor_resume node returned only empty sections")
 
+    # 5. Prepare exporter data
     resume_data = ExportResumeData(
         name=tailored_resume.get("name") or state.get("candidate_name") or "Candidate",
         contact=tailored_resume.get("contact", ""),
@@ -69,19 +85,20 @@ def generate_docs_node(state: AgentState)-> dict:
     # )
     
     
-    # generated output files
+    # 6. Generate documents
 
     docx_bytes = export_docx(data=resume_data)
 
     pdf_bytes = export_pdf(data=resume_data)
 
 
-
+    # 7. Generate storage paths
     resume_id = state["resume_id"]
 
     docx_storage_path = f"tailored/{resume_id}-{uuid4()}.docx"
     pdf_storage_path = f"tailored/{resume_id}-{uuid4()}.pdf"
 
+    # 8. Upload generated documents
     try:
         supabase.storage.from_("resumes").upload(
             docx_storage_path,
@@ -100,6 +117,7 @@ def generate_docs_node(state: AgentState)-> dict:
         logger.exception("Failed to upload tailored resume files to Supabase Storage")
         raise
 
+    # 9. Retrieve document URLs
     docx_public_url = supabase.storage.from_("resumes").get_public_url(
         docx_storage_path
     )
@@ -109,14 +127,15 @@ def generate_docs_node(state: AgentState)-> dict:
     )
 
     node_result = {
-        "cover_letter": result.get("cover_letter", ""),
-        "cold_email": result.get("cold_email", ""),
-        "linkedin_message": result.get("linkedin_message", ""),
+        "cover_letter": result["cover_letter"],
+
+        "cold_email": result["cold_email"],
+
+        "linkedin_message": result["linkedin_message"],
+
         "generated_docx_url": docx_public_url,
-        "generated_pdf_url": pdf_public_url,
+
+        "generated_pdf_url": pdf_public_url
     }
 
-    # print("AgentState in generator  ",state)
-
-    # print("Generator node completed: %s", node_result)
     return node_result
