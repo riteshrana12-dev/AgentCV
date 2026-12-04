@@ -8,36 +8,8 @@ from ai_engine.tools.flatten_tailored_resume import _flatten_tailored_resume
 from ai_engine.agents.system_prompts.evaluator_prompt import EVALUATOR_PROMPT
 from ai_engine.agents.system_prompts.re_evaluator_prompt import RE_EVALUATOR_PROMPT
 from ai_engine.services.llm_service import generate_json
-
-# VALIDATE EVALUATOR RESPONSE
-def _validate_evaluator_result(result:dict):
-    experience_score = result["experience_score"]
-
-    if(type(experience_score) not in (int, float) or not 0 <= experience_score <= 100):
-        raise ValueError("Invalid experience score")
-
-    if not isinstance(result["matched_skills"], list):
-        raise ValueError(
-            "matched_skills must be a list"
-        )
-
-    if not isinstance(result["missing_skills"], dict):
-        raise ValueError(
-            "missing_skills must be a dictionary"
-        )
-
-    for field in (
-        "truly_missing",
-        "partially_supported"
-    ):
-
-        if not isinstance(
-            result["missing_skills"].get(field),
-            list
-        ):
-            raise ValueError(
-                f"Invalid missing_skills.{field}"
-            )
+from ai_engine.schemas.re_evaluator_schema import ReEvaluatorResponse
+from ai_engine.schemas.evaluator_schema import ResumeAnalysis
 
 def evaluate_ats_node(state: AgentState) -> dict:
     """
@@ -54,24 +26,13 @@ def evaluate_ats_node(state: AgentState) -> dict:
     )
     
     # 3. Generate LLM evaluation with fallback
-    llm_result = generate_json(
-        prompt=prompt,
-        temperature=0.0,
-        operation="ats_evaluator",
-        required_fields=(
-            "experience_score",
-            "matched_skills",
-            "missing_skills",
-            "weak_verbs",
-            "red_flags",
-            "requirement_analysis",
-            "experience_evidence",
-            "curation_signals",
-            "strategic_recommendation"
-        ),
-        validator=_validate_evaluator_result
 
-    )
+    llm_result = generate_json(
+            prompt=prompt,
+            temperature=0.0,
+            operation="ats_evaluator",
+            schema=ResumeAnalysis,
+        )
     
     # 4. Calculate composite score
     keyword_score = deterministic["exact_keyword_score"]
@@ -130,28 +91,6 @@ def evaluate_ats_node(state: AgentState) -> dict:
     }
 
 
-
-# VALIDATE RE-EVALUATOR RESPONSE
-
-def _validate_re_evaluator_result(result: dict):
-
-    score = result["experience_score"]
-
-    if (
-        type(score) not in (int, float)
-        or not 0 <= score <= 100
-    ):
-        raise ValueError(
-            "Invalid re-evaluated experience score"
-        )
-
-    if not isinstance(
-        result["unsupported_claims"],
-        list
-    ):
-        raise ValueError(
-            "unsupported_claims must be a list"
-        )
 
 # TAILORED RESUME RE-EVALUATION
 def re_evaluate_tailored_ats_node(state: AgentState) -> dict:
@@ -212,13 +151,7 @@ def re_evaluate_tailored_ats_node(state: AgentState) -> dict:
         prompt=prompt,
         temperature=0.0,
         operation="ats_re_evaluator",
-        required_fields=(
-            "experience_score",
-            "unsupported_claims",
-            "supported_improvements",
-            "evaluation_reason"
-        ),
-        validator=_validate_re_evaluator_result
+        schema=ReEvaluatorResponse
     )
 
     experience_score = llm_result[
@@ -239,21 +172,19 @@ def re_evaluate_tailored_ats_node(state: AgentState) -> dict:
         )
 
 
-
-    baseline_score = state.get(
-    "score_breakdown", {}
-    ).get("experience_match_score", 50)
-
     new_exp_score = llm_result["experience_score"]
 
-    exp_score = round(
-        (baseline_score * 0.3)
-        + (new_exp_score * 0.7),
-        2
-    )
-
-
     # differnt provider evaluate the experience score different way so for smoothing the experience score this below commented code will get use
+
+    # exp_score = round(
+    #     (baseline_score * 0.3)
+    #     + (new_exp_score * 0.7),
+    #     2
+    # )
+
+    # baseline_score = state.get(
+    # "score_breakdown", {}
+    # ).get("experience_match_score", 50)
 
     # fmt_score = 100 if not deterministic["missing_sections"] else 50
     # tailored_final_score = int((keyword_score * 0.4) + (exp_score * 0.4) + (fmt_score * 0.2))
@@ -280,7 +211,7 @@ def re_evaluate_tailored_ats_node(state: AgentState) -> dict:
 
         "tailored_score_breakdown": {
             "keyword_match_score": keyword_score,
-            "experience_match_score": experience_score,
+            "experience_match_score": new_exp_score,
             "formatting_score": fmt_score
         }
     }
