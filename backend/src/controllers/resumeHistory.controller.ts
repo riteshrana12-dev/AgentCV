@@ -34,3 +34,33 @@ export const getResumeHistoryItem = async (req: Request, res: Response) => {
     return res.status(500).json({ message: "Could not load this resume analysis." });
   }
 };
+
+export const deleteResumeHistoryItem = async (req: Request, res: Response) => {
+  try {
+    const resumeId = String(req.params.id);
+    const deleted = await client.$transaction(async (tx) => {
+      const resume = await tx.resume.findFirst({
+        where: { id: resumeId, userId: req.userId! },
+        select: { id: true },
+      });
+
+      if (!resume) return false;
+
+      // Keep interview sessions intact if they referenced this resume.
+      await tx.interviewSession.updateMany({
+        where: { resumeId },
+        data: { resumeId: null },
+      });
+      await tx.resume.delete({ where: { id: resumeId } });
+      return true;
+    });
+
+    if (!deleted) {
+      return res.status(404).json({ message: "Resume analysis was not found." });
+    }
+    return res.status(200).json({ message: "Resume analysis deleted." });
+  } catch (error) {
+    console.error("Could not delete resume history item:", error);
+    return res.status(500).json({ message: "Could not delete this resume analysis." });
+  }
+};
