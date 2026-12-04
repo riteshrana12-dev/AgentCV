@@ -5,29 +5,12 @@ from uuid import uuid4
 from ai_engine.config.supabase_config import supabase
 
 from ai_engine.agents.state import AgentState
+from ai_engine.schemas.generator_schema import GeneratorResponse
 from ai_engine.tools.exporter import ExportResumeData, ResumeSection, export_docx, export_pdf
 from ai_engine.agents.system_prompts.generator_prompt import GENERATOR_PROMPT
 from ai_engine.services.llm_service import generate_json
 
 logger = logging.getLogger("uvicorn")
-
-def _validate_generator_result(result: dict):
-
-    for field in (
-        "cover_letter",
-        "cold_email",
-        "linkedin_message"
-    ):
-
-        if (
-            not isinstance(result[field], str)
-            or not result[field].strip()
-        ):
-
-            raise ValueError(
-                f"Invalid generated content: {field}"
-            )
-
 
 def generate_docs_node(state: AgentState)-> dict:    
 
@@ -45,12 +28,7 @@ def generate_docs_node(state: AgentState)-> dict:
         prompt=prompt,
         temperature=0.4,
         operation="document_generator", 
-        required_fields=(
-            "cover_letter",
-            "cold_email",
-            "linkedin_message"
-        ),
-        validator=_validate_generator_result
+        schema=GeneratorResponse
     )
     
     tailored_resume = state.get("tailored_resume", {})
