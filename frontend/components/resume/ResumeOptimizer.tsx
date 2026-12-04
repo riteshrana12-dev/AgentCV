@@ -33,7 +33,6 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
-import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import {
   Tooltip,
@@ -62,10 +61,55 @@ export default function ResumeOptimizer() {
   const store = useResumeStore();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
+  const [activeAnalysisStep, setActiveAnalysisStep] = useState(0);
   const [streamReconnecting, setStreamReconnecting] = useState(false);
   const [result, setResult] = useState<ResumeResult | null>(null);
   const [errorMessage, setErrorMessage] = useState("");
   const eventSourceRef = useRef<EventSource | null>(null);
+
+  const analysisSteps = [
+    {
+      node: "evaluate_ats",
+      title: "Compare your resume with the job description",
+      description: "Score the role match and identify supported skills, gaps, and resume evidence.",
+    },
+    {
+      node: "tailor_resume",
+      title: "Tailor your resume to the role",
+      description: "Reorganize and rewrite resume sections using the evaluation findings.",
+    },
+    {
+      node: "rewriter_bullets",
+      title: "Strengthen bullets and project recommendations",
+      description: store.githubUsername.trim()
+        ? `Refine resume bullets and review public projects for ${store.githubUsername.trim()}.`
+        : "Refine resume bullets and suggest projects that address role requirements.",
+    },
+    {
+      node: "generator_docs",
+      title: "Create your application materials",
+      description: "Generate a cover letter, cold email, LinkedIn message, and tailored resume files.",
+    },
+    {
+      node: "re_evaluate_ats",
+      title: "Recheck the tailored resume",
+      description: "Reassess ATS alignment and check for claims that are not supported by your original resume.",
+    },
+  ];
+  const analysisInProgress = isSubmitting || isProcessing;
+  const analysisStepCount = analysisSteps.length;
+
+  useEffect(() => {
+    if (!analysisInProgress) {
+      return undefined;
+    }
+
+    const timer = window.setInterval(() => {
+      setActiveAnalysisStep((current) => (current + 1) % analysisStepCount);
+    }, 6000);
+
+    return () => window.clearInterval(timer);
+  }, [analysisInProgress, analysisStepCount]);
 
   useEffect(() => () => eventSourceRef.current?.close(), []);
 
@@ -153,6 +197,7 @@ export default function ResumeOptimizer() {
     if (store.githubUsername.trim())
       body.append("github_username", store.githubUsername.trim());
 
+    setActiveAnalysisStep(0);
     setIsSubmitting(true);
     try {
       const response = await api.post("/upload/resume", body, {
@@ -342,29 +387,72 @@ export default function ResumeOptimizer() {
                 </Alert>
               )}
 
-              {isProcessing && (
+              {analysisInProgress && (
                 <Card className="border-primary/20 bg-primary/[0.03] shadow-none">
                   <CardContent className="flex items-start gap-4 p-4">
                     <LoaderCircle className="mt-0.5 size-5 animate-spin text-primary" />
                     <div className="min-w-0 flex-1 space-y-3">
                       <div>
-                        <p className="font-medium">Analyzing your resume</p>
-                        <p className="mt-1 text-sm text-muted-foreground">
-                          Comparing role requirements, tailoring the resume, and
-                          preparing your drafts.
-                          {streamReconnecting
-                            ? " Reconnecting to the progress feed…"
-                            : " This can take a few minutes."}
+                        <p className="font-medium">
+                          {isSubmitting ? "Starting your resume analysis" : "Analyzing your resume"}
                         </p>
+                        <p className="mt-1 text-sm text-muted-foreground">
+                          {streamReconnecting
+                            ? "Reconnecting to the results service. Your analysis is still running."
+                            : "Your resume and job description are being reviewed."}
+                        </p>
+                      </div>
+                      <div className="space-y-2">
+                        <p aria-live="polite" className="text-xs font-medium text-primary">
+                          Current stage: {activeAnalysisStep + 1} of {analysisStepCount} — {analysisSteps[activeAnalysisStep]?.node}
+                        </p>
+                        <ol className="space-y-2">
+                          {analysisSteps.map((step, index) => {
+                            const isCurrent = index === activeAnalysisStep;
+
+                            return (
+                              <li
+                                key={step.node}
+                                className={`flex items-start gap-3 rounded-lg border p-3 transition-colors duration-300 ${
+                                  isCurrent
+                                    ? "border-primary/30 bg-primary/[0.06]"
+                                    : "border-transparent bg-background/60"
+                                }`}
+                              >
+                                <span
+                                  className={`mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold ${
+                                    isCurrent
+                                      ? "bg-primary text-primary-foreground"
+                                      : "bg-muted text-muted-foreground"
+                                  }`}
+                                >
+                                  {index + 1}
+                                </span>
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                                    <p className={`text-xs font-medium ${isCurrent ? "text-foreground" : "text-muted-foreground"}`}>
+                                      {step.title}
+                                    </p>
+                                    <code className="text-[10px] text-muted-foreground">
+                                      {step.node}
+                                    </code>
+                                  </div>
+                                  <p className="mt-1 text-xs leading-5 text-muted-foreground">
+                                    {step.description}
+                                  </p>
+                                </div>
+                                {isCurrent && (
+                                  <LoaderCircle aria-hidden="true" className="mt-0.5 size-4 shrink-0 animate-spin text-primary" />
+                                )}
+                              </li>
+                            );
+                          })}
+                        </ol>
                       </div>
                       <Progress
                         value={null}
                         aria-label="Resume analysis in progress"
                       />
-                      <div className="space-y-2">
-                        <Skeleton className="h-3 w-3/4" />
-                        <Skeleton className="h-3 w-1/2" />
-                      </div>
                     </div>
                   </CardContent>
                 </Card>
