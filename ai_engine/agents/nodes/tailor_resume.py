@@ -2,6 +2,7 @@ import json
 
 from ai_engine.agents.state import AgentState
 from ai_engine.agents.system_prompts.tailor_resume_prompt import TAILOR_RESUME_PROMPT
+from ai_engine.schemas.tailor_resume_schema import TailoredResumeResponse
 from ai_engine.services.llm_service import generate_json
 
 # BUILD PROMPT
@@ -23,62 +24,6 @@ def _json_prompt(state: AgentState) -> str:
     )
     return prompt
 
-
-# VALIDATE GENERATED RESUME
-def _validate_tailored_resume(result: dict):
-
-    if not isinstance(result["name"], str):
-        raise ValueError("Invalid candidate name")
-
-    if not isinstance(result["contact"], str):
-        raise ValueError("Invalid contact details")
-
-    sections = result["sections"]
-
-    if not isinstance(sections, list) or not sections:
-
-        raise ValueError(
-            "Resume sections must be a non-empty list"
-        )
-
-    for section in sections:
-
-        if not isinstance(section, dict):
-
-            raise ValueError(
-                "Invalid resume section"
-            )
-
-        title = section.get("title")
-
-        lines = section.get("lines")
-
-        if (
-            not isinstance(title, str)
-            or not title.strip()
-        ):
-
-            raise ValueError(
-                "Invalid resume section title"
-            )
-
-        if (
-            not isinstance(lines, list)
-            or not lines
-        ):
-
-            raise ValueError(
-                "Resume section contains no lines"
-            )
-
-        if not all(
-            isinstance(line, str) and line.strip()
-            for line in lines
-        ):
-
-            raise ValueError(
-                "Invalid resume section content"
-            )
 
 # NORMALIZE RESULT
 def _normalize_result(result: dict) -> dict:
@@ -108,12 +53,7 @@ def tailor_resume_node(state: AgentState) -> dict:
         prompt=prompt,
         temperature=0.2,
         operation="resume_tailoring",
-        required_fields=(
-            "name",
-            "contact",
-            "sections"
-        ),
-        validator=_validate_tailored_resume
+        schema=TailoredResumeResponse
     )
 
     # 3. Normalize structured resume
