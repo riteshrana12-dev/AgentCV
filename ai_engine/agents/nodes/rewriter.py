@@ -6,38 +6,8 @@ import asyncio
 from ai_engine.agents.state import AgentState
 from ai_engine.tools.github_tool import fetch_github_user_repos
 from ai_engine.agents.system_prompts.rewriter_prompt import REWRITER_PROMPT
+from ai_engine.schemas.rewriter_schema import RewriterResponse
 from ai_engine.services.llm_service import generate_json
-
-
-def _validate_rewriter_result(result: dict):
-
-    if not isinstance(
-        result["tailored_bullets"],
-        list
-    ):
-
-        raise ValueError(
-            "tailored_bullets must be a list"
-        )
-
-    if not isinstance(
-        result["project_recommendation_type"],
-        str
-    ):
-
-        raise ValueError(
-            "Invalid project recommendation type"
-        )
-
-    if not isinstance(
-        result["project_advice_message"],
-        str
-    ):
-
-        raise ValueError(
-            "Invalid project advice message"
-        )
-
 
 def rewriter_bullets_node(state: AgentState)-> dict:
 
@@ -72,12 +42,7 @@ def rewriter_bullets_node(state: AgentState)-> dict:
         prompt=prompt,
         temperature=0.2,
         operation="resume_bullet_rewriter",
-        required_fields=(
-            "tailored_bullets",
-            "project_recommendation_type",
-            "project_advice_message"
-        ),
-        validator=_validate_rewriter_result
+        schema=RewriterResponse
     )
 
 
