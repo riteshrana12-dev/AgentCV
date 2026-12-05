@@ -9,9 +9,86 @@ import { AudioPlayerService } from "@/services/audioPlayer.service";
 import { WebRTCSessionService } from "@/services/webrtcSession.service";
 
 const FRAME_TYPE_AUDIO_OUT = 0x02;
+const FRAME_TYPE_AUDIO_OUT_CHUNK = 0x04;
+const AUDIO_CHUNK_HEADER_BYTES = 9;
+const MAX_AUDIO_CHUNKS = 1024;
+
+type AudioChunkAssembly = {
+  chunks: Array<Uint8Array | undefined>;
+  expectedChunks: number;
+  receivedChunks: number;
+  totalBytes: number;
+  timeout: number;
+};
+
+function clearAudioChunkAssemblies(assemblies: Map<number, AudioChunkAssembly>) {
+  for (const assembly of assemblies.values()) window.clearTimeout(assembly.timeout);
+  assemblies.clear();
+}
+
+function appendAudioChunk(
+  assemblies: Map<number, AudioChunkAssembly>,
+  frame: Uint8Array,
+): Uint8Array | null {
+  if (frame.byteLength <= AUDIO_CHUNK_HEADER_BYTES) return null;
+
+  const view = new DataView(frame.buffer, frame.byteOffset, frame.byteLength);
+  const messageId = view.getUint32(1, false);
+  const chunkIndex = view.getUint16(5, false);
+  const chunkCount = view.getUint16(7, false);
+  if (!chunkCount || chunkCount > MAX_AUDIO_CHUNKS || chunkIndex >= chunkCount) {
+    return null;
+  }
+
+  let assembly = assemblies.get(messageId);
+  if (!assembly) {
+    if (assemblies.size >= 4) {
+      const oldestId = assemblies.keys().next().value;
+      if (oldestId !== undefined) {
+        const oldest = assemblies.get(oldestId);
+        if (oldest) window.clearTimeout(oldest.timeout);
+        assemblies.delete(oldestId);
+      }
+    }
+
+    assembly = {
+      chunks: Array.from({ length: chunkCount }),
+      expectedChunks: chunkCount,
+      receivedChunks: 0,
+      totalBytes: 0,
+      timeout: window.setTimeout(() => assemblies.delete(messageId), 15_000),
+    };
+    assemblies.set(messageId, assembly);
+  }
+
+  if (assembly.expectedChunks !== chunkCount || assembly.chunks[chunkIndex]) {
+    return null;
+  }
+
+  const payload = frame.slice(AUDIO_CHUNK_HEADER_BYTES);
+  assembly.chunks[chunkIndex] = payload;
+  assembly.receivedChunks++;
+  assembly.totalBytes += payload.byteLength;
+
+  if (assembly.receivedChunks !== assembly.expectedChunks) return null;
+
+  const completeFrame = new Uint8Array(assembly.totalBytes + 1);
+  completeFrame[0] = FRAME_TYPE_AUDIO_OUT;
+  let offset = 1;
+  for (const chunk of assembly.chunks) {
+    if (!chunk) return null;
+    completeFrame.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+
+  window.clearTimeout(assembly.timeout);
+  assemblies.delete(messageId);
+  return completeFrame;
+}
 
 export function useInterviewAudio(onEvent: EventHandler) {
   const socketRef = useRef(new WebRTCSessionService());
+  const audioChunkAssembliesRef = useRef(new Map<number, AudioChunkAssembly>());
 
   const playerRef = useRef(new AudioPlayerService());
 
@@ -160,6 +237,7 @@ export function useInterviewAudio(onEvent: EventHandler) {
           candidateListeningRef.current = false;
           agentSpeakingRef.current = false;
           finishFallbackRef.current(false);
+          clearAudioChunkAssemblies(audioChunkAssembliesRef.current);
           await stopMicCapture();
           playerRef.current.stopPlayback();
           socketRef.current.disconnect();
@@ -196,7 +274,13 @@ export function useInterviewAudio(onEvent: EventHandler) {
       return;
     }
 
-    const buf = new Uint8Array(event.data);
+    let buf = new Uint8Array(event.data);
+    if (buf[0] === FRAME_TYPE_AUDIO_OUT_CHUNK) {
+      const completeFrame = appendAudioChunk(audioChunkAssembliesRef.current, buf);
+      if (!completeFrame) return;
+      buf = completeFrame;
+    }
+
     const frameType = buf[0];
     const payload = buf.slice(1);
 
@@ -247,6 +331,7 @@ export function useInterviewAudio(onEvent: EventHandler) {
     micEnabledRef.current = false;
     candidateListeningRef.current = false;
     finishFallbackRef.current(false);
+    clearAudioChunkAssemblies(audioChunkAssembliesRef.current);
     playerRef.current.stopPlayback();
     if (typeof window !== "undefined" && "speechSynthesis" in window) {
       window.speechSynthesis.cancel();
@@ -269,6 +354,7 @@ export function useInterviewAudio(onEvent: EventHandler) {
       window.speechSynthesis.cancel();
     }
     finishFallbackRef.current(false);
+    clearAudioChunkAssemblies(audioChunkAssembliesRef.current);
 
     await playerRef.current.destroy();
 
