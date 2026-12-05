@@ -75,6 +75,12 @@ export const postWebRTCSignal = async (req: Request, res: Response) => {
 };
 
 export const getWebRTCSignal = async (req: Request, res: Response) => {
+  res.set({
+    "Cache-Control": "no-store, no-cache, must-revalidate, proxy-revalidate",
+    Pragma: "no-cache",
+    Expires: "0",
+  });
+
   const sessionId = req.query.sessionId;
   const peerId = req.query.peerId;
 
