@@ -2,6 +2,21 @@ import type { Request, Response } from "express";
 import Client from "../config/prismaClient";
 import { clearWebRTCSignals, getWebRTCSignals } from "../webrtc/signalStore";
 import { destroyBranch, handleWebRTCSignal } from "../webrtc/peerManager";
+import { getInterviewIceServers } from "../webrtc/iceConfig";
+
+export const getWebRTCIceConfig = (req: Request, res: Response) => {
+  try {
+    res.set("Cache-Control", "no-store");
+    return res.json({ iceServers: getInterviewIceServers(req.userId!) });
+  } catch (error) {
+    return res.status(503).json({
+      message:
+        error instanceof Error
+          ? error.message
+          : "WebRTC ICE servers are not configured.",
+    });
+  }
+};
 
 export const postWebRTCSignal = async (req: Request, res: Response) => {
   const { sessionId, peerId, type, payload } = req.body ?? {};
