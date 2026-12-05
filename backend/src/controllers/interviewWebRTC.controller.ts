@@ -7,7 +7,7 @@ import { getInterviewIceServers } from "../webrtc/iceConfig";
 export const getWebRTCIceConfig = (req: Request, res: Response) => {
   try {
     res.set("Cache-Control", "no-store");
-    return res.json({ iceServers: getInterviewIceServers(req.userId!) });
+    return res.json({ iceServers: getInterviewIceServers() });
   } catch (error) {
     return res.status(503).json({
       message:
