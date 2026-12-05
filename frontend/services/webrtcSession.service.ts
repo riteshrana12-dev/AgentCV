@@ -54,6 +54,24 @@ export class WebRTCSessionService {
     this.pendingRemoteCandidates = [];
     this.stopping = false;
 
+    const token = window.sessionStorage.getItem("token");
+    if (!token) throw new Error("Your sign-in session expired. Please sign in again.");
+    const iceConfigResponse = await fetch(`${this.apiBaseUrl}/interview/webrtc/ice-config`, {
+      credentials: "include",
+      cache: "no-store",
+      headers: this.authHeaders(),
+    });
+    const iceConfig = (await iceConfigResponse.json().catch(() => ({}))) as {
+      iceServers?: RTCIceServer[];
+      message?: string;
+    };
+    if (!iceConfigResponse.ok) {
+      throw new Error(iceConfig.message ?? "Could not load WebRTC ICE configuration.");
+    }
+    if (!iceConfig.iceServers?.length) {
+      throw new Error("The backend returned no WebRTC ICE servers.");
+    }
+
     const microphoneStream = await navigator.mediaDevices.getUserMedia({
       audio: {
         echoCancellation: true,
@@ -66,9 +84,7 @@ export class WebRTCSessionService {
       track.enabled = false;
     }
 
-    const peerConnection = new RTCPeerConnection({
-      iceServers: [{ urls: "stun:stun.l.google.com:19302" }],
-    });
+    const peerConnection = new RTCPeerConnection({ iceServers: iceConfig.iceServers });
     this.peerConnection = peerConnection;
     for (const track of microphoneStream.getAudioTracks()) {
       peerConnection.addTrack(track, microphoneStream);
