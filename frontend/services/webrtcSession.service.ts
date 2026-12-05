@@ -248,8 +248,18 @@ export class WebRTCSessionService {
       try {
         const response = await fetch(
           `${this.apiBaseUrl}/interview/webrtc/signal?sessionId=${encodeURIComponent(this.sessionId)}&peerId=${encodeURIComponent(this.peerId)}`,
-          { credentials: "include", headers: this.authHeaders() },
+          {
+            credentials: "include",
+            cache: "no-store",
+            headers: this.authHeaders({ "Cache-Control": "no-cache" }),
+          },
         );
+        // A cached, unchanged signal response is a normal empty poll, not a
+        // signaling failure. In particular, it must not trigger teardown.
+        if (response.status === 304) {
+          consecutiveFailures = 0;
+          return;
+        }
         if (!response.ok) throw new Error("Failed to retrieve WebRTC signals.");
         consecutiveFailures = 0;
 
