@@ -29,8 +29,16 @@ const tailorResumeEventStream = async (req: Request, res: Response) => {
           },
         },
       });
-      if (resume?.status === "finished") {
-        res.write(`data: ${JSON.stringify(resume)}\n\n`);
+      if (resume?.status === "finished" || resume?.status === "failed") {
+        res.write(`data: ${JSON.stringify(
+          resume.status === "failed"
+            ? {
+                status: "failed",
+                message:
+                  "AI services could not complete this analysis right now. Please try again in a few minutes.",
+              }
+            : resume,
+        )}\n\n`);
 
         clearInterval(interval);
         res.end();
