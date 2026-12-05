@@ -8,6 +8,7 @@ import {
 import type { RTCIceCandidateInit } from "werift";
 import Client from "../config/prismaClient";
 import { clearWebRTCSignals, storeWebRTCSignal } from "./signalStore";
+import { getInterviewIceServers } from "./iceConfig";
 
 export type InterviewSessionInit = {
   resumeText?: string | null;
@@ -265,7 +266,7 @@ export async function handleWebRTCSignal(
 
   if (!bridge) {
     const peer = new RTCPeerConnection({
-      iceServers: [{ urls: "stun:stun.l.google.com:19302" }],
+      iceServers: getInterviewIceServers(sessionId),
     });
     bridge = {
       sessionId,
