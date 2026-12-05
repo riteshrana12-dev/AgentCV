@@ -149,6 +149,16 @@ export default function ResumeOptimizer() {
           toast.success("Your resume analysis is ready");
           return true;
         }
+        if (payload.status === "failed") {
+          setErrorMessage(
+            typeof payload.message === "string"
+              ? payload.message
+              : "Resume analysis could not be completed. Please try again.",
+          );
+          setIsProcessing(false);
+          setStreamReconnecting(false);
+          return true;
+        }
       } catch {
         setErrorMessage(
           "The resume status service returned an unreadable response.",
