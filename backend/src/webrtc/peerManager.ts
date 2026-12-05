@@ -298,8 +298,17 @@ export async function handleWebRTCSignal(
 
     peer.connectionStateChange.subscribe((state) => {
       if (state === "failed" || state === "closed") {
+        console.error(
+          `WebRTC peer ended for session ${sessionId}: connection=${state}, ` +
+            `ice=${peer.iceConnectionState}, signaling=${peer.signalingState}, ` +
+            `dataChannel=${bridge!.dataChannel?.readyState ?? "not-opened"}`,
+        );
         destroyBranch(sessionId);
       }
+    });
+
+    peer.iceConnectionStateChange.subscribe((state) => {
+      console.info(`WebRTC ICE state for session ${sessionId}: ${state}`);
     });
   }
 
