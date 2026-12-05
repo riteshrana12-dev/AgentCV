@@ -100,16 +100,14 @@ export default function ResumeOptimizer() {
   const analysisStepCount = analysisSteps.length;
 
   useEffect(() => {
-    if (!analysisInProgress) {
-      return undefined;
-    }
+    if (!analysisInProgress || activeAnalysisStep >= analysisStepCount - 1) return;
 
-    const timer = window.setInterval(() => {
-      setActiveAnalysisStep((current) => (current + 1) % analysisStepCount);
-    }, 6000);
+    const timer = window.setTimeout(() => {
+      setActiveAnalysisStep((current) => Math.min(current + 1, analysisStepCount - 1));
+    }, 25_000);
 
-    return () => window.clearInterval(timer);
-  }, [analysisInProgress, analysisStepCount]);
+    return () => window.clearTimeout(timer);
+  }, [activeAnalysisStep, analysisInProgress, analysisStepCount]);
 
   useEffect(() => () => eventSourceRef.current?.close(), []);
 
@@ -399,55 +397,8 @@ export default function ResumeOptimizer() {
                         <p className="mt-1 text-sm text-muted-foreground">
                           {streamReconnecting
                             ? "Reconnecting to the results service. Your analysis is still running."
-                            : "Your resume and job description are being reviewed."}
+                            : analysisSteps[activeAnalysisStep]?.description}
                         </p>
-                      </div>
-                      <div className="space-y-2">
-                        <p aria-live="polite" className="text-xs font-medium text-primary">
-                          Current stage: {activeAnalysisStep + 1} of {analysisStepCount} — {analysisSteps[activeAnalysisStep]?.node}
-                        </p>
-                        <ol className="space-y-2">
-                          {analysisSteps.map((step, index) => {
-                            const isCurrent = index === activeAnalysisStep;
-
-                            return (
-                              <li
-                                key={step.node}
-                                className={`flex items-start gap-3 rounded-lg border p-3 transition-colors duration-300 ${
-                                  isCurrent
-                                    ? "border-primary/30 bg-primary/[0.06]"
-                                    : "border-transparent bg-background/60"
-                                }`}
-                              >
-                                <span
-                                  className={`mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold ${
-                                    isCurrent
-                                      ? "bg-primary text-primary-foreground"
-                                      : "bg-muted text-muted-foreground"
-                                  }`}
-                                >
-                                  {index + 1}
-                                </span>
-                                <div className="min-w-0 flex-1">
-                                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                                    <p className={`text-xs font-medium ${isCurrent ? "text-foreground" : "text-muted-foreground"}`}>
-                                      {step.title}
-                                    </p>
-                                    <code className="text-[10px] text-muted-foreground">
-                                      {step.node}
-                                    </code>
-                                  </div>
-                                  <p className="mt-1 text-xs leading-5 text-muted-foreground">
-                                    {step.description}
-                                  </p>
-                                </div>
-                                {isCurrent && (
-                                  <LoaderCircle aria-hidden="true" className="mt-0.5 size-4 shrink-0 animate-spin text-primary" />
-                                )}
-                              </li>
-                            );
-                          })}
-                        </ol>
                       </div>
                       <Progress
                         value={null}
