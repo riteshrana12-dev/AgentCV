@@ -89,6 +89,25 @@ const tailorResumeSchema = z.object({
 
 const tailorResumeResult = async (req: Request, res: Response) => {
   try {
+    if (req.body?.status === "failed") {
+      const failure = z.object({
+        resume_id: z.string().uuid(),
+        status: z.literal("failed"),
+        error_code: z.enum(["AI_UNAVAILABLE", "PROCESSING_FAILED"]),
+        message: z.string().max(300),
+      }).safeParse(req.body);
+
+      if (!failure.success) {
+        return res.status(400).json({ error: "Invalid failure callback payload" });
+      }
+
+      await client.resume.update({
+        where: { id: failure.data.resume_id },
+        data: { status: "failed" },
+      });
+      return res.status(200).json({ success: true, status: "failed" });
+    }
+
     const parseResult = tailorResumeSchema.safeParse(req.body);
 
     if (!parseResult.success) {
