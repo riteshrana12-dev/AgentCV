@@ -12,7 +12,7 @@ const splitUrls = (value: string | undefined) =>
  * authentication so the browser receives expiring credentials, not the
  * long-lived shared secret.
  */
-export function getInterviewIceServers(identity: string): RTCIceServer[] {
+export function getInterviewIceServers(): RTCIceServer[] {
   const stunUrls = splitUrls(
     process.env.WEBRTC_STUN_URLS ?? "stun:stun.l.google.com:19302",
   );
@@ -41,7 +41,8 @@ export function getInterviewIceServers(identity: string): RTCIceServer[] {
       Number.parseInt(process.env.WEBRTC_TURN_CREDENTIAL_TTL_SECONDS ?? "3600", 10) || 3600,
     );
     const expiresAt = Math.floor(Date.now() / 1000) + ttlSeconds;
-    const username = `${expiresAt}:${identity}`;
+    // Turnix's LTC/Auth Token mode expects the expiry timestamp as the username.
+    const username = String(expiresAt);
     const credential = createHmac("sha1", sharedSecret)
       .update(username)
       .digest("base64");
