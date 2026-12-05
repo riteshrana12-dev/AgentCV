@@ -266,7 +266,7 @@ export async function handleWebRTCSignal(
 
   if (!bridge) {
     const peer = new RTCPeerConnection({
-      iceServers: getInterviewIceServers(sessionId),
+      iceServers: getInterviewIceServers(),
     });
     bridge = {
       sessionId,
