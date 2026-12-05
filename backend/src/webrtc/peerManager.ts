@@ -229,10 +229,18 @@ function attachDataChannel(bridge: PeerBridge, channel: RTCDataChannel) {
   bridge.dataChannel = channel;
 
   channel.onopen = () => {
+    console.info(
+      `WebRTC data channel opened for session ${bridge.sessionId}: label=${channel.label}`,
+    );
     for (const queued of bridge.pendingAiMessages.splice(0)) {
       channel.send(queued.data);
     }
   };
+
+  console.info(
+    `WebRTC data channel received for session ${bridge.sessionId}: ` +
+      `label=${channel.label}, state=${channel.readyState}`,
+  );
 
   channel.onmessage = (event: { data: string | Buffer | ArrayBufferView | ArrayBuffer }) => {
     const payload = event.data;
@@ -249,7 +257,13 @@ function attachDataChannel(bridge: PeerBridge, channel: RTCDataChannel) {
     sendToAi(bridge, { data: buffer, binary: true });
   };
 
-  channel.onclose = () => destroyBranch(bridge.sessionId);
+  channel.onclose = () => {
+    console.warn(
+      `WebRTC data channel closed for session ${bridge.sessionId}: ` +
+        `ice=${bridge.peer.iceConnectionState}, connection=${bridge.peer.connectionState}`,
+    );
+    destroyBranch(bridge.sessionId);
+  };
   channel.onerror = (error) => {
     console.error(`WebRTC data channel error for ${bridge.sessionId}:`, error);
   };
