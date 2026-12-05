@@ -15,14 +15,18 @@ from ai_engine.agents.interview_agent.router import router as interview_agent_ro
 
 app = FastAPI()
 
-cors_origins = os.getenv(
-    "CORS_ORIGINS",
-    "http://localhost:3000,http://localhost:3001,http://127.0.0.1:3000,http://127.0.0.1:3001",
-)
+cors_origins = [
+    *os.getenv(
+        "CORS_ORIGINS",
+        "http://localhost:3000,http://localhost:3001,http://127.0.0.1:3000,http://127.0.0.1:3001",
+    ).split(","),
+    os.getenv("FRONTEND_ORIGIN", ""),
+    os.getenv("NODEJS_HOST", ""),
+]
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[origin.strip() for origin in cors_origins.split(",") if origin.strip()],
+    allow_origins=[origin.strip().rstrip("/") for origin in cors_origins if origin.strip()],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
