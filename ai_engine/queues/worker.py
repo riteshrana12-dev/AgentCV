@@ -12,7 +12,8 @@ from ai_engine.agents.graph import compiled_workflow
 
 logger = logging.getLogger("uvicorn")
 
-redis_conn = Redis(host="localhost", port=6379, decode_responses=True)
+redis_url = os.getenv("REDIS_URL", "redis://localhost:6379/0")
+redis_conn = Redis.from_url(redis_url, decode_responses=True)
 queue = Queue("resume_tailoring", connection=redis_conn, default_timeout=600)
 
 def enqueue_resume_tailoring_task(state: dict, callback_url: str):
