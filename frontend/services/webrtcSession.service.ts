@@ -120,8 +120,18 @@ export class WebRTCSessionService {
       this.messageHandler?.(event);
     };
 
-    dataChannel.onerror = () => {
-      this.failTransport("WebRTC data channel error.");
+    dataChannel.onerror = (event) => {
+      const rtcError = event instanceof RTCErrorEvent ? event.error.message : "";
+      const detail = [
+        "WebRTC data channel error",
+        `ICE=${peerConnection.iceConnectionState}`,
+        `peer=${peerConnection.connectionState}`,
+        `channel=${dataChannel.readyState}`,
+        rtcError,
+      ]
+        .filter(Boolean)
+        .join("; ");
+      this.failTransport(detail);
     };
 
     dataChannel.onclose = () => {
