@@ -65,7 +65,7 @@ export default function ResumeOptimizer() {
   const [streamReconnecting, setStreamReconnecting] = useState(false);
   const [result, setResult] = useState<ResumeResult | null>(null);
   const [errorMessage, setErrorMessage] = useState("");
-  const eventSourceRef = useRef<EventSource | null>(null);
+  const streamControllerRef = useRef<AbortController | null>(null);
 
   const analysisSteps = [
     {
@@ -109,11 +109,11 @@ export default function ResumeOptimizer() {
     return () => window.clearTimeout(timer);
   }, [activeAnalysisStep, analysisInProgress, analysisStepCount]);
 
-  useEffect(() => () => eventSourceRef.current?.close(), []);
+  useEffect(() => () => streamControllerRef.current?.abort(), []);
 
   function reset() {
-    eventSourceRef.current?.close();
-    eventSourceRef.current = null;
+    streamControllerRef.current?.abort();
+    streamControllerRef.current = null;
     setResult(null);
     store.setResume(null);
     store.setJd("");
@@ -125,47 +125,115 @@ export default function ResumeOptimizer() {
 
   function connectToResults(resumeId: string) {
     const baseUrl = (api.defaults.baseURL ?? "/api/v1").replace(/\/$/, "");
-    const source = new EventSource(
-      `${baseUrl}/resume/stream-status/${encodeURIComponent(resumeId)}`,
-      { withCredentials: true },
-    );
-    eventSourceRef.current = source;
+    const token = window.sessionStorage.getItem("token");
+    if (!token) {
+      setErrorMessage("Your sign-in session expired. Please sign in again.");
+      setIsProcessing(false);
+      return;
+    }
 
-    source.onmessage = (message) => {
+    const controller = new AbortController();
+    streamControllerRef.current = controller;
+
+    const handleMessage = (data: string) => {
       try {
-        const payload = JSON.parse(message.data) as Record<string, unknown>;
+        const payload = JSON.parse(data) as Record<string, unknown>;
         if (payload.status === "connected") {
           setStreamReconnecting(false);
-          return;
+          return false;
         }
         if (payload.status === "finished") {
-          source.close();
-          eventSourceRef.current = null;
           setResult(normalizeResumeResult(payload));
           setIsProcessing(false);
           setStreamReconnecting(false);
           toast.success("Your resume analysis is ready");
+          return true;
         }
       } catch {
         setErrorMessage(
           "The resume status service returned an unreadable response.",
         );
-        source.close();
         setIsProcessing(false);
+        return true;
       }
+      return false;
     };
 
-    source.onerror = () => {
-      if (source.readyState === EventSource.CLOSED) {
+    async function readResults() {
+      try {
+        const response = await fetch(
+          `${baseUrl}/resume/stream-status/${encodeURIComponent(resumeId)}`,
+          {
+            headers: {
+              Authorization: `Bearer ${token}`,
+              Accept: "text/event-stream",
+            },
+            credentials: "include",
+            cache: "no-store",
+            signal: controller.signal,
+          },
+        );
+
+        if (response.status === 401) {
+          throw new Error("Your sign-in session expired. Please sign in again.");
+        }
+        if (!response.ok) {
+          throw new Error(`Could not connect to resume results (HTTP ${response.status}).`);
+        }
+        if (!response.body) {
+          throw new Error("The browser could not read the resume results stream.");
+        }
+
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = "";
+        let finished = false;
+
+        while (!finished) {
+          const { done, value } = await reader.read();
+          if (done) break;
+
+          buffer += decoder.decode(value, { stream: true });
+          let boundary = buffer.indexOf("\n\n");
+          while (boundary !== -1) {
+            const block = buffer.slice(0, boundary).replace(/\r/g, "");
+            buffer = buffer.slice(boundary + 2);
+            const data = block
+              .split("\n")
+              .filter((line) => line.startsWith("data:"))
+              .map((line) => line.slice(5).trimStart())
+              .join("\n");
+
+            if (data && handleMessage(data)) {
+              finished = true;
+              controller.abort();
+              break;
+            }
+            boundary = buffer.indexOf("\n\n");
+          }
+        }
+
+        if (!finished && !controller.signal.aborted) {
+          throw new Error(
+            "The results connection closed before the analysis finished. Please try again.",
+          );
+        }
+      } catch (cause) {
+        if (controller.signal.aborted) return;
         setErrorMessage(
-          "The results connection closed before the analysis finished. Please try again.",
+          cause instanceof Error
+            ? cause.message
+            : "Could not connect to the resume results stream.",
         );
         setIsProcessing(false);
-        eventSourceRef.current = null;
-      } else {
-        setStreamReconnecting(true);
+      } finally {
+        if (streamControllerRef.current === controller) {
+          streamControllerRef.current = null;
+        }
       }
-    };
+    }
+
+    void readResults();
   }
 
   async function submit(event: React.SubmitEvent<HTMLFormElement>) {
