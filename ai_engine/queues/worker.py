@@ -9,6 +9,7 @@ from redis import Redis
 import logging
 
 from ai_engine.agents.graph import compiled_workflow
+from ai_engine.services.llm_service.exceptions import LLMServiceError
 
 logger = logging.getLogger("uvicorn")
 
@@ -17,7 +18,42 @@ redis_conn = Redis.from_url(redis_url, decode_responses=True)
 queue = Queue("resume_tailoring", connection=redis_conn, default_timeout=600)
 
 def enqueue_resume_tailoring_task(state: dict, callback_url: str):
-    result_state = asyncio.run(compiled_workflow.ainvoke(state))
+    try:
+        result_state = asyncio.run(compiled_workflow.ainvoke(state))
+    except Exception as error:
+        # Keep provider names, raw prompts, and provider error details in server logs.
+        # The client only needs a stable explanation after every fallback was tried.
+        if isinstance(error, LLMServiceError):
+            logger.exception("Resume analysis exhausted configured LLM fallbacks")
+            failure_message = (
+                "AI services could not complete this analysis right now. "
+                "Please try again in a few minutes."
+            )
+            failure_code = "AI_UNAVAILABLE"
+        else:
+            logger.exception("Resume analysis job failed")
+            failure_message = (
+                "Resume analysis could not be completed. Please try again."
+            )
+            failure_code = "PROCESSING_FAILED"
+
+        failure_payload = {
+            "resume_id": state.get("resume_id"),
+            "status": "failed",
+            "error_code": failure_code,
+            "message": failure_message,
+        }
+        try:
+            callback_response = requests.post(
+                callback_url,
+                json=failure_payload,
+                headers={"x-worker-secret": os.getenv("WORKER_SECRET")},
+                timeout=30,
+            )
+            callback_response.raise_for_status()
+        except Exception:
+            logger.exception("Could not report failed resume job to Node backend")
+        raise
 
     payload = {
         "resume_id": result_state["resume_id"],
