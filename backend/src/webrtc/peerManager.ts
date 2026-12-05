@@ -42,6 +42,11 @@ export type PeerBridge = {
 const bridgeBySession = new Map<string, PeerBridge>();
 const MAX_QUEUED_MESSAGES = 256;
 const OPUS_FRAME_HEADER_BYTES = 7;
+const AUDIO_OUT_FRAME_TYPE = 0x02;
+const AUDIO_OUT_CHUNK_FRAME_TYPE = 0x04;
+const DATA_CHANNEL_AUDIO_MESSAGE_LIMIT = 32 * 1024;
+const AUDIO_CHUNK_HEADER_BYTES = 9;
+let nextAudioMessageId = 0;
 
 function enqueuePersistence(bridge: PeerBridge, task: () => Promise<void>) {
   bridge.persistenceQueue = bridge.persistenceQueue
@@ -73,6 +78,37 @@ function buildAiInitPayload(session: InterviewSessionInit) {
 }
 
 function sendDataChannelMessage(bridge: PeerBridge, message: QueuedMessage) {
+  if (
+    message.binary &&
+    Buffer.isBuffer(message.data) &&
+    message.data[0] === AUDIO_OUT_FRAME_TYPE &&
+    message.data.length > DATA_CHANNEL_AUDIO_MESSAGE_LIMIT
+  ) {
+    const audio = message.data.subarray(1);
+    const chunkPayloadSize =
+      DATA_CHANNEL_AUDIO_MESSAGE_LIMIT - AUDIO_CHUNK_HEADER_BYTES;
+    const totalChunks = Math.ceil(audio.length / chunkPayloadSize);
+    const messageId = (nextAudioMessageId = (nextAudioMessageId + 1) >>> 0);
+
+    console.info(
+      `Fragmenting WebRTC audio for session ${bridge.sessionId}: ` +
+        `${audio.length} bytes into ${totalChunks} data-channel messages`,
+    );
+
+    for (let index = 0; index < totalChunks; index++) {
+      const start = index * chunkPayloadSize;
+      const end = Math.min(start + chunkPayloadSize, audio.length);
+      const fragment = Buffer.allocUnsafe(AUDIO_CHUNK_HEADER_BYTES + end - start);
+      fragment[0] = AUDIO_OUT_CHUNK_FRAME_TYPE;
+      fragment.writeUInt32BE(messageId, 1);
+      fragment.writeUInt16BE(index, 5);
+      fragment.writeUInt16BE(totalChunks, 7);
+      audio.copy(fragment, AUDIO_CHUNK_HEADER_BYTES, start, end);
+      sendDataChannelMessage(bridge, { data: fragment, binary: true });
+    }
+    return;
+  }
+
   if (!bridge.dataChannel || bridge.dataChannel.readyState !== "open") {
     if (bridge.pendingAiMessages.length >= MAX_QUEUED_MESSAGES) {
       bridge.pendingAiMessages.shift();
