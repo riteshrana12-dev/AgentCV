@@ -121,17 +121,7 @@ export class WebRTCSessionService {
     };
 
     dataChannel.onerror = (event) => {
-      const rtcError = event instanceof RTCErrorEvent ? event.error.message : "";
-      const detail = [
-        "WebRTC data channel error",
-        `ICE=${peerConnection.iceConnectionState}`,
-        `peer=${peerConnection.connectionState}`,
-        `channel=${dataChannel.readyState}`,
-        rtcError,
-      ]
-        .filter(Boolean)
-        .join("; ");
-      this.failTransport(detail);
+      void this.reportDataChannelError(event, peerConnection, dataChannel);
     };
 
     dataChannel.onclose = () => {
@@ -360,6 +350,46 @@ export class WebRTCSessionService {
       type: "error",
       detail: error instanceof Error ? error.message : "WebRTC signaling failed.",
     });
+  }
+
+  private async reportDataChannelError(
+    event: Event,
+    peerConnection: RTCPeerConnection,
+    dataChannel: RTCDataChannel,
+  ) {
+    const details = [
+      "WebRTC data channel error",
+      `ICE=${peerConnection.iceConnectionState}`,
+      `peer=${peerConnection.connectionState}`,
+      `channel=${dataChannel.readyState}`,
+    ];
+
+    if (typeof RTCErrorEvent !== "undefined" && event instanceof RTCErrorEvent) {
+      if (event.error.message) details.push(`error=${event.error.message}`);
+      details.push(`errorCode=${event.error.errorDetail}`);
+    }
+
+    try {
+      const stats = await peerConnection.getStats();
+      stats.forEach((report) => {
+        if (report.type === "transport") {
+          details.push(`DTLS=${report.dtlsState}`, `ICE-transport=${report.iceState}`);
+        } else if (
+          report.type === "data-channel" &&
+          report.label === dataChannel.label
+        ) {
+          details.push(
+            `SCTP-channel=${report.state}`,
+            `messagesSent=${report.messagesSent}`,
+            `messagesReceived=${report.messagesReceived}`,
+          );
+        }
+      });
+    } catch {
+      details.push("stats=unavailable");
+    }
+
+    this.failTransport(details.join("; "));
   }
 
   private failTransport(detail: string) {
