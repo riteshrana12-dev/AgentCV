@@ -4,6 +4,7 @@ import multer from "../middleware/multer.middleware";
 import { mockInterview } from "../controllers/mockInterview.controller";
 import {
   closeWebRTCPeer,
+  getWebRTCIceConfig,
   getWebRTCSignal,
   postWebRTCSignal,
 } from "../controllers/interviewWebRTC.controller";
@@ -18,6 +19,7 @@ interviewRouter.post(
 );
 
 interviewRouter.post("/webrtc/signal", authMiddleware, postWebRTCSignal);
+interviewRouter.get("/webrtc/ice-config", authMiddleware, getWebRTCIceConfig);
 interviewRouter.get("/webrtc/signal", authMiddleware, getWebRTCSignal);
 interviewRouter.post("/webrtc/close", authMiddleware, closeWebRTCPeer);
 
