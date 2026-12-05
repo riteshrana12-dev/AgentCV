@@ -24,6 +24,15 @@ export class WebRTCSessionService {
   private stopRejecter: ((error: Error) => void) | null = null;
   private stopping = false;
 
+  private authHeaders(extra?: HeadersInit): Headers {
+    const headers = new Headers(extra);
+    const token = typeof window !== "undefined"
+      ? window.sessionStorage.getItem("token")
+      : null;
+    if (token) headers.set("Authorization", `Bearer ${token}`);
+    return headers;
+  }
+
   async connect(
     apiBaseUrl: string,
     sessionId: string,
@@ -190,7 +199,7 @@ export class WebRTCSessionService {
         method: "POST",
         credentials: "include",
         keepalive: true,
-        headers: { "Content-Type": "application/json" },
+        headers: this.authHeaders({ "Content-Type": "application/json" }),
         body: JSON.stringify({ sessionId: this.sessionId, peerId: this.peerId }),
       }).catch(() => undefined);
     }
@@ -218,7 +227,7 @@ export class WebRTCSessionService {
     const response = await fetch(`${this.apiBaseUrl}/interview/webrtc/signal`, {
       method: "POST",
       credentials: "include",
-      headers: { "Content-Type": "application/json" },
+      headers: this.authHeaders({ "Content-Type": "application/json" }),
       body: JSON.stringify(signal),
     });
 
@@ -239,7 +248,7 @@ export class WebRTCSessionService {
       try {
         const response = await fetch(
           `${this.apiBaseUrl}/interview/webrtc/signal?sessionId=${encodeURIComponent(this.sessionId)}&peerId=${encodeURIComponent(this.peerId)}`,
-          { credentials: "include" },
+          { credentials: "include", headers: this.authHeaders() },
         );
         if (!response.ok) throw new Error("Failed to retrieve WebRTC signals.");
         consecutiveFailures = 0;
