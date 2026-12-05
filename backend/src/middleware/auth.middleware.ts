@@ -8,7 +8,9 @@ export const authMiddleware = (
   next: NextFunction,
 ) => {
   try {
-    const token = req.cookies?.token;
+    const authorization = req.get("authorization");
+    const bearerToken = authorization?.match(/^Bearer\s+(.+)$/i)?.[1];
+    const token = bearerToken ?? req.cookies?.token;
     if (!token) {
       return res
         .status(401)
