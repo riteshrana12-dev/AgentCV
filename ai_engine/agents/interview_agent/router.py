@@ -48,6 +48,18 @@ MIN_STOP_BYTES = int(SAMPLE_RATE * 2 * 0.3)   # ignore a final clip shorter than
 STT_PROMPT = "Job interview. Technical terms: Node.js, FastAPI, WebSocket, React, Redis, Postgres, Docker."
 
 
+def _process_rss_mb() -> float | None:
+    """Read Linux resident memory without adding a runtime dependency."""
+    try:
+        with open("/proc/self/status", encoding="utf-8") as status_file:
+            for line in status_file:
+                if line.startswith("VmRSS:"):
+                    return round(int(line.split()[1]) / 1024, 1)
+    except (OSError, ValueError, IndexError):
+        pass
+    return None
+
+
 async def _receive_init(websocket: WebSocket) -> InterviewContext | None:
     """Waits for Node's {"type":"init","context":{...}}. None if missing or invalid."""
     try:
@@ -94,6 +106,12 @@ async def interview_ws(websocket: WebSocket, session_id: str):
 
     opus_decoder = OpusPcmDecoder()
 
+    rss_before_vad = _process_rss_mb()
+    logger.info(
+        "Session %s: initializing interview VAD (process_rss_mb=%s)",
+        session_id,
+        rss_before_vad if rss_before_vad is not None else "unavailable",
+    )
     live = LiveSession(
         session_id,
         InterviewPlan(
@@ -105,6 +123,12 @@ async def interview_ws(websocket: WebSocket, session_id: str):
             closing_line="",
         ),
         VAD_MODEL_PATH,
+    )
+    rss_after_vad = _process_rss_mb()
+    logger.info(
+        "Session %s: interview VAD initialized (process_rss_mb=%s)",
+        session_id,
+        rss_after_vad if rss_after_vad is not None else "unavailable",
     )
     duration_seconds = context.duration_minutes * 60
     duration_deadline = asyncio.get_running_loop().time() + duration_seconds
