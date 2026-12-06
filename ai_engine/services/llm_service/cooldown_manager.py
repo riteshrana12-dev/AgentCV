@@ -7,25 +7,25 @@ from threading import Lock
 logger = logging.getLogger(__name__)
 
 
-_provider_cooldowns: dict[str, float] = {}
+_model_cooldowns: dict[str, float] = {}
 
 _cooldown_lock = Lock()
 
 
-def is_provider_available(provider: str) -> bool:
+def is_model_available(model_key: str) -> bool:
 
     with _cooldown_lock:
 
-        cooldown_until = _provider_cooldowns.get(
-            provider,
+        cooldown_until = _model_cooldowns.get(
+            model_key,
             0
         )
 
         return time.monotonic() >= cooldown_until
 
 
-def set_provider_cooldown(
-    provider: str,
+def set_model_cooldown(
+    model_key: str,
     seconds: int
 ):
 
@@ -34,27 +34,27 @@ def set_provider_cooldown(
 
     with _cooldown_lock:
 
-        existing_cooldown = _provider_cooldowns.get(
-            provider,
+        existing_cooldown = _model_cooldowns.get(
+            model_key,
             0
         )
 
         new_cooldown = time.monotonic() + seconds
 
-        _provider_cooldowns[provider] = max(
+        _model_cooldowns[model_key] = max(
             existing_cooldown,
             new_cooldown
         )
 
     logger.warning(
-        "LLM provider %s placed on cooldown for %s seconds",
-        provider,
+        "LLM model %s placed on cooldown for %s seconds",
+        model_key,
         seconds
     )
 
 
-def clear_provider_cooldown(provider: str):
+def clear_model_cooldown(model_key: str):
 
     with _cooldown_lock:
 
-        _provider_cooldowns.pop(provider, None)
+        _model_cooldowns.pop(model_key, None)
