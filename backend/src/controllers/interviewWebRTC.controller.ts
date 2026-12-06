@@ -142,6 +142,6 @@ export const closeWebRTCPeer = async (req: Request, res: Response) => {
     return res.status(404).json({ message: "Interview session not found." });
   }
 
-  destroyBranch(String(sessionId), String(peerId));
+  destroyBranch(String(sessionId), String(peerId), "browser-close-request");
   return res.json({ ok: true });
 };
