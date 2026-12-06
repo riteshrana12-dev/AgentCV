@@ -2,6 +2,7 @@
 
 import logging
 import os
+from functools import lru_cache
 
 import numpy as np
 
@@ -16,6 +17,24 @@ SAMPLE_RATE = 16000
 FRAME_SAMPLES = 512  # Silero v5 expects exactly 512 samples at 16kHz per call
 
 
+@lru_cache(maxsize=1)
+def _load_onnx_session(model_path: str):
+    if ort is None:
+        raise RuntimeError("onnxruntime is not installed")
+
+    options = ort.SessionOptions()
+    # Each interview keeps its own recurrent VAD state, so the immutable ONNX
+    # runtime session can be shared. Bound thread pools for small Render instances.
+    options.intra_op_num_threads = 1
+    options.inter_op_num_threads = 1
+    options.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
+    return ort.InferenceSession(
+        model_path,
+        sess_options=options,
+        providers=["CPUExecutionProvider"],
+    )
+
+
 class SileroVAD:
     def __init__(self, model_path: str):
         self.model_path = model_path
@@ -25,10 +44,8 @@ class SileroVAD:
 
         if model_path and os.path.exists(model_path):
             try:
-                if ort is None:
-                    raise RuntimeError("onnxruntime is not installed")
-                self.session = ort.InferenceSession(model_path, providers=["CPUExecutionProvider"])
-                logger.info("Loaded Silero ONNX VAD model from %s", model_path)
+                self.session = _load_onnx_session(model_path)
+                logger.info("Loaded shared Silero ONNX VAD session from %s", model_path)
             except Exception as exc:  # pragma: no cover - defensive for missing runtime artifacts
                 logger.warning(
                     "Could not load Silero VAD model at %s (%s). Falling back to the installed silero_vad package model.",
