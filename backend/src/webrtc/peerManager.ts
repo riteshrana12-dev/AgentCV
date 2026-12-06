@@ -219,7 +219,12 @@ function connectAiSocket(bridge: PeerBridge, session: InterviewSessionInit) {
     console.error(`AI interview socket error for ${bridge.sessionId}:`, error);
   });
 
-  aiSocket.on("close", () => {
+  aiSocket.on("close", (code, reason) => {
+    console.warn(
+      `AI interview socket closed for session ${bridge.sessionId}: ` +
+        `code=${code}, reason=${reason.toString() || "<empty>"}, ` +
+        `ended=${bridge.ended}, closing=${bridge.closing}`,
+    );
     if (!bridge.ended && !bridge.closing) {
       sendDataChannelMessage(bridge, {
         data: JSON.stringify({
@@ -228,7 +233,10 @@ function connectAiSocket(bridge: PeerBridge, session: InterviewSessionInit) {
         }),
         binary: false,
       });
-      setTimeout(() => destroyBranch(bridge.sessionId), 1000);
+      setTimeout(
+        () => destroyBranch(bridge.sessionId, undefined, "ai-websocket-closed"),
+        1000,
+      );
     }
   });
 }
@@ -298,7 +306,7 @@ function attachDataChannel(bridge: PeerBridge, channel: RTCDataChannel) {
       `WebRTC data channel closed for session ${bridge.sessionId}: ` +
         `ice=${bridge.peer.iceConnectionState}, connection=${bridge.peer.connectionState}`,
     );
-    destroyBranch(bridge.sessionId);
+    destroyBranch(bridge.sessionId, undefined, "data-channel-closed");
   };
   channel.onerror = (error) => {
     console.error(`WebRTC data channel error for ${bridge.sessionId}:`, error);
@@ -353,7 +361,7 @@ export async function handleWebRTCSignal(
             `ice=${peer.iceConnectionState}, signaling=${peer.signalingState}, ` +
             `dataChannel=${bridge!.dataChannel?.readyState ?? "not-opened"}`,
         );
-        destroyBranch(sessionId);
+        destroyBranch(sessionId, undefined, `peer-state-${state}`);
       }
     });
 
@@ -407,10 +415,20 @@ export async function handleWebRTCSignal(
   }
 }
 
-export function destroyBranch(sessionId: string, peerId?: string) {
+export function destroyBranch(
+  sessionId: string,
+  peerId?: string,
+  reason = "unspecified",
+) {
   const bridge = bridgeBySession.get(sessionId);
   if (!bridge || bridge.closing || (peerId && bridge.peerId !== peerId)) return;
 
+  console.warn(
+    `Destroying WebRTC peer for session ${sessionId}: reason=${reason}, ` +
+      `peer=${bridge.peer.connectionState}, ice=${bridge.peer.iceConnectionState}, ` +
+      `dataChannel=${bridge.dataChannel?.readyState ?? "not-created"}, ` +
+      `aiSocket=${bridge.aiSocket?.readyState ?? "not-created"}`,
+  );
   bridge.closing = true;
   bridgeBySession.delete(sessionId);
   clearWebRTCSignals(sessionId, bridge.peerId);
