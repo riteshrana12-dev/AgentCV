@@ -125,6 +125,15 @@ export class WebRTCSessionService {
     };
 
     dataChannel.onclose = () => {
+      console.warn("[Interview WebRTC] DataChannel closed", {
+        sessionId: this.sessionId,
+        peerId: this.peerId,
+        channelState: dataChannel.readyState,
+        peerState: peerConnection.connectionState,
+        iceState: peerConnection.iceConnectionState,
+        sctpState: peerConnection.sctp?.state ?? "unavailable",
+        stopping: this.stopping,
+      });
       this.rejectStopWait(new Error("WebRTC data channel closed before the interview ended."));
       if (!this.stopping) this.failTransport("WebRTC data channel closed unexpectedly.");
     };
@@ -357,6 +366,10 @@ export class WebRTCSessionService {
     peerConnection: RTCPeerConnection,
     dataChannel: RTCDataChannel,
   ) {
+    const rtcError =
+      typeof RTCErrorEvent !== "undefined" && event instanceof RTCErrorEvent
+        ? event.error
+        : null;
     const details = [
       "WebRTC data channel error",
       `ICE=${peerConnection.iceConnectionState}`,
@@ -364,10 +377,46 @@ export class WebRTCSessionService {
       `channel=${dataChannel.readyState}`,
     ];
 
-    if (typeof RTCErrorEvent !== "undefined" && event instanceof RTCErrorEvent) {
-      if (event.error.message) details.push(`error=${event.error.message}`);
-      details.push(`errorCode=${event.error.errorDetail}`);
+    if (rtcError) {
+      if (rtcError.message) details.push(`error=${rtcError.message}`);
+      details.push(`errorCode=${rtcError.errorDetail}`);
+      if (rtcError.sctpCauseCode !== undefined) {
+        details.push(`sctpCauseCode=${rtcError.sctpCauseCode}`);
+      }
     }
+
+    // Log before awaiting getStats: onclose may run teardown while stats are collected.
+    console.error("[Interview WebRTC] DataChannel SCTP error", {
+      sessionId: this.sessionId,
+      peerId: this.peerId,
+      eventType: event.type,
+      error: rtcError
+        ? {
+            name: rtcError.name,
+            message: rtcError.message,
+            errorDetail: rtcError.errorDetail,
+            sctpCauseCode: rtcError.sctpCauseCode,
+            receivedAlert: rtcError.receivedAlert,
+            sentAlert: rtcError.sentAlert,
+          }
+        : event,
+      channel: {
+        label: dataChannel.label,
+        state: dataChannel.readyState,
+        bufferedAmount: dataChannel.bufferedAmount,
+        maxRetransmits: dataChannel.maxRetransmits,
+        maxPacketLifeTime: dataChannel.maxPacketLifeTime,
+      },
+      peer: {
+        connectionState: peerConnection.connectionState,
+        iceConnectionState: peerConnection.iceConnectionState,
+        signalingState: peerConnection.signalingState,
+      },
+      sctp: {
+        state: peerConnection.sctp?.state ?? "unavailable",
+        maxMessageSize: peerConnection.sctp?.maxMessageSize ?? "unavailable",
+      },
+    });
 
     try {
       const stats = await peerConnection.getStats();
@@ -388,6 +437,11 @@ export class WebRTCSessionService {
     } catch {
       details.push("stats=unavailable");
     }
+
+    console.info("[Interview WebRTC] DataChannel stats at failure", {
+      sessionId: this.sessionId,
+      detail: details.join("; "),
+    });
 
     this.failTransport(details.join("; "));
   }
