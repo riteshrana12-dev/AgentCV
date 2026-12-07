@@ -32,12 +32,12 @@ export function ResumeHistoryDetail() {
 
   if (loading) return <div className="mx-auto max-w-7xl space-y-5"><Skeleton className="h-10 w-64" /><Skeleton className="h-48 w-full" /><Skeleton className="h-[32rem] w-full" /></div>;
   if (error || !result) {
-    return <div className="mx-auto max-w-3xl space-y-5"><Button variant="ghost" render={<Link href="/resume/history" />}><ArrowLeft /> Resume history</Button><Alert variant="destructive"><AlertTitle>Analysis unavailable</AlertTitle><AlertDescription>{error || "This saved resume analysis could not be found."}</AlertDescription></Alert></div>;
+    return <div className="mx-auto max-w-3xl space-y-5"><Button variant="ghost" render={<Link href="/history" />}><ArrowLeft /> History</Button><Alert variant="destructive"><AlertTitle>Analysis unavailable</AlertTitle><AlertDescription>{error || "This saved resume analysis could not be found."}</AlertDescription></Alert></div>;
   }
 
   if (result.status !== "finished") {
-    return <div className="mx-auto max-w-3xl space-y-5"><Button variant="ghost" render={<Link href="/resume/history" />}><ArrowLeft /> Resume history</Button><Card><CardContent className="flex items-center gap-3 p-6"><LoaderCircle className="size-5 animate-spin text-primary" /><div><p className="font-medium">This analysis is still processing</p><p className="text-sm text-muted-foreground">Check back after the tailoring job finishes.</p></div></CardContent></Card></div>;
+    return <div className="mx-auto max-w-3xl space-y-5"><Button variant="ghost" render={<Link href="/history" />}><ArrowLeft /> History</Button><Card><CardContent className="flex items-center gap-3 p-6"><LoaderCircle className="size-5 animate-spin text-primary" /><div><p className="font-medium">This analysis is still processing</p><p className="text-sm text-muted-foreground">Check back after the tailoring job finishes.</p></div></CardContent></Card></div>;
   }
 
-  return <ResumeReport result={result} mode="history" onStartOver={() => router.push("/resume/history")} />;
+  return <ResumeReport result={result} mode="history" onStartOver={() => router.push("/history")} />;
 }
