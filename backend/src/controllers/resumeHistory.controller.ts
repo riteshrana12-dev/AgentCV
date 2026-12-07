@@ -26,12 +26,16 @@ export const getResumeHistoryItem = async (req: Request, res: Response) => {
       include: historyInclude,
     });
     if (!resume) {
-      return res.status(404).json({ message: "Resume analysis was not found." });
+      return res
+        .status(404)
+        .json({ message: "Resume analysis was not found." });
     }
     return res.status(200).json({ data: resume });
   } catch (error) {
     console.error("Could not load resume analysis:", error);
-    return res.status(500).json({ message: "Could not load this resume analysis." });
+    return res
+      .status(500)
+      .json({ message: "Could not load this resume analysis." });
   }
 };
 
@@ -56,11 +60,15 @@ export const deleteResumeHistoryItem = async (req: Request, res: Response) => {
     });
 
     if (!deleted) {
-      return res.status(404).json({ message: "Resume analysis was not found." });
+      return res
+        .status(404)
+        .json({ message: "Resume analysis was not found." });
     }
     return res.status(200).json({ message: "Resume analysis deleted." });
   } catch (error) {
     console.error("Could not delete resume history item:", error);
-    return res.status(500).json({ message: "Could not delete this resume analysis." });
+    return res
+      .status(500)
+      .json({ message: "Could not delete this resume analysis." });
   }
 };
