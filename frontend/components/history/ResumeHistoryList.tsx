@@ -31,7 +31,7 @@ function formatDate(value?: string) {
   return Number.isNaN(date.valueOf()) ? "Date unavailable" : new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(date);
 }
 
-export function ResumeHistoryList() {
+export function ResumeHistoryList({ showHeader = true }: { showHeader?: boolean }) {
   const [entries, setEntries] = useState<HistoryEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -71,13 +71,15 @@ export function ResumeHistoryList() {
 
   return (
     <div className="mx-auto max-w-5xl space-y-8">
-      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-        <div className="space-y-3">
-          <Badge variant="secondary" className="rounded-full px-3 py-1"><Clock3 className="mr-1 size-3.5" /> Your workspace</Badge>
-          <div><h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">Resume history</h1><p className="mt-2 text-muted-foreground">Open any previous tailoring session to review its ATS scores, resume files, recommendations, and outreach drafts.</p></div>
+      {showHeader && (
+        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+          <div className="space-y-3">
+            <Badge variant="secondary" className="rounded-full px-3 py-1"><Clock3 className="mr-1 size-3.5" /> Your workspace</Badge>
+            <div><h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">Resume history</h1><p className="mt-2 text-muted-foreground">Open any previous tailoring session to review its ATS scores, resume files, recommendations, and outreach drafts.</p></div>
+          </div>
+          <Button render={<Link href="/resume" />}><Sparkles /> Tailor a resume</Button>
         </div>
-        <Button render={<Link href="/resume" />}><Sparkles /> Tailor a resume</Button>
-      </div>
+      )}
 
       {error && <Alert variant="destructive"><AlertTitle>History could not be loaded</AlertTitle><AlertDescription>{error}</AlertDescription></Alert>}
       {loading ? (
