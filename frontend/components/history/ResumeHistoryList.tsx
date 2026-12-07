@@ -89,7 +89,7 @@ export function ResumeHistoryList({ showHeader = true }: { showHeader?: boolean 
           {entries.map((entry) => {
             const score = entry.tailoredAtsScore ?? entry.atsScore;
             const summary = entry.jd?.trim() ?? "";
-            const historyUrl = `/resume/history/${encodeURIComponent(entry.id ?? "")}`;
+            const historyUrl = `/history/resume/${encodeURIComponent(entry.id ?? "")}`;
             return (
               <Card key={entry.id} className="transition-colors hover:bg-muted/30">
                 <CardContent className="flex flex-col justify-between gap-5 p-5 sm:flex-row sm:items-center sm:p-6">
