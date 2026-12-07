@@ -1,4 +1,4 @@
-"""Configuration for the Gemini-first, Groq-second LLM service."""
+"""Configuration for the Gemini-only resume LLM service."""
 
 import os
 from pathlib import Path
@@ -25,15 +25,7 @@ GEMINI_MODELS = tuple(
     dict.fromkeys((GEMINI_PRIMARY_MODEL, *GEMINI_FALLBACK_MODELS))
 )
 
-# Groq is retained as a final provider fallback. Interview STT/TTS uses its own
-# GROQ_* settings and does not depend on this model configuration.
-GROQ_API_KEY = os.getenv("GROQ_API_KEY")
-GROQ_MODEL = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b").strip()
-
-
 def is_model_configured(provider: str, model_name: str) -> bool:
     if provider == "gemini":
         return bool(GEMINI_API_KEY and model_name)
-    if provider == "groq":
-        return bool(GROQ_API_KEY and model_name)
     return False
