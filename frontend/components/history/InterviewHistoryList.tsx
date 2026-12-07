@@ -28,7 +28,13 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/components/ui/empty";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -65,10 +71,14 @@ function formatDate(value: string) {
 }
 
 function statusLabel(status: string) {
-  return status.replaceAll("_", " ").replace(/^\w/, (letter) => letter.toUpperCase());
+  return status
+    .replaceAll("_", " ")
+    .replace(/^\w/, (letter) => letter.toUpperCase());
 }
 
-function statusVariant(status: string): "default" | "secondary" | "outline" | "destructive" {
+function statusVariant(
+  status: string,
+): "default" | "secondary" | "outline" | "destructive" {
   if (status === "completed") return "default";
   if (status === "abandoned") return "destructive";
   if (status === "in_progress") return "secondary";
@@ -83,12 +93,14 @@ export function InterviewHistoryList() {
   const [statusFilter, setStatusFilter] = useState("all");
   const [typeFilter, setTypeFilter] = useState("all");
   const [dateRange, setDateRange] = useState<DateRange>("all");
-  const [sessionToDelete, setSessionToDelete] = useState<InterviewHistoryEntry | null>(null);
+  const [sessionToDelete, setSessionToDelete] =
+    useState<InterviewHistoryEntry | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
-    api.get("/interview/history")
+    api
+      .get("/interview/history")
       .then((response) => {
         const rows = response.data?.data;
         if (active) setEntries(Array.isArray(rows) ? rows : []);
@@ -96,28 +108,39 @@ export function InterviewHistoryList() {
       .catch((cause) => {
         if (active) {
           setError(
-            (cause as { response?: { data?: { message?: string } } }).response?.data?.message ??
-              "Sign in to view your interview history.",
+            (cause as { response?: { data?: { message?: string } } }).response
+              ?.data?.message ?? "Sign in to view your interview history.",
           );
         }
       })
-      .finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
   }, []);
 
   const filteredEntries = useMemo(() => {
     const normalizedSearch = search.trim().toLowerCase();
-    const cutoff = dateRange === "all"
-      ? null
-      : Date.now() - Number(dateRange) * 24 * 60 * 60 * 1000;
+    const cutoff =
+      dateRange === "all"
+        ? null
+        : Date.now() - Number(dateRange) * 24 * 60 * 60 * 1000;
 
     return entries.filter((entry) => {
-      const matchesSearch = !normalizedSearch ||
-        `${entry.position} ${entry.companyName ?? ""}`.toLowerCase().includes(normalizedSearch);
-      const matchesStatus = statusFilter === "all" || entry.status === statusFilter;
-      const matchesType = typeFilter === "all" || entry.interviewType === typeFilter;
+      const matchesSearch =
+        !normalizedSearch ||
+        `${entry.position} ${entry.companyName ?? ""}`
+          .toLowerCase()
+          .includes(normalizedSearch);
+      const matchesStatus =
+        statusFilter === "all" || entry.status === statusFilter;
+      const matchesType =
+        typeFilter === "all" || entry.interviewType === typeFilter;
       const started = new Date(entry.startedAt).valueOf();
-      const matchesDate = cutoff === null || (Number.isFinite(started) && started >= cutoff);
+      const matchesDate =
+        cutoff === null || (Number.isFinite(started) && started >= cutoff);
       return matchesSearch && matchesStatus && matchesType && matchesDate;
     });
   }, [dateRange, entries, search, statusFilter, typeFilter]);
@@ -132,7 +155,8 @@ export function InterviewHistoryList() {
       setSessionToDelete(null);
       toast.success("Interview removed from your history");
     } catch (cause) {
-      const message = (cause as { response?: { data?: { message?: string } } }).response?.data?.message;
+      const message = (cause as { response?: { data?: { message?: string } } })
+        .response?.data?.message;
       toast.error(message ?? "Could not delete this interview");
     } finally {
       setDeletingId(null);
@@ -152,8 +176,16 @@ export function InterviewHistoryList() {
             className="pl-9"
           />
         </div>
-        <Select value={statusFilter} onValueChange={(value) => setStatusFilter(value ?? "all")}>
-          <SelectTrigger aria-label="Filter interviews by status" className="w-full"><SelectValue placeholder="All statuses" /></SelectTrigger>
+        <Select
+          value={statusFilter}
+          onValueChange={(value) => setStatusFilter(value ?? "all")}
+        >
+          <SelectTrigger
+            aria-label="Filter interviews by status"
+            className="w-full"
+          >
+            <SelectValue placeholder="All statuses" />
+          </SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All statuses</SelectItem>
             <SelectItem value="completed">Completed</SelectItem>
@@ -162,8 +194,16 @@ export function InterviewHistoryList() {
             <SelectItem value="abandoned">Abandoned</SelectItem>
           </SelectContent>
         </Select>
-        <Select value={typeFilter} onValueChange={(value) => setTypeFilter(value ?? "all")}>
-          <SelectTrigger aria-label="Filter interviews by type" className="w-full"><SelectValue placeholder="All types" /></SelectTrigger>
+        <Select
+          value={typeFilter}
+          onValueChange={(value) => setTypeFilter(value ?? "all")}
+        >
+          <SelectTrigger
+            aria-label="Filter interviews by type"
+            className="w-full"
+          >
+            <SelectValue placeholder="All types" />
+          </SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All types</SelectItem>
             <SelectItem value="technical">Technical</SelectItem>
@@ -171,8 +211,16 @@ export function InterviewHistoryList() {
             <SelectItem value="mixed">Mixed</SelectItem>
           </SelectContent>
         </Select>
-        <Select value={dateRange} onValueChange={(value) => setDateRange((value ?? "all") as DateRange)}>
-          <SelectTrigger aria-label="Filter interviews by date" className="w-full"><SelectValue placeholder="Any time" /></SelectTrigger>
+        <Select
+          value={dateRange}
+          onValueChange={(value) => setDateRange((value ?? "all") as DateRange)}
+        >
+          <SelectTrigger
+            aria-label="Filter interviews by date"
+            className="w-full"
+          >
+            <SelectValue placeholder="Any time" />
+          </SelectTrigger>
           <SelectContent>
             <SelectItem value="all">Any time</SelectItem>
             <SelectItem value="7">Last 7 days</SelectItem>
@@ -182,35 +230,72 @@ export function InterviewHistoryList() {
         </Select>
       </div>
 
-      {error && <Alert variant="destructive"><AlertTitle>Interview history could not be loaded</AlertTitle><AlertDescription>{error}</AlertDescription></Alert>}
+      {error && (
+        <Alert variant="destructive">
+          <AlertTitle>Interview history could not be loaded</AlertTitle>
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      )}
 
       {loading ? (
-        <div className="space-y-3">{[0, 1, 2].map((item) => <Skeleton key={item} className="h-32 w-full rounded-xl" />)}</div>
+        <div className="space-y-3">
+          {[0, 1, 2].map((item) => (
+            <Skeleton key={item} className="h-32 w-full rounded-xl" />
+          ))}
+        </div>
       ) : filteredEntries.length > 0 ? (
         <div className="space-y-3">
           {filteredEntries.map((entry) => {
             const detailsHref = `/history/interview/${encodeURIComponent(entry.id)}`;
             return (
-              <Card key={entry.id} className="transition-colors hover:bg-muted/30">
+              <Card
+                key={entry.id}
+                className="transition-colors hover:bg-muted/30"
+              >
                 <CardContent className="flex flex-col justify-between gap-5 p-5 sm:flex-row sm:items-center sm:p-6">
-                  <Link href={detailsHref} className="flex min-w-0 flex-1 items-start gap-4 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring">
-                    <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"><Mic2 className="size-5" /></div>
+                  <Link
+                    href={detailsHref}
+                    className="flex min-w-0 flex-1 items-start gap-4 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                      <Mic2 className="size-5" />
+                    </div>
                     <div className="min-w-0 space-y-2">
                       <div className="flex flex-wrap items-center gap-2">
                         <h2 className="font-semibold">{entry.position}</h2>
-                        <Badge variant={statusVariant(entry.status)}>{statusLabel(entry.status)}</Badge>
+                        <Badge variant={statusVariant(entry.status)}>
+                          {statusLabel(entry.status)}
+                        </Badge>
                         <Badge variant="outline">{entry.interviewType}</Badge>
                       </div>
                       <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
-                        {entry.companyName && <span className="inline-flex items-center gap-1.5"><Building2 className="size-3.5" />{entry.companyName}</span>}
-                        <span className="inline-flex items-center gap-1.5"><Clock3 className="size-3.5" />{entry.duration} min</span>
-                        <span className="inline-flex items-center gap-1.5"><CalendarDays className="size-3.5" />{formatDate(entry.startedAt)}</span>
-                        <span>{entry._count?.turns ?? 0} conversation turns</span>
+                        {entry.companyName && (
+                          <span className="inline-flex items-center gap-1.5">
+                            <Building2 className="size-3.5" />
+                            {entry.companyName}
+                          </span>
+                        )}
+                        <span className="inline-flex items-center gap-1.5">
+                          <Clock3 className="size-3.5" />
+                          {entry.duration} min
+                        </span>
+                        <span className="inline-flex items-center gap-1.5">
+                          <CalendarDays className="size-3.5" />
+                          {formatDate(entry.startedAt)}
+                        </span>
+                        <span>
+                          {entry._count?.turns ?? 0} conversation turns
+                        </span>
                       </div>
                     </div>
                   </Link>
                   <div className="flex shrink-0 items-center justify-between gap-4 border-t pt-4 sm:justify-end sm:border-0 sm:pt-0">
-                    <Link href={detailsHref} className="flex items-center gap-1 text-sm font-medium text-primary">Review <ArrowRight className="size-4" /></Link>
+                    <Link
+                      href={detailsHref}
+                      className="flex items-center gap-1 text-sm font-medium text-primary"
+                    >
+                      Review <ArrowRight className="size-4" />
+                    </Link>
                     <Button
                       type="button"
                       variant="ghost"
@@ -221,7 +306,11 @@ export function InterviewHistoryList() {
                       onClick={() => setSessionToDelete(entry)}
                       className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
                     >
-                      {deletingId === entry.id ? <LoaderCircle className="size-4 animate-spin" /> : <Trash2 className="size-4" />}
+                      {deletingId === entry.id ? (
+                        <LoaderCircle className="size-4 animate-spin" />
+                      ) : (
+                        <Trash2 className="size-4" />
+                      )}
                     </Button>
                   </div>
                 </CardContent>
@@ -234,27 +323,48 @@ export function InterviewHistoryList() {
           <CardContent className="py-14">
             <Empty>
               <EmptyHeader>
-                <EmptyMedia variant="icon"><Mic2 /></EmptyMedia>
-                <EmptyTitle>{entries.length ? "No interviews match these filters" : "No interviews yet"}</EmptyTitle>
-                <EmptyDescription>{entries.length ? "Try changing or clearing your search and filters." : "Your interview sessions will appear here so you can review them later."}</EmptyDescription>
+                <EmptyMedia variant="icon">
+                  <Mic2 />
+                </EmptyMedia>
+                <EmptyTitle>
+                  {entries.length
+                    ? "No interviews match these filters"
+                    : "No interviews yet"}
+                </EmptyTitle>
+                <EmptyDescription>
+                  {entries.length
+                    ? "Try changing or clearing your search and filters."
+                    : "Your interview sessions will appear here so you can review them later."}
+                </EmptyDescription>
               </EmptyHeader>
             </Empty>
           </CardContent>
         </Card>
       ) : null}
 
-      <AlertDialog open={!!sessionToDelete} onOpenChange={(open) => { if (!open && !deletingId) setSessionToDelete(null); }}>
+      <AlertDialog
+        open={!!sessionToDelete}
+        onOpenChange={(open) => {
+          if (!open && !deletingId) setSessionToDelete(null);
+        }}
+      >
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Delete this interview?</AlertDialogTitle>
             <AlertDialogDescription>
-              The interview session and its saved transcript will be permanently removed from your history.
+              The interview session and its saved transcript will be permanently
+              removed from your history.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel disabled={!!deletingId}>Cancel</AlertDialogCancel>
+            <AlertDialogCancel disabled={!!deletingId}>
+              Cancel
+            </AlertDialogCancel>
             <AlertDialogAction
-              onClick={(event) => { event.preventDefault(); void deleteSession(); }}
+              onClick={(event) => {
+                event.preventDefault();
+                void deleteSession();
+              }}
               disabled={!!deletingId}
               className="bg-destructive text-white hover:bg-destructive/90"
             >
