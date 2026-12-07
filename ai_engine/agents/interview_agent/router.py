@@ -39,6 +39,7 @@ router = APIRouter()
 VAD_MODEL_PATH = os.path.join(os.path.dirname(__file__), "models", "silero_vad.onnx")
 INIT_TIMEOUT_SECONDS = 10
 INTERIM_TRANSCRIBE_INTERVAL_SECONDS = 1.5
+NO_RESPONSE_TIMEOUT_SECONDS = 4.5
 MIN_INTERIM_AUDIO_BYTES = 32_000  # 1 second of 16 kHz mono PCM16
 INTERIM_AUDIO_STEP_BYTES = 32_000  # refresh after each additional second
 
@@ -165,8 +166,12 @@ async def interview_ws(websocket: WebSocket, session_id: str):
                 {"type": "persist_turn", "idx": len(live.turns) - 1, "role": role, "text": text}
             )
 
+    no_response_deadline: float | None = None
+
     async def back_to_listening():
+        nonlocal no_response_deadline
         live.reset_for_next_turn()
+        no_response_deadline = asyncio.get_running_loop().time() + NO_RESPONSE_TIMEOUT_SECONDS
         await send_event(type="state_change", state=SessionState.LISTENING)
 
     queued_messages: asyncio.Queue[dict] = asyncio.Queue()
@@ -322,6 +327,45 @@ async def interview_ws(websocket: WebSocket, session_id: str):
         live.state = SessionState.ENDED
         await send_event(type="ended")
 
+    async def advance_after_no_response() -> str:
+        nonlocal no_response_deadline
+        no_response_deadline = None
+        live.state = SessionState.THINKING
+        await send_event(type="state_change", state=SessionState.THINKING)
+        logger.info(
+            "Session %s: no candidate speech for %.1f seconds; generating follow-up",
+            session_id,
+            NO_RESPONSE_TIMEOUT_SECONDS,
+        )
+
+        started_at = time.perf_counter()
+        next_question = await generate_next_question(
+            context,
+            live.turns,
+            llm_client,
+            candidate_silent=True,
+        )
+        logger.info(
+            "Session %s: no-response follow-up generation completed in %.0f ms",
+            session_id,
+            (time.perf_counter() - started_at) * 1000,
+        )
+        if duration_expired.is_set():
+            return "stop"
+        if not next_question or next_question.strip() == "END_INTERVIEW":
+            live.state = SessionState.ENDED
+            await send_event(type="ended")
+            return "ended"
+        return await speak(next_question)
+
+    async def resume_after_no_response() -> bool:
+        result = await advance_after_no_response()
+        if result == "stop":
+            if not duration_expired.is_set():
+                await finish_on_stop()
+            return False
+        return result not in ("disconnect", "ended")
+
     partial_task = asyncio.create_task(partial_transcription_loop())
     try:
         opening_question = await generate_opening_question(context, llm_client)
@@ -335,7 +379,34 @@ async def interview_ws(websocket: WebSocket, session_id: str):
             return
 
         while True:
-            message = await next_message()
+            message = None
+            if (
+                live.state == SessionState.LISTENING
+                and not live.has_pending_speech()
+                and no_response_deadline is not None
+            ):
+                remaining = no_response_deadline - asyncio.get_running_loop().time()
+                try:
+                    # Keep waiting for mic packets, but also fire the no-response
+                    # timeout if the browser/network sends no packets during silence.
+                    message = await asyncio.wait_for(
+                        next_message(), timeout=max(remaining, 0.05)
+                    )
+                except asyncio.TimeoutError:
+                    message = None
+            else:
+                message = await next_message()
+
+            if message is None:
+                if (
+                    live.state == SessionState.LISTENING
+                    and not live.has_pending_speech()
+                    and no_response_deadline is not None
+                    and asyncio.get_running_loop().time() >= no_response_deadline
+                ):
+                    if not await resume_after_no_response():
+                        break
+                continue
 
             if message["type"] == "websocket.disconnect":
                 break
@@ -384,7 +455,17 @@ async def interview_ws(websocket: WebSocket, session_id: str):
                     turn_ended = True
                     break
 
+            if live.has_pending_speech():
+                no_response_deadline = None
+
             if not turn_ended:
+                if (
+                    live.state == SessionState.LISTENING
+                    and no_response_deadline is not None
+                    and asyncio.get_running_loop().time() >= no_response_deadline
+                ):
+                    if not await resume_after_no_response():
+                        break
                 continue
 
             await cancel_partial_request()
