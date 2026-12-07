@@ -1,11 +1,12 @@
-"""Gemini model fallback followed by the retained Groq provider fallback."""
+"""Generate schema-validated resume output using Gemini model fallback."""
 
 import logging
 import time
+from collections.abc import Callable
 
 from pydantic import BaseModel
 
-from .config import GEMINI_MODELS, GROQ_MODEL, is_model_configured
+from .config import GEMINI_MODELS, is_model_configured
 from .cooldown_manager import is_model_available, set_model_cooldown
 from .error_handler import classify_error, get_error_status, get_rate_limit_source
 from .exceptions import InvalidLLMResponse, LLMServiceError
@@ -15,29 +16,24 @@ from .structured_output import invoke_model
 
 logger = logging.getLogger(__name__)
 
-PROVIDER_ORDER = ("gemini", "groq")
+PROVIDER_ORDER = ("gemini",)
 
 
 def get_provider_order(preferred_provider: str | None = None) -> list[str]:
-    """Return supported providers, optionally moving Gemini or Groq first."""
+    """Return the only configured resume LLM provider."""
     if preferred_provider is None:
         return list(PROVIDER_ORDER)
 
     preferred_provider = preferred_provider.strip().lower()
     if preferred_provider not in PROVIDER_ORDER:
         raise ValueError(
-            f"Unsupported provider '{preferred_provider}'. Choose gemini or groq."
+            f"Unsupported provider '{preferred_provider}'. Resume generation uses Gemini only."
         )
     return [preferred_provider, *(p for p in PROVIDER_ORDER if p != preferred_provider)]
 
 
 def _attempts(preferred_provider: str | None) -> list[tuple[str, str]]:
-    providers = get_provider_order(preferred_provider)
-    attempts: list[tuple[str, str]] = []
-    for provider in providers:
-        models = GEMINI_MODELS if provider == "gemini" else (GROQ_MODEL,)
-        attempts.extend((provider, model_name) for model_name in models)
-    return attempts
+    return [("gemini", model_name) for model_name in GEMINI_MODELS]
 
 
 def generate_json(
@@ -46,8 +42,9 @@ def generate_json(
     temperature: float = 0.2,
     preferred_provider: str | None = None,
     operation: str = "unknown",
+    validator: Callable[[dict], object] | None = None,
 ) -> dict:
-    """Generate schema-valid JSON, trying configured Gemini models then Groq."""
+    """Generate schema-valid JSON by trying the configured Gemini models."""
     if not isinstance(prompt, str) or not prompt.strip():
         raise ValueError("Prompt must be a non-empty string")
     if not isinstance(schema, type) or not issubclass(schema, BaseModel):
@@ -89,6 +86,14 @@ def generate_json(
                 operation=operation,
                 schema=schema,
             )
+            if validator is not None:
+                try:
+                    validator(result)
+                except Exception as validation_error:
+                    raise InvalidLLMResponse(
+                        "Custom response validation failed: "
+                        f"{type(validation_error).__name__}: {validation_error}"
+                    ) from validation_error
             logger.info(
                 "LLM success | operation=%s | provider=%s | model=%s | latency=%ss | total_latency=%ss",
                 operation,
@@ -102,7 +107,7 @@ def generate_json(
             reason, cooldown = classify_error(error)
             status = get_error_status(error)
             rate_limit_source = get_rate_limit_source(error) if reason == "RATE_LIMIT" else None
-            response_detail = str(error) if isinstance(error, InvalidLLMResponse) else "-"
+            response_detail = _safe_error_detail(error)
             logger.warning(
                 "LLM failed | operation=%s | provider=%s | model=%s | status=%s | reason=%s | "
                 "error_type=%s | latency=%ss | rate_limit_source=%s | response_detail=%s",
@@ -125,6 +130,26 @@ def generate_json(
 
     total_latency = round(time.monotonic() - operation_started_at, 2)
     raise LLMServiceError(
-        f"All configured LLM models failed for {operation}. "
+        f"All configured Gemini models failed for {operation}. "
         f"Total latency: {total_latency}s. Attempts: {'; '.join(attempts)}"
     )
+
+
+def _safe_error_detail(error: Exception) -> str:
+    """Return a bounded provider error message without logging request payloads."""
+    current: BaseException | None = error
+    visited: set[int] = set()
+    while current is not None and id(current) not in visited:
+        visited.add(id(current))
+        body = getattr(current, "body", None)
+        if isinstance(body, dict):
+            error_body = body.get("error", body)
+            if isinstance(error_body, dict):
+                message = error_body.get("message") or error_body.get("detail")
+                if isinstance(message, str) and message.strip():
+                    return message.strip()[:500]
+        if isinstance(current, InvalidLLMResponse):
+            return str(current)[:500]
+        current = current.__cause__ or current.__context__
+
+    return "-"
