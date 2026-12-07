@@ -234,20 +234,25 @@ async def generate_next_question(
     turns: list[Turn],
     client: genai.Client,
 ) -> str:
-    prompt = _build_interview_prompt(ctx) + f"""
+    # Resume and JD are already used to create the interview plan and opening
+    # question. Re-sending both full documents on every turn adds substantial
+    # latency without helping the model avoid repetition; the recent dialogue
+    # already contains the asked questions and candidate answers.
+    history = _recent_history_text(turns, limit=8)[-6000:]
+    company = f" at {ctx.company_name}" if ctx.company_name else ""
+    prompt = f"""You are conducting a professional, fair {ctx.difficulty}-level
+{ctx.interview_type} interview for the {ctx.position} role{company}. Focus areas:
+{ctx.focus_areas or "the role requirements"}.
 
-## Conversation so far
+Conversation so far:
+{history}
 
-{_recent_history_text(turns, limit=10)}
-
-## Current turn instruction
-
-Assess the candidate's latest answer using the interview goals and rules above. Briefly
-acknowledge a relevant point when natural, then ask exactly one concise next question.
-Avoid asking about something the candidate has already answered. If the interview is
-complete, return exactly: END_INTERVIEW
-Return only the words to speak or that exact end marker.
-"""
+Assess the latest answer against the role. Briefly acknowledge a relevant point when
+natural, then ask exactly one concise, level-appropriate question. Keep it specific to
+the role, adapt to what the candidate said, and don't repeat a question already asked.
+Don't invent candidate experience or job requirements, reveal internal scoring, or
+coach toward an expected answer. Keep the spoken turn to one or two sentences. Return
+only the words to speak. If the interview is complete, return exactly: END_INTERVIEW"""
     text = await _generate_with_fallback(client, prompt, temperature=0.7)
     if not text:
         return "END_INTERVIEW"
