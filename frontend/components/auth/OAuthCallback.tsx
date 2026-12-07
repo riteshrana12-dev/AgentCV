@@ -54,7 +54,7 @@ export function OAuthCallback() {
         const response = await api.post("/auth/oauth", { access_token: accessToken });
         const token = response.data?.token;
         if (token) sessionStorage.setItem("token", token);
-        router.replace("/resume/history");
+        router.replace("/history");
       } catch (cause) {
         const message = (cause as { response?: { data?: { message?: string } } }).response?.data?.message;
         setError(message ?? (cause instanceof Error ? cause.message : "Could not finish signing in with your provider."));
