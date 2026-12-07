@@ -149,7 +149,7 @@ export default function Home() {
           <Badge variant="outline" className="rounded-full"><BriefcaseBusiness className="mr-1 size-3.5" /> The preparation loop</Badge>
           <h2 className="text-3xl font-semibold tracking-tight sm:text-4xl">From “I’m interested” to “I’m ready.”</h2>
           <p className="max-w-md leading-7 text-muted-foreground">Use what you already know about yourself to prepare for the job in front of you. Keep the story honest, clear, and yours.</p>
-          <Button variant="outline" className="rounded-xl" render={<Link href="/resume/history" />}>View saved resume sessions <ArrowRight /></Button>
+          <Button variant="outline" className="rounded-xl" render={<Link href="/history" />}>View saved resume sessions <ArrowRight /></Button>
         </div>
         <div className="relative grid gap-3 sm:grid-cols-3">
           {[
