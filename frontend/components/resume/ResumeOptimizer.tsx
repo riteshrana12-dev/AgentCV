@@ -42,7 +42,7 @@ import {
 import {
   normalizeResumeResult,
   type ResumeResult,
-} from "@/features/resume/types";
+} from "@/types/resume";
 import { ResumeReport } from "@/components/resume/ResumeReport";
 import { useResumeStore } from "@/stores/resumeStore";
 
