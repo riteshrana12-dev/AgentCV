@@ -21,7 +21,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
-import { normalizeResumeResult } from "@/features/resume/types";
+import { normalizeResumeResult } from "@/types/resume";
 
 type HistoryEntry = ReturnType<typeof normalizeResumeResult>;
 
