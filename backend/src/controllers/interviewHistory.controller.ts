@@ -1,5 +1,6 @@
 import { Request, Response } from "express";
 import client from "../config/prismaClient";
+import api from "../config/api";
 
 export const listInterviewHistory = async (req: Request, res: Response) => {
   try {
@@ -29,10 +30,7 @@ export const listInterviewHistory = async (req: Request, res: Response) => {
   }
 };
 
-export const getInterviewHistoryItem = async (
-  req: Request,
-  res: Response,
-) => {
+export const getInterviewHistoryItem = async (req: Request, res: Response) => {
   try {
     const interviewSession = await client.interviewSession.findFirst({
       where: { id: String(req.params.id), userId: req.userId! },
@@ -62,7 +60,9 @@ export const getInterviewHistoryItem = async (
     });
 
     if (!interviewSession) {
-      return res.status(404).json({ message: "Interview session was not found." });
+      return res
+        .status(404)
+        .json({ message: "Interview session was not found." });
     }
 
     return res.status(200).json({ data: interviewSession });
@@ -112,6 +112,46 @@ export const deleteInterviewHistoryItem = async (
 
 export const interviewEvaluation = async (req: Request, res: Response) => {
   try {
+    const interviewSession = await client.interviewSession.findFirst({
+      where: { id: String(req.params.id), userId: req.userId! },
+      select: {
+        id: true,
+        companyName: true,
+        position: true,
+        difficulty: true,
+        jd: true,
+        interviewType: true,
+        focusAreas: true,
+        status: true,
+        duration: true,
+        startedAt: true,
+        endedAt: true,
+        turns: {
+          select: {
+            idx: true,
+            role: true,
+            text: true,
+            wasInterrupted: true,
+            createdAt: true,
+          },
+          orderBy: { idx: "asc" },
+        },
+      },
+    });
+
+    if (!interviewSession) {
+      return res
+        .status(404)
+        .json({ message: "Interview session was not found." });
+    }
+
+    const workerResponse = await api.post("interview/evaluate", {
+      interviewSessionId: interviewSession.id,
+      interviewData: interviewSession,
+      callbackUrl: `${process.env.NODEJS_HOST}/api/v1/interview/history/${interviewSession.id}/evaluation-callback`,
+    });
+    // Perform evaluation logic here (e.g., analyze the turns, generate feedback, etc.)
+
     return res
       .status(200)
       .json({ message: "Interview evaluation successful." });
