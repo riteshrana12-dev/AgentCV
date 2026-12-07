@@ -33,7 +33,7 @@ export function SiteNav() {
         <>
           <Button aria-label="Resume optimizer" variant="ghost" size="sm" render={<Link href="/resume" />}><FileUser /><span className="hidden lg:inline">Resume optimizer</span></Button>
           <Button aria-label="Mock interview" variant="ghost" size="sm" render={<Link href="/mock-interview/session-context-creation" />}><Mic2 /><span className="hidden lg:inline">Mock interview</span></Button>
-          <Button aria-label="Resume history" variant="ghost" size="sm" render={<Link href="/resume/history" />}><FileUser /><span className="hidden lg:inline">History</span></Button>
+          <Button aria-label="History" variant="ghost" size="sm" render={<Link href="/history" />}><FileUser /><span className="hidden lg:inline">History</span></Button>
           <Button type="button" variant="outline" size="sm" onClick={signOut}>Sign out <LogOut /></Button>
         </>
       ) : (
