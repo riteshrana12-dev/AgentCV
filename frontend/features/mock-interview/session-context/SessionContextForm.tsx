@@ -105,6 +105,7 @@ export default function SessionContextForm() {
       sessionStorage.setItem("agentcv:interview-ready-session", sessionId);
       router.push(`/mock-interview/interview/${sessionId}`);
     } catch (error) {
+      setSubmitting(false);
       const responseError = error as {
         response?: { data?: { message?: string; error?: string } };
       };
@@ -115,8 +116,6 @@ export default function SessionContextForm() {
             ? error.message
             : "Unable to create the interview session."),
       );
-    } finally {
-      setSubmitting(false);
     }
   }
 
