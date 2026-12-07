@@ -1,5 +1,5 @@
-import { ResumeHistoryList } from "@/components/resume/ResumeHistoryList";
+import { redirect } from "next/navigation";
 
 export default function ResumeHistoryPage() {
-  return <ResumeHistoryList />;
+  redirect("/history");
 }
