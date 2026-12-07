@@ -97,7 +97,7 @@ import {
   asStringList,
   type JsonRecord,
   type ResumeResult,
-} from "@/features/resume/types";
+} from "@/types/resume";
 
 const chartConfig = {
   original: { label: "Original", color: "var(--chart-2)" },
