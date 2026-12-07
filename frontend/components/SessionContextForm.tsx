@@ -1,1 +1,1 @@
-export { default } from "@/features/mock-interview/session-context/SessionContextForm";
+export { default } from "@/components/mock-interview/session-context/SessionContextForm";
