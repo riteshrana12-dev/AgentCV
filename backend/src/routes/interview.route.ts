@@ -11,8 +11,10 @@ import {
 import {
   deleteInterviewHistoryItem,
   getInterviewHistoryItem,
+  interviewEvaluationEventStream,
   listInterviewHistory,
-  interviewEvaluation,
+  receiveInterviewEvaluationCallback,
+  requestInterviewEvaluation,
 } from "../controllers/interviewHistory.controller";
 import { wokerMiddlewareSecret } from "../middleware/worker.middleware";
 
@@ -31,15 +33,25 @@ interviewRouter.get("/webrtc/signal", authMiddleware, getWebRTCSignal);
 interviewRouter.post("/webrtc/close", authMiddleware, closeWebRTCPeer);
 interviewRouter.get("/history", authMiddleware, listInterviewHistory);
 interviewRouter.get("/history/:id", authMiddleware, getInterviewHistoryItem);
+interviewRouter.get(
+  "/history/:id/evaluation-stream",
+  authMiddleware,
+  interviewEvaluationEventStream,
+);
 interviewRouter.delete(
   "/history/:id",
   authMiddleware,
   deleteInterviewHistoryItem,
 );
 interviewRouter.post(
+  "/history/:id/evaluate",
+  authMiddleware,
+  requestInterviewEvaluation,
+);
+interviewRouter.post(
   "/history/:id/evaluation-callback",
   wokerMiddlewareSecret,
-  interviewEvaluation,
+  receiveInterviewEvaluationCallback,
 );
 
 export default interviewRouter;
