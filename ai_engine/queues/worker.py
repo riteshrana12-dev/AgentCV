@@ -5,6 +5,7 @@ load_dotenv(dotenv_path=os.path.join(os.path.dirname(__file__), "..", ".env"))
 import asyncio
 import requests
 from datetime import UTC, datetime
+import time
 from rq import Queue, get_current_job
 from redis import Redis
 import logging
@@ -15,6 +16,15 @@ from ai_engine.schemas.interview_evaluation_schema import InterviewSession
 from ai_engine.services.llm_service.exceptions import LLMServiceError
 
 logger = logging.getLogger("uvicorn")
+
+_TRANSIENT_LLM_FAILURES = (
+    "MODEL_OVERLOADED",
+    "REQUEST_TIMEOUT",
+    "RATE_LIMIT",
+    "PROVIDER_SERVER_ERROR",
+    "CONNECTION_ERROR",
+)
+_INTERVIEW_LLM_RETRY_DELAY_SECONDS = 65
 
 redis_url = os.getenv("REDIS_URL", "redis://localhost:6379/0")
 redis_conn = Redis.from_url(redis_url, decode_responses=True)
@@ -119,6 +129,33 @@ def _post_interview_evaluation_callback(
     return response
 
 
+def _evaluate_interview_with_transient_retry(session: InterviewSession):
+    """Retry one complete model fallback pass after transient provider failures."""
+    for attempt in range(2):
+        try:
+            return interview_evaluation(session)
+        except LLMServiceError as error:
+            error_summary = str(error)
+            is_transient = any(
+                failure in error_summary for failure in _TRANSIENT_LLM_FAILURES
+            )
+            if attempt or not is_transient:
+                raise
+
+            logger.warning(
+                "Interview evaluation models all failed transiently; retrying full model sequence | "
+                "session_id=%s | delay_seconds=%s | failures=%s",
+                session.id,
+                _INTERVIEW_LLM_RETRY_DELAY_SECONDS,
+                error_summary[-1000:],
+            )
+            # The LLM service places failed models on a 30-60 second cooldown.
+            # Waiting past that cooldown gives the next full pass a chance to recover.
+            time.sleep(_INTERVIEW_LLM_RETRY_DELAY_SECONDS)
+
+    raise RuntimeError("Interview evaluation retry loop ended unexpectedly")
+
+
 def enqueue_interview_evaluation_task(
     interview_data: dict,
     callback_url: str,
@@ -138,7 +175,7 @@ def enqueue_interview_evaluation_task(
         if not session_id or session.id != session_id:
             raise ValueError("Interview session data is missing a valid session id")
 
-        report = interview_evaluation(session)
+        report = _evaluate_interview_with_transient_retry(session)
     except Exception:
         logger.exception(
             "Interview evaluation job failed | session_id=%s | job_id=%s",
