@@ -2,7 +2,7 @@ from fastapi import APIRouter, HTTPException
 from ai_engine.schemas.resume_schema import TailorResumeRequest, JdRequest
 from ai_engine.services.resume_bytes import get_file_bytes_from_supabase
 from ai_engine.services.resume_service import _extract_raw_text
-from ai_engine.queues.worker import enqueue_resume_tailoring_task, queue
+from ai_engine.queues.worker import enqueue_resume_tailoring_task, queue_resume_evaluation
 from ai_engine.tools.jd_parser import job_description_text
 import logging
 logger = logging.getLogger("uvicorn")
@@ -51,7 +51,7 @@ async def tailor_resume(req: TailorResumeRequest):
         "generated_pdf_url": None,
     }
 
-    job = queue.enqueue(enqueue_resume_tailoring_task, state, req.callback_url)
+    job = queue_resume_evaluation.enqueue(enqueue_resume_tailoring_task, state, req.callback_url)
     return {"status": "queued", "job_id": job.id,
         "resume_id": req.resume_id}
 
