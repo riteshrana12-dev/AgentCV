@@ -73,7 +73,7 @@ The report contains an overall and competency breakdown, question-level evidence
 
 ## Architecture
 
-The high-level map below separates the request path, live-interview path, background queues, and shared data/provider services. Open each diagram at full size for component labels.
+The high-level map below separates the request path, live-interview path, background queues, and shared data/provider services. Each diagram is a flowchart with directional arrows; click any diagram to open the full-size SVG when you want to zoom in on its labels.
 
 <p align="center">
   <a href="./docs/architecture.svg"><img src="./docs/architecture.svg" alt="Large system diagram of AgentCV's deployed frontend, Node API, AI API, Redis and RQ worker, database, storage, and providers" width="100%" /></a>
