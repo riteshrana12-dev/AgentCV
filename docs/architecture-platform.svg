@@ -1,77 +1,31 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="850" viewBox="0 0 1400 850" role="img" aria-labelledby="title description">
-  <title id="title">AgentCV shared tools and service boundaries</title>
-  <desc id="description">Tool responsibilities and the distinct work handled by the Next.js frontend, Express backend, FastAPI AI API, RQ worker, and managed data and AI providers.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="960" viewBox="0 0 1600 960" role="img" aria-labelledby="title desc">
+  <title id="title">AgentCV microservices and component responsibilities</title>
+  <desc id="desc">Component responsibilities for the Next.js frontend, Node Express API, Python FastAPI service, Python RQ worker, and shared tools including PostgreSQL, Redis, Supabase, WebRTC, WebSocket, LangGraph, speech services, and Gemini.</desc>
   <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#081720"/><stop offset="1" stop-color="#142d35"/></linearGradient>
-    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#75edc1"/><stop offset="1" stop-color="#55d6ef"/></linearGradient>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#081820"/><stop offset="1" stop-color="#102c36"/></linearGradient>
+    <style>text{font-family:Inter,Segoe UI,Arial,sans-serif}.title{font-size:34px;font-weight:750;fill:#f4fffc}.sub{font-size:17px;fill:#a9c6c1}.section{font-size:16px;font-weight:700;letter-spacing:1.3px;fill:#92f0cf}.head{font-size:21px;font-weight:700;fill:#f5fffb}.deploy{font-size:13px;font-weight:700;fill:#9cebd0}.body{font-size:15px;fill:#c8dcd8}.small{font-size:13px;fill:#9dbbb5}.chip{font-size:13px;font-weight:700;fill:#dcfff2}</style>
   </defs>
-  <rect width="1400" height="850" rx="24" fill="url(#bg)"/>
-  <text x="42" y="55" fill="#f4fffc" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="27" font-weight="700">AgentCV · shared platform components</text>
-  <text x="42" y="84" fill="#a9c6c1" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="14">The workflows share infrastructure and providers, but keep separate orchestration paths.</text>
-
-  <text x="42" y="132" fill="#8df0cc" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="17" font-weight="700">Tools · purpose and scope</text>
-  <g font-family="Inter,Segoe UI,Arial,sans-serif">
-    <rect x="42" y="151" width="638" height="88" rx="14" fill="#142a32" stroke="#2d5555"/>
-    <text x="66" y="181" fill="#b6ffe4" font-size="15" font-weight="700">LangGraph · resume optimization only</text>
-    <text x="66" y="207" fill="#bfd5d1" font-size="13">Moves shared resume state through evaluation → tailor → rewrite → generate → re-evaluate.</text>
-
-    <rect x="720" y="151" width="638" height="88" rx="14" fill="#142a32" stroke="#2d5555"/>
-    <text x="744" y="181" fill="#b6ffe4" font-size="15" font-weight="700">Redis + RQ · background resume jobs</text>
-    <text x="744" y="207" fill="#bfd5d1" font-size="13">Queues longer resume tasks; the RQ worker consumes them outside the HTTP request.</text>
-
-    <rect x="42" y="257" width="638" height="88" rx="14" fill="#142a32" stroke="#2d5555"/>
-    <text x="66" y="287" fill="#b6ffe4" font-size="15" font-weight="700">WebRTC + Werift · browser live media</text>
-    <text x="66" y="313" fill="#bfd5d1" font-size="13">Browser sends audio on a media track; a Node peer relays media and data-channel events.</text>
-
-    <rect x="720" y="257" width="638" height="88" rx="14" fill="#142a32" stroke="#2d5555"/>
-    <text x="744" y="287" fill="#b6ffe4" font-size="15" font-weight="700">WebSocket (`ws`) · Node-to-Python bridge</text>
-    <text x="744" y="313" fill="#bfd5d1" font-size="13">Carries internal interview audio frames, initialization context, and agent events.</text>
-
-    <rect x="42" y="363" width="638" height="88" rx="14" fill="#142a32" stroke="#2d5555"/>
-    <text x="66" y="393" fill="#b6ffe4" font-size="15" font-weight="700">PyAV + Silero VAD + ONNX Runtime</text>
-    <text x="66" y="419" fill="#bfd5d1" font-size="13">Decode Opus, resample audio, and detect candidate speech turns in the AI service.</text>
-
-    <rect x="720" y="363" width="638" height="88" rx="14" fill="#142a32" stroke="#2d5555"/>
-    <text x="744" y="393" fill="#b6ffe4" font-size="15" font-weight="700">spaCy + RapidFuzz · deterministic resume signals</text>
-    <text x="744" y="419" fill="#bfd5d1" font-size="13">Match terms and identify formatting gaps alongside language-model analysis.</text>
-
-    <rect x="42" y="469" width="638" height="88" rx="14" fill="#142a32" stroke="#2d5555"/>
-    <text x="66" y="499" fill="#b6ffe4" font-size="15" font-weight="700">Groq + Gemini · model providers</text>
-    <text x="66" y="525" fill="#bfd5d1" font-size="13">Groq handles speech and can serve interview LLM requests; Gemini is an LLM fallback.</text>
-
-    <rect x="720" y="469" width="638" height="88" rx="14" fill="#142a32" stroke="#2d5555"/>
-    <text x="744" y="499" fill="#b6ffe4" font-size="15" font-weight="700">Prisma/PostgreSQL + Supabase</text>
-    <text x="744" y="525" fill="#bfd5d1" font-size="13">Prisma persists relational records; Supabase provides identity integration and file storage.</text>
+  <rect width="1600" height="960" rx="30" fill="url(#bg)"/>
+  <text x="60" y="76" class="title">AgentCV | service boundaries and component roles</text>
+  <text x="60" y="111" class="sub">Feature code stays in its owning service; shared infrastructure connects the product workflows.</text>
+  <text x="60" y="177" class="section">DEPLOYED APPLICATION SERVICES</text>
+  <g>
+    <rect x="60" y="205" width="350" height="370" rx="23" fill="#102c42" stroke="#438caf" stroke-width="2"/><text x="90" y="250" class="head">Next.js frontend</text><text x="90" y="280" class="deploy">VERCEL</text><path d="M90 301H380" stroke="#315a73"/><text x="90" y="341" class="body">Auth pages and workspace</text><text x="90" y="374" class="body">Resume optimizer + history</text><text x="90" y="407" class="body">Interview setup and room</text><text x="90" y="440" class="body">WebRTC media + data channel</text><text x="90" y="473" class="body">SSE for long-running jobs</text><rect x="90" y="506" width="250" height="36" rx="18" fill="#193e53"/><text x="215" y="530" text-anchor="middle" class="chip">UI, client state, presentation</text>
+    <rect x="440" y="205" width="350" height="370" rx="23" fill="#28204a" stroke="#8875c6" stroke-width="2"/><text x="470" y="250" class="head">Node / Express API</text><text x="470" y="280" class="deploy">RENDER</text><path d="M470 301H760" stroke="#5d4d8a"/><text x="470" y="341" class="body">Authentication + REST routes</text><text x="470" y="374" class="body">Prisma persistence</text><text x="470" y="407" class="body">Resume and interview history</text><text x="470" y="440" class="body">WebRTC signaling + Werift peer</text><text x="470" y="473" class="body">Python WebSocket bridge</text><rect x="470" y="506" width="250" height="36" rx="18" fill="#3b3260"/><text x="595" y="530" text-anchor="middle" class="chip">API and data ownership</text>
+    <rect x="820" y="205" width="350" height="370" rx="23" fill="#123b35" stroke="#4ab194" stroke-width="2"/><text x="850" y="250" class="head">Python / FastAPI</text><text x="850" y="280" class="deploy">RAILWAY</text><path d="M850 301H1140" stroke="#367a6d"/><text x="850" y="341" class="body">Resume/JD parsing endpoints</text><text x="850" y="374" class="body">Resume job enqueue API</text><text x="850" y="407" class="body">Live interview agent endpoint</text><text x="850" y="440" class="body">Evaluation job enqueue + status</text><text x="850" y="473" class="body">Speech and LLM integrations</text><rect x="850" y="506" width="250" height="36" rx="18" fill="#1b554a"/><text x="975" y="530" text-anchor="middle" class="chip">AI APIs and coordination</text>
+    <rect x="1200" y="205" width="340" height="370" rx="23" fill="#342d1b" stroke="#b69a53" stroke-width="2"/><text x="1230" y="250" class="head">Python RQ worker</text><text x="1230" y="280" class="deploy">RAILWAY PROCESS</text><path d="M1230 301H1510" stroke="#756338"/><text x="1230" y="341" class="body">Consumes Redis queues</text><text x="1230" y="374" class="body">LangGraph resume workflow</text><text x="1230" y="407" class="body">Interview report evaluation</text><text x="1230" y="440" class="body">Generates docs / report output</text><text x="1230" y="473" class="body">Callbacks to Node API</text><rect x="1230" y="506" width="250" height="36" rx="18" fill="#514322"/><text x="1355" y="530" text-anchor="middle" class="chip">Background processing</text>
   </g>
+  <path d="M410 390H430M790 390H810M1170 390H1190" stroke="#73e2bd" stroke-width="3"/>
 
-  <text x="42" y="607" fill="#d8fff2" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="17" font-weight="700">Runtime services · what each one owns</text>
-  <g font-family="Inter,Segoe UI,Arial,sans-serif">
-    <rect x="42" y="628" width="310" height="172" rx="15" fill="#10242e" stroke="#2c5254"/>
-    <text x="64" y="663" fill="#f2fffb" font-size="16" font-weight="700">Next.js frontend</text>
-    <text x="64" y="693" fill="#bfd5d1" font-size="12">Pages, auth UI, resume upload</text>
-    <text x="64" y="715" fill="#bfd5d1" font-size="12">Reports/history and interview room</text>
-    <text x="64" y="737" fill="#bfd5d1" font-size="12">Browser media, transcript, timer</text>
-    <text x="64" y="773" fill="#79dcbc" font-size="11">User-facing application</text>
-
-    <rect x="382" y="628" width="310" height="172" rx="15" fill="#10242e" stroke="#2c5254"/>
-    <text x="404" y="663" fill="#f2fffb" font-size="16" font-weight="700">Node / Express API</text>
-    <text x="404" y="693" fill="#bfd5d1" font-size="12">Auth, REST APIs, uploads</text>
-    <text x="404" y="715" fill="#bfd5d1" font-size="12">WebRTC peer and Python bridge</text>
-    <text x="404" y="737" fill="#bfd5d1" font-size="12">Callbacks and Prisma persistence</text>
-    <text x="404" y="773" fill="#79dcbc" font-size="11">Application/backend boundary</text>
-
-    <rect x="722" y="628" width="310" height="172" rx="15" fill="#10242e" stroke="#2c5254"/>
-    <text x="744" y="663" fill="#f2fffb" font-size="16" font-weight="700">Python / FastAPI AI API</text>
-    <text x="744" y="693" fill="#bfd5d1" font-size="12">Resume parse/enqueue endpoints</text>
-    <text x="744" y="715" fill="#bfd5d1" font-size="12">Real-time interview WebSocket</text>
-    <text x="744" y="737" fill="#bfd5d1" font-size="12">Speech + AI orchestration</text>
-    <text x="744" y="773" fill="#79dcbc" font-size="11">AI request and session service</text>
-
-    <rect x="1062" y="628" width="296" height="172" rx="15" fill="#10242e" stroke="#2c5254"/>
-    <text x="1084" y="663" fill="#f2fffb" font-size="16" font-weight="700">Python RQ worker</text>
-    <text x="1084" y="693" fill="#bfd5d1" font-size="12">Consumes queued resume work</text>
-    <text x="1084" y="715" fill="#bfd5d1" font-size="12">Runs LangGraph and exports files</text>
-    <text x="1084" y="737" fill="#bfd5d1" font-size="12">Calls the Node result callback</text>
-    <text x="1084" y="773" fill="#79dcbc" font-size="11">Separate background process</text>
+  <text x="60" y="641" class="section">SHARED TECHNOLOGY | WHAT EACH TOOL OWNS</text>
+  <g>
+    <rect x="60" y="673" width="350" height="104" rx="18" fill="#122631" stroke="#355967"/><text x="86" y="711" class="head">WebRTC + Werift</text><text x="86" y="744" class="small">Browser voice media and Node peer bridge</text>
+    <rect x="440" y="673" width="350" height="104" rx="18" fill="#122631" stroke="#355967"/><text x="466" y="711" class="head">WebSocket (`ws`)</text><text x="466" y="744" class="small">Internal Node-to-Python interview transport</text>
+    <rect x="820" y="673" width="350" height="104" rx="18" fill="#122631" stroke="#355967"/><text x="846" y="711" class="head">LangGraph</text><text x="846" y="744" class="small">Resume optimization node orchestration only</text>
+    <rect x="1200" y="673" width="340" height="104" rx="18" fill="#122631" stroke="#355967"/><text x="1226" y="711" class="head">Redis + RQ</text><text x="1226" y="744" class="small">Named queues for resume and evaluation jobs</text>
+    <rect x="60" y="801" width="350" height="104" rx="18" fill="#122631" stroke="#355967"/><text x="86" y="839" class="head">PostgreSQL + Prisma</text><text x="86" y="872" class="small">Relational records and JSON evaluation report</text>
+    <rect x="440" y="801" width="350" height="104" rx="18" fill="#122631" stroke="#355967"/><text x="466" y="839" class="head">Supabase</text><text x="466" y="872" class="small">OAuth identity and resume file storage</text>
+    <rect x="820" y="801" width="350" height="104" rx="18" fill="#122631" stroke="#355967"/><text x="846" y="839" class="head">PyAV + Silero VAD</text><text x="846" y="872" class="small">Decode/resample Opus and detect speech turns</text>
+    <rect x="1200" y="801" width="340" height="104" rx="18" fill="#122631" stroke="#355967"/><text x="1226" y="839" class="head">Groq + Gemini</text><text x="1226" y="872" class="small">Task-specific language and speech fallback paths</text>
   </g>
 </svg>
