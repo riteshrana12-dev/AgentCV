@@ -4,18 +4,22 @@ import os
 load_dotenv(dotenv_path=os.path.join(os.path.dirname(__file__), "..", ".env"))
 import asyncio
 import requests
-from rq import Queue
+from datetime import UTC, datetime
+from rq import Queue, get_current_job
 from redis import Redis
 import logging
 
 from ai_engine.agents.graph import compiled_workflow
+from ai_engine.agents.interview_agent.interview_evaluator import interview_evaluation
+from ai_engine.schemas.interview_evaluation_schema import InterviewSession
 from ai_engine.services.llm_service.exceptions import LLMServiceError
 
 logger = logging.getLogger("uvicorn")
 
 redis_url = os.getenv("REDIS_URL", "redis://localhost:6379/0")
 redis_conn = Redis.from_url(redis_url, decode_responses=True)
-queue = Queue("resume_tailoring", connection=redis_conn, default_timeout=600)
+queue_resume_evaluation = Queue("resume_tailoring", connection=redis_conn, default_timeout=600)
+queue_interview_evaluation = Queue("interview_evaluation", connection=redis_conn , default_timeout=600)
 
 def enqueue_resume_tailoring_task(state: dict, callback_url: str):
     try:
@@ -95,3 +99,100 @@ def enqueue_resume_tailoring_task(state: dict, callback_url: str):
 
 
 
+def _post_interview_evaluation_callback(
+    callback_url: str,
+    payload: dict,
+    headers: dict[str, str],
+):
+    response = requests.post(
+        callback_url,
+        json=payload,
+        headers=headers,
+        timeout=30,
+        allow_redirects=False,
+    )
+    if not 200 <= response.status_code < 300:
+        raise RuntimeError(
+            "Interview evaluation callback returned HTTP "
+            f"{response.status_code}: {response.text[:2000]}"
+        )
+    return response
+
+
+def enqueue_interview_evaluation_task(
+    interview_data: dict,
+    callback_url: str,
+) -> dict:
+    """Evaluate a queued interview and deliver its report to Node."""
+    session_id = str(interview_data.get("id", ""))
+    job = get_current_job()
+    job_id = job.id if job else None
+    worker_secret = os.getenv("WORKER_SECRET")
+    if not worker_secret:
+        raise RuntimeError("WORKER_SECRET is required for interview callbacks")
+
+    headers = {"x-worker-secret": worker_secret}
+
+    try:
+        session = InterviewSession.model_validate(interview_data)
+        if not session_id or session.id != session_id:
+            raise ValueError("Interview session data is missing a valid session id")
+
+        report = interview_evaluation(session)
+    except Exception:
+        logger.exception(
+            "Interview evaluation job failed | session_id=%s | job_id=%s",
+            session_id,
+            job_id,
+        )
+        failure_payload = {
+            "interviewSessionId": session_id,
+            "jobId": job_id,
+            "status": "failed",
+            "errorMessage": (
+                "Interview evaluation could not be completed. Please try again later."
+            ),
+            "schemaVersion": "1",
+        }
+        try:
+            _post_interview_evaluation_callback(
+                callback_url,
+                failure_payload,
+                headers,
+            )
+        except Exception:
+            logger.exception(
+                "Could not report failed interview evaluation to Node | session_id=%s",
+                session_id,
+            )
+        raise
+
+    completed_at = datetime.now(UTC).isoformat()
+    callback_payload = {
+        **report,
+        "interviewSessionId": session.id,
+        "jobId": job_id,
+        "modelUsed": None,
+        "status": "completed",
+        "schemaVersion": "1",
+        "completedAt": completed_at,
+    }
+    try:
+        _post_interview_evaluation_callback(
+            callback_url,
+            callback_payload,
+            headers,
+        )
+    except Exception:
+        logger.exception(
+            "Could not deliver interview evaluation to Node | session_id=%s",
+            session.id,
+        )
+        raise
+
+    logger.info(
+        "Interview evaluation callback delivered | session_id=%s | job_id=%s",
+        session.id,
+        job_id,
+    )
+    return callback_payload
