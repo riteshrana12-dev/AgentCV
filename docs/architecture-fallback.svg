@@ -1,43 +1,35 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1060" viewBox="0 0 1600 1060" role="img" aria-labelledby="title desc">
-  <title id="title">AgentCV provider and model fallback architecture</title>
-  <desc id="desc">Separate diagrams for Gemini model fallback in structured resume and interview evaluation work, Groq to Gemini fallback for live interviewer text, and Groq to Edge TTS fallback for speech synthesis. Groq Whisper is the configured speech recognition service.</desc>
+﻿<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="1350" viewBox="0 0 1400 1350" role="img" aria-labelledby="title desc">
+  <title id="title">AgentCV model and speech fallback flowchart</title>
+  <desc id="desc">Separate fallback paths for structured JSON tasks, live interviewer responses, speech transcription, and text-to-speech.</desc>
   <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#11101e"/><stop offset="1" stop-color="#1b2337"/></linearGradient>
-    <marker id="next" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto"><path d="M0 0L12 6L0 12Z" fill="#f0be68"/></marker>
-    <marker id="good" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto"><path d="M0 0L12 6L0 12Z" fill="#73e0b0"/></marker>
-    <style>text{font-family:Inter,Segoe UI,Arial,sans-serif}.title{font-size:34px;font-weight:750;fill:#fffaf1}.sub{font-size:17px;fill:#c5bdad}.section{font-size:16px;font-weight:700;letter-spacing:1.2px;fill:#ffdf9f}.head{font-size:21px;font-weight:700;fill:#fffaf1}.body{font-size:15px;fill:#ded6c7}.small{font-size:13px;fill:#b4aa98}.tag{font-size:13px;font-weight:700;fill:#fff2d4}</style>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#111126"/><stop offset="1" stop-color="#20213a"/></linearGradient>
+    <marker id="arrow" markerWidth="14" markerHeight="14" refX="12" refY="7" orient="auto"><path d="M0 0L14 7L0 14Z" fill="#a899ff"/></marker>
+    <marker id="ok" markerWidth="14" markerHeight="14" refX="12" refY="7" orient="auto"><path d="M0 0L14 7L0 14Z" fill="#76e0b7"/></marker>
+    <style>text{font-family:Inter,Segoe UI,Arial,sans-serif}.title{font-size:42px;font-weight:750;fill:#f8f6ff}.sub{font-size:25px;fill:#bbb9d0}.section{font-size:24px;font-weight:750;letter-spacing:1px;fill:#c8bdff}.head{font-size:26px;font-weight:750;fill:#f8f6ff}.body{font-size:24px;fill:#e0deee}.small{font-size:22px;fill:#bdbbd2}.label{font-size:22px;font-weight:750;fill:#f2efff}</style>
   </defs>
-  <rect width="1600" height="1060" rx="30" fill="url(#bg)"/><circle cx="1450" cy="80" r="200" fill="#f0be68" opacity=".06"/>
-  <text x="60" y="76" class="title">Fallback architecture | recovery is scoped by task</text>
-  <text x="60" y="111" class="sub">The project uses separate provider paths for structured JSON, live interviewer text, transcription, and speech synthesis.</text>
+  <rect width="1400" height="1350" rx="30" fill="url(#bg)"/>
+  <text x="55" y="78" class="title">AgentCV | model and speech fallback paths</text>
+  <text x="55" y="119" class="sub">Each task has its own ordered providers. A valid result exits its path; exhaustion returns an error.</text>
+  <text x="55" y="182" class="section">A. STRUCTURED JSON TASKS | RESUME + INTERVIEW EVALUATION</text>
+  <g>
+    <rect x="55" y="215" width="260" height="160" rx="22" fill="#242044" stroke="#8175c8" stroke-width="3"/><text x="82" y="265" class="head">Task prompt</text><text x="82" y="307" class="body">Required JSON</text><text x="82" y="343" class="small">Pydantic schema</text>
+    <rect x="390" y="215" width="270" height="160" rx="22" fill="#183d36" stroke="#55b394" stroke-width="3"/><text x="420" y="265" class="head">Gemini primary</text><text x="420" y="307" class="body">Generate result</text><text x="420" y="343" class="small">Parse + validate</text>
+    <rect x="735" y="215" width="270" height="160" rx="22" fill="#183d36" stroke="#55b394" stroke-width="3"/><text x="765" y="265" class="head">Gemini fallback</text><text x="765" y="307" class="body">Next configured model</text><text x="765" y="343" class="small">On retryable failure</text>
+    <rect x="1080" y="215" width="265" height="160" rx="22" fill="#183d36" stroke="#55b394" stroke-width="3"/><text x="1110" y="265" class="head">Next fallback</text><text x="1110" y="307" class="body">Last configured model</text><text x="1110" y="343" class="small">Then stop</text>
+  </g>
+  <path d="M315 295H380M660 295H725M1005 295H1070" stroke="#a899ff" stroke-width="5" marker-end="url(#arrow)"/><text x="348" y="273" class="label">call</text><text x="690" y="273" class="label">invalid / unavailable</text><text x="1038" y="273" class="label">retry</text>
+  <path d="M525 375V425H335" fill="none" stroke="#76e0b7" stroke-width="4" marker-end="url(#ok)"/><text x="370" y="416" class="label">schema valid</text>
+  <rect x="390" y="455" width="955" height="100" rx="20" fill="#42252e" stroke="#c66c79" stroke-width="3"/><text x="425" y="497" class="head">All configured attempts fail</text><text x="425" y="532" class="body">Return a clear task failure; queue policy decides whether to retry the job.</text>
+  <rect x="55" y="455" width="280" height="100" rx="20" fill="#183b33" stroke="#55b394" stroke-width="3"/><text x="82" y="495" class="head">Validated report</text><text x="82" y="530" class="small">Parsed JSON + Pydantic check</text>
 
-  <rect x="60" y="155" width="1480" height="335" rx="24" fill="#211d2b" stroke="#66533a" stroke-width="2"/>
-  <text x="92" y="197" class="section">A | STRUCTURED JSON: RESUME PIPELINE + INTERVIEW EVALUATION</text>
-  <text x="92" y="231" class="small">Shared generate_json service | Gemini provider only | validates response against a Pydantic schema</text>
-  <rect x="92" y="266" width="215" height="96" rx="16" fill="#332a25" stroke="#c2974e"/><text x="116" y="303" class="head">Gemini primary</text><text x="116" y="335" class="body">GEMINI_MODEL</text>
-  <rect x="362" y="266" width="215" height="96" rx="16" fill="#332a25" stroke="#c2974e"/><text x="386" y="303" class="head">Gemini fallback 1</text><text x="386" y="335" class="body">GEMINI_FALLBACK_MODELS</text>
-  <rect x="632" y="266" width="215" height="96" rx="16" fill="#332a25" stroke="#c2974e"/><text x="656" y="303" class="head">Gemini fallback 2</text><text x="656" y="335" class="body">Configured model list</text>
-  <rect x="902" y="266" width="215" height="96" rx="16" fill="#332a25" stroke="#c2974e"/><text x="926" y="303" class="head">Gemini fallback 3</text><text x="926" y="335" class="body">Configured model list</text>
-  <rect x="1210" y="266" width="278" height="96" rx="16" fill="#302333" stroke="#a66c82"/><text x="1234" y="303" class="head">All models unavailable</text><text x="1234" y="335" class="body">Return a safe task failure</text>
-  <path d="M307 314H352M577 314H622M847 314H892M1117 314H1200" stroke="#f0be68" stroke-width="3" marker-end="url(#next)"/>
-  <text x="92" y="402" class="body">Overload, timeout, rate limit or invalid structured output</text><text x="92" y="433" class="small">Classify and log the failure, apply cooldowns when configured, then try the next Gemini model.</text>
-  <rect x="1025" y="389" width="463" height="68" rx="14" fill="#17352d" stroke="#48876d"/><text x="1048" y="418" class="tag">INTERVIEW EVALUATION ONLY</text><text x="1048" y="442" class="small">One full retry after a 65 second cooldown for transient failures.</text>
-
-  <rect x="60" y="525" width="1480" height="220" rx="24" fill="#1a2332" stroke="#465c73" stroke-width="2"/>
-  <text x="92" y="568" class="section">B | LIVE INTERVIEWER TEXT</text>
-  <text x="92" y="602" class="small">Separate path in the real-time conversation agent (brain.py)</text>
-  <rect x="92" y="630" width="405" height="78" rx="16" fill="#253147" stroke="#668db1"/><text x="118" y="663" class="head">Groq Llama primary</text><text x="118" y="690" class="body">GROQ_INTERVIEW_MODEL</text>
-  <path d="M497 669H585" stroke="#f0be68" stroke-width="3" marker-end="url(#next)"/><text x="541" y="647" text-anchor="middle" class="small">on failure</text>
-  <rect x="597" y="630" width="405" height="78" rx="16" fill="#253147" stroke="#668db1"/><text x="623" y="663" class="head">Gemini interview model</text><text x="623" y="690" class="body">gemini-3.5-flash-lite</text>
-  <path d="M1002 669H1090" stroke="#f0be68" stroke-width="3" marker-end="url(#next)"/><text x="1046" y="647" text-anchor="middle" class="small">on failure</text>
-  <rect x="1102" y="630" width="386" height="78" rx="16" fill="#253147" stroke="#668db1"/><text x="1128" y="663" class="head">Gemini fallback</text><text x="1128" y="690" class="body">gemini-2.5-flash</text>
-
-  <rect x="60" y="780" width="720" height="220" rx="24" fill="#172b35" stroke="#3c7d88" stroke-width="2"/>
-  <text x="92" y="823" class="section">C | SPEECH RECOGNITION</text><text x="92" y="867" class="head">Groq Whisper</text><text x="92" y="899" class="body">WebRTC Opus -&gt; PyAV PCM -&gt; Silero VAD -&gt; Whisper transcript</text><text x="92" y="945" class="small">No alternate STT provider is configured in this speech path.</text>
-  <rect x="820" y="780" width="720" height="220" rx="24" fill="#1e2e28" stroke="#4e896c" stroke-width="2"/>
-  <text x="852" y="823" class="section">D | SPEECH SYNTHESIS</text>
-  <rect x="852" y="856" width="270" height="74" rx="15" fill="#263a30" stroke="#5b9b78"/><text x="876" y="886" class="head">Groq TTS</text><text x="876" y="913" class="small">Configured speech model</text>
-  <path d="M1122 893H1190" stroke="#73e0b0" stroke-width="3" marker-end="url(#good)"/><text x="1156" y="870" text-anchor="middle" class="small">on failure</text>
-  <rect x="1202" y="856" width="300" height="74" rx="15" fill="#263a30" stroke="#5b9b78"/><text x="1226" y="886" class="head">Edge TTS</text><text x="1226" y="913" class="small">Voice fallback</text>
-  <text x="852" y="969" class="small">Successful audio returns through Node and the browser WebRTC peer.</text>
+  <text x="55" y="630" class="section">B. LIVE INTERVIEW RESPONSE | TEXT GENERATION</text>
+  <rect x="55" y="665" width="310" height="130" rx="22" fill="#242044" stroke="#8175c8" stroke-width="3"/><text x="85" y="715" class="head">Interview context</text><text x="85" y="757" class="body">Transcript + next question</text>
+  <rect x="500" y="665" width="340" height="130" rx="22" fill="#193b38" stroke="#55b394" stroke-width="3"/><text x="530" y="715" class="head">Groq Llama</text><text x="530" y="757" class="body">Primary interviewer model</text>
+  <rect x="1035" y="665" width="310" height="130" rx="22" fill="#193b38" stroke="#55b394" stroke-width="3"/><text x="1065" y="715" class="head">Gemini fallback</text><text x="1065" y="757" class="body">Configured alternate models</text>
+  <path d="M365 730H490M840 730H1025" stroke="#a899ff" stroke-width="5" marker-end="url(#arrow)"/><text x="405" y="708" class="label">prompt</text><text x="866" y="708" class="label">provider failure</text>
+  <text x="55" y="868" class="section">C. SPEECH PATHS</text>
+  <rect x="55" y="900" width="600" height="155" rx="22" fill="#183246" stroke="#5a9dc0" stroke-width="3"/><text x="88" y="950" class="head">Speech to text</text><text x="88" y="992" class="body">Audio to Groq Whisper to transcript</text><text x="88" y="1030" class="small">No alternate transcription provider is configured.</text>
+  <rect x="745" y="900" width="600" height="155" rx="22" fill="#352d1c" stroke="#c0a04f" stroke-width="3"/><text x="778" y="950" class="head">Text to speech</text><text x="778" y="992" class="body">Groq TTS to Edge TTS on failure</text><text x="778" y="1030" class="small">Audio returns to the browser for playback.</text>
+  <path d="M655 978H735" stroke="#a899ff" stroke-width="5" marker-end="url(#arrow)"/><text x="695" y="955" text-anchor="middle" class="label">agent reply</text>
+  <rect x="55" y="1110" width="1290" height="150" rx="22" fill="#15172b" stroke="#4d4a76" stroke-width="2"/><text x="88" y="1160" class="head">How to read the arrows</text><text x="88" y="1202" class="body">Purple arrows show fallback after failure. Green arrows show successful schema validation.</text><text x="88" y="1238" class="small">Provider/model configuration can change; this diagram describes the current task-specific design.</text>
 </svg>
