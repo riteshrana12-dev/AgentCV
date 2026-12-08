@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1060" viewBox="0 0 1600 1060" role="img" aria-labelledby="title desc">
+  <title id="title">AgentCV provider and model fallback architecture</title>
+  <desc id="desc">Separate diagrams for Gemini model fallback in structured resume and interview evaluation work, Groq to Gemini fallback for live interviewer text, and Groq to Edge TTS fallback for speech synthesis. Groq Whisper is the configured speech recognition service.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#11101e"/><stop offset="1" stop-color="#1b2337"/></linearGradient>
+    <marker id="next" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto"><path d="M0 0L12 6L0 12Z" fill="#f0be68"/></marker>
+    <marker id="good" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto"><path d="M0 0L12 6L0 12Z" fill="#73e0b0"/></marker>
+    <style>text{font-family:Inter,Segoe UI,Arial,sans-serif}.title{font-size:34px;font-weight:750;fill:#fffaf1}.sub{font-size:17px;fill:#c5bdad}.section{font-size:16px;font-weight:700;letter-spacing:1.2px;fill:#ffdf9f}.head{font-size:21px;font-weight:700;fill:#fffaf1}.body{font-size:15px;fill:#ded6c7}.small{font-size:13px;fill:#b4aa98}.tag{font-size:13px;font-weight:700;fill:#fff2d4}</style>
+  </defs>
+  <rect width="1600" height="1060" rx="30" fill="url(#bg)"/><circle cx="1450" cy="80" r="200" fill="#f0be68" opacity=".06"/>
+  <text x="60" y="76" class="title">Fallback architecture | recovery is scoped by task</text>
+  <text x="60" y="111" class="sub">The project uses separate provider paths for structured JSON, live interviewer text, transcription, and speech synthesis.</text>
+
+  <rect x="60" y="155" width="1480" height="335" rx="24" fill="#211d2b" stroke="#66533a" stroke-width="2"/>
+  <text x="92" y="197" class="section">A | STRUCTURED JSON: RESUME PIPELINE + INTERVIEW EVALUATION</text>
+  <text x="92" y="231" class="small">Shared generate_json service | Gemini provider only | validates response against a Pydantic schema</text>
+  <rect x="92" y="266" width="215" height="96" rx="16" fill="#332a25" stroke="#c2974e"/><text x="116" y="303" class="head">Gemini primary</text><text x="116" y="335" class="body">GEMINI_MODEL</text>
+  <rect x="362" y="266" width="215" height="96" rx="16" fill="#332a25" stroke="#c2974e"/><text x="386" y="303" class="head">Gemini fallback 1</text><text x="386" y="335" class="body">GEMINI_FALLBACK_MODELS</text>
+  <rect x="632" y="266" width="215" height="96" rx="16" fill="#332a25" stroke="#c2974e"/><text x="656" y="303" class="head">Gemini fallback 2</text><text x="656" y="335" class="body">Configured model list</text>
+  <rect x="902" y="266" width="215" height="96" rx="16" fill="#332a25" stroke="#c2974e"/><text x="926" y="303" class="head">Gemini fallback 3</text><text x="926" y="335" class="body">Configured model list</text>
+  <rect x="1210" y="266" width="278" height="96" rx="16" fill="#302333" stroke="#a66c82"/><text x="1234" y="303" class="head">All models unavailable</text><text x="1234" y="335" class="body">Return a safe task failure</text>
+  <path d="M307 314H352M577 314H622M847 314H892M1117 314H1200" stroke="#f0be68" stroke-width="3" marker-end="url(#next)"/>
+  <text x="92" y="402" class="body">Overload, timeout, rate limit or invalid structured output</text><text x="92" y="433" class="small">Classify and log the failure, apply cooldowns when configured, then try the next Gemini model.</text>
+  <rect x="1025" y="389" width="463" height="68" rx="14" fill="#17352d" stroke="#48876d"/><text x="1048" y="418" class="tag">INTERVIEW EVALUATION ONLY</text><text x="1048" y="442" class="small">One full retry after a 65 second cooldown for transient failures.</text>
+
+  <rect x="60" y="525" width="1480" height="220" rx="24" fill="#1a2332" stroke="#465c73" stroke-width="2"/>
+  <text x="92" y="568" class="section">B | LIVE INTERVIEWER TEXT</text>
+  <text x="92" y="602" class="small">Separate path in the real-time conversation agent (brain.py)</text>
+  <rect x="92" y="630" width="405" height="78" rx="16" fill="#253147" stroke="#668db1"/><text x="118" y="663" class="head">Groq Llama primary</text><text x="118" y="690" class="body">GROQ_INTERVIEW_MODEL</text>
+  <path d="M497 669H585" stroke="#f0be68" stroke-width="3" marker-end="url(#next)"/><text x="541" y="647" text-anchor="middle" class="small">on failure</text>
+  <rect x="597" y="630" width="405" height="78" rx="16" fill="#253147" stroke="#668db1"/><text x="623" y="663" class="head">Gemini interview model</text><text x="623" y="690" class="body">gemini-3.5-flash-lite</text>
+  <path d="M1002 669H1090" stroke="#f0be68" stroke-width="3" marker-end="url(#next)"/><text x="1046" y="647" text-anchor="middle" class="small">on failure</text>
+  <rect x="1102" y="630" width="386" height="78" rx="16" fill="#253147" stroke="#668db1"/><text x="1128" y="663" class="head">Gemini fallback</text><text x="1128" y="690" class="body">gemini-2.5-flash</text>
+
+  <rect x="60" y="780" width="720" height="220" rx="24" fill="#172b35" stroke="#3c7d88" stroke-width="2"/>
+  <text x="92" y="823" class="section">C | SPEECH RECOGNITION</text><text x="92" y="867" class="head">Groq Whisper</text><text x="92" y="899" class="body">WebRTC Opus -&gt; PyAV PCM -&gt; Silero VAD -&gt; Whisper transcript</text><text x="92" y="945" class="small">No alternate STT provider is configured in this speech path.</text>
+  <rect x="820" y="780" width="720" height="220" rx="24" fill="#1e2e28" stroke="#4e896c" stroke-width="2"/>
+  <text x="852" y="823" class="section">D | SPEECH SYNTHESIS</text>
+  <rect x="852" y="856" width="270" height="74" rx="15" fill="#263a30" stroke="#5b9b78"/><text x="876" y="886" class="head">Groq TTS</text><text x="876" y="913" class="small">Configured speech model</text>
+  <path d="M1122 893H1190" stroke="#73e0b0" stroke-width="3" marker-end="url(#good)"/><text x="1156" y="870" text-anchor="middle" class="small">on failure</text>
+  <rect x="1202" y="856" width="300" height="74" rx="15" fill="#263a30" stroke="#5b9b78"/><text x="1226" y="886" class="head">Edge TTS</text><text x="1226" y="913" class="small">Voice fallback</text>
+  <text x="852" y="969" class="small">Successful audio returns through Node and the browser WebRTC peer.</text>
+</svg>
