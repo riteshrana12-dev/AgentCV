@@ -1,146 +1,184 @@
-# AgentCV
-
 <div align="center">
 
-### Your AI workspace for stronger applications and interview practice
+# AgentCV
 
-Tailor a resume to a role, review the ATS analysis, prepare with a voice-based mock interview, and revisit saved application work in one place.
+### One workspace for better applications and stronger interview practice
 
-![Next.js](https://img.shields.io/badge/Next.js-16-black?logo=next.js)
-![React](https://img.shields.io/badge/React-19-149eca?logo=react)
-![Node.js](https://img.shields.io/badge/Node.js-22%2B-43853d?logo=nodedotjs)
-![Python](https://img.shields.io/badge/Python-FastAPI-3776ab?logo=python)
-![WebRTC](https://img.shields.io/badge/Voice-WebRTC-6c5ce7)
-![Status](https://img.shields.io/badge/Status-Deployment%20in%20progress-f0a33a)
-[![LinkedIn](https://img.shields.io/badge/LinkedIn-Connect-0A66C2?logo=linkedin)](https://www.linkedin.com/in/ritesh-rana12)
+Analyze a resume against a job description, create tailored application materials, practice in a live voice interview, and review the saved work later.
 
-<br>
+[![Open AgentCV](https://img.shields.io/badge/OPEN%20LIVE%20APP-AgentCV-78E4C3?style=for-the-badge&logo=vercel&logoColor=101820)](https://agent-cv-henna.vercel.app)
+[![Frontend](https://img.shields.io/badge/Frontend-Vercel-111111?style=flat-square&logo=vercel)](https://agent-cv-henna.vercel.app)
+[![Node API](https://img.shields.io/badge/API-Render-46E3B7?style=flat-square&logo=render)](https://agentcv-cq4i.onrender.com)
+[![AI service](https://img.shields.io/badge/AI%20service-Railway-8B5CF6?style=flat-square&logo=railway)](https://creative-embrace-production-8956222d.up.railway.app/docs)
+[![Next.js](https://img.shields.io/badge/Next.js-16-black?logo=next.js)](https://nextjs.org/)
+[![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python)](https://python.org/)
+[![WebRTC](https://img.shields.io/badge/Voice-WebRTC-6C5CE7)](https://webrtc.org/)
 
-<img src="https://readme-typing-svg.demolab.com?font=Inter&weight=600&size=23&duration=2800&pause=900&color=7DDCFF&center=true&vCenter=true&width=820&height=48&lines=Tailor+your+resume+for+the+role;Practice+with+a+real-time+voice+interviewer;Keep+your+career+prep+in+one+workspace" alt="Animated AgentCV feature tagline" />
+[GitHub repository](https://github.com/riteshrana12-dev/AgentCV) · [LinkedIn](https://www.linkedin.com/in/ritesh-rana12)
+
+<br />
+
+<img src="https://readme-typing-svg.demolab.com?font=Inter&weight=600&size=22&duration=3000&pause=1000&color=78E4C3&center=true&vCenter=true&width=820&height=44&lines=Make+your+resume+specific+to+the+role;Practice+with+a+real-time+voice+interviewer;Review+your+progress+from+one+workspace" alt="AgentCV feature tagline" />
 
 </div>
 
 ---
 
-> **Project status:** Deployment is in progress. The core resume and voice interview workflows are being prepared while interview evaluation reports and stronger runtime resilience are under development.
+## At a glance
 
-## What AgentCV does
+| Resume optimization | Voice interview | Interview evaluation |
+| --- | --- | --- |
+| Resume and JD analysis, ATS comparison, tailored resume files, and application drafts. | WebRTC audio, adaptive questions, live transcript and session events. | Request a report from interview history; the RQ worker evaluates saved answers and returns evidence-based feedback. |
 
-AgentCV brings two career workflows together:
+**Deployment:** the frontend is hosted on Vercel, the Node API on Render, and the FastAPI service, RQ worker, and Redis on Railway. The linked API services are for the application and are not standalone user interfaces.
 
-| Workspace | What you can do |
-| --- | --- |
-| **Resume optimizer** | Upload a resume and job description, review ATS and skill analysis, generate a tailored resume, and create role-specific application messages. |
-| **Mock interview** | Set the role, interview style, level, and duration, then practice with a voice-based interviewer grounded in your resume and the job description. |
-| **History** | Return to saved resume analyses and review the generated documents and recommendations. |
+## Live deployment
 
-### Resume workflow
+| Service | Deployment | Purpose |
+| --- | --- | --- |
+| AgentCV web app | [agent-cv-henna.vercel.app](https://agent-cv-henna.vercel.app) | Sign in, optimize resumes, practice interviews, and review history. |
+| Node API | [agentcv-cq4i.onrender.com](https://agentcv-cq4i.onrender.com) | Authenticated application API, persistence, WebRTC bridge, callbacks, and SSE. |
+| FastAPI AI API | [Open API docs](https://creative-embrace-production-8956222d.up.railway.app/docs) | Resume processing endpoints, interview evaluation enqueue/status, and interview agent WebSocket endpoint. |
+| Redis + RQ worker | Railway private services | Redis queues and background job processing; no public worker domain is needed. |
 
-The resume pipeline combines deterministic checks with language-model analysis. It extracts text from PDF and Word documents, compares the resume with the target job description, and returns ATS scores, matched and missing skills, evidence, formatting alerts, and recommendations. It can also produce tailored resume content, PDF/DOCX documents, a cover letter, a cold email, and a LinkedIn message.
+## Product workflows
 
-Resume work runs asynchronously: the Python service queues longer jobs in Redis/RQ, and the worker sends the completed result to the Node API. Generated documents and uploaded files use Supabase Storage; report data is saved in PostgreSQL and can be reviewed later.
+### 1. Resume optimization
 
-### Voice interview workflow
+1. Upload a resume and provide the target job description.
+2. Node authenticates the request, saves session data, and asks FastAPI to prepare the task.
+3. FastAPI extracts resume text and queues `resume_tailoring` in Redis/RQ.
+4. The worker runs the LangGraph resume pipeline: ATS evaluation, tailoring, bullet and project advice, document generation, and a second ATS evaluation.
+5. Generated PDF/DOCX files go to Supabase Storage. Node validates and saves the report in PostgreSQL.
+6. The browser receives progress and completion updates through server-sent events (SSE), then displays the report and old/new resume previews.
 
-The browser captures microphone audio as a WebRTC media track. WebRTC carries the live media between the browser and the Node peer. Interview state, transcript updates, timers, and other UI events travel over the WebRTC data channel. Node relays the session to the Python interview agent over an internal WebSocket connection.
+The report includes ATS scores and breakdowns, matched and missing skills, requirement analysis, formatting alerts, tailored bullets, project advice, a cover letter, a cold email, and a LinkedIn message.
 
-The AI service decodes incoming Opus audio, resamples it for speech processing, uses Silero VAD to detect speech turns, and sends audio to Groq Whisper for transcription. The interviewer uses the supplied resume and job context to ask adaptive questions. Generated speech uses Groq TTS when configured, with Edge TTS as a speech-output fallback.
+### 2. Live voice interview
 
-<p align="center">
-  <img src="./docs/architecture.svg" alt="Detailed AgentCV architecture split into the resume workflow, interview workflow, shared tools, and service responsibilities" width="100%" />
-</p>
+1. Choose the role, level, interview type, duration, resume, and job description.
+2. Node creates the interview session and the AI service prepares the context.
+3. The browser streams microphone audio to Node over a WebRTC media track. WebRTC data-channel messages carry transcript, state, timer, and control events.
+4. Node's Werift peer forwards interview frames and context to the Python agent over an internal WebSocket.
+5. PyAV decodes/resamples Opus audio, Silero VAD detects candidate speech turns, and Groq Whisper transcribes speech. The agent adapts its next question to the saved conversation.
+6. Generated speech and transcript events return through Node to the browser. Node persists interview turns in PostgreSQL.
 
-## Feature-level architecture diagrams
+**Transport distinction:** WebRTC connects the browser and Node for live media and UI events. The internal WebSocket connects Node and the Python interview agent. The browser does not send its audio to the AI provider directly.
 
-The system overview above shows how the services connect. These diagrams break the product down by feature and show the components and handoffs inside each workflow.
+### 3. Interview evaluation
 
-### Resume optimization
+Evaluation is a separate, user-requested step after the interview ends. The user opens the session in History and selects **Evaluate interview**. Node reads the saved session and transcript from PostgreSQL, creates a queued evaluation record, and asks FastAPI to enqueue `interview_evaluation` in Redis/RQ. The worker validates the transcript, evaluates candidate evidence, and posts a structured report to Node. Node saves the report, and SSE updates the open history page.
 
-Follow the upload from the Next.js form through the Express API, FastAPI, Redis/RQ, and the LangGraph nodes. The completion path shows where reports and generated files are stored and how the UI learns that processing is finished.
+The report contains an overall and competency breakdown, question-level evidence and feedback, job alignment, strengths, improvement areas, and a practice roadmap. Short or incomplete interviews can produce limited coverage or insufficient evidence; they are not automatically scored as poor performance.
 
-<p align="center">
-  <a href="./docs/architecture-resume.svg"><img src="./docs/architecture-resume.svg" alt="Resume optimization components: upload UI, Node API, FastAPI, Redis and RQ worker, LangGraph pipeline, callbacks, storage, and report UI" width="100%" /></a>
-</p>
-<p align="center"><a href="./docs/architecture-resume.svg">Open the resume architecture full size</a></p>
+## Architecture
 
-### Live interview
-
-The interview diagram separates session setup from the real-time turn loop and labels the browser-to-Node WebRTC path, the Node-to-Python WebSocket bridge, speech processing, model fallbacks, and the return path to the candidate.
-
-<p align="center">
-  <a href="./docs/architecture-interview.svg"><img src="./docs/architecture-interview.svg" alt="Live interview components: setup API, WebRTC browser audio, Node peer bridge, Python agent, VAD, Whisper, LLM, TTS, transcript events, and persistence" width="100%" /></a>
-</p>
-<p align="center"><a href="./docs/architecture-interview.svg">Open the interview architecture full size</a></p>
-
-### Shared tools and service responsibilities
-
-This diagram shows what each infrastructure tool does and the boundary between the Next.js app, Node API, FastAPI AI API, and background RQ worker.
+The high-level map below separates the request path, live-interview path, background queues, and shared data/provider services. Open each diagram at full size for component labels.
 
 <p align="center">
-  <a href="./docs/architecture-platform.svg"><img src="./docs/architecture-platform.svg" alt="Shared platform tools and responsibilities of the frontend, Node API, Python AI API, and Python RQ worker" width="100%" /></a>
+  <a href="./docs/architecture.svg"><img src="./docs/architecture.svg" alt="Large system diagram of AgentCV's deployed frontend, Node API, AI API, Redis and RQ worker, database, storage, and providers" width="100%" /></a>
 </p>
-<p align="center"><a href="./docs/architecture-platform.svg">Open the platform architecture full size</a></p>
-
-## Component-by-component walkthrough
 
 ### Resume optimization components
 
-1. **Frontend:** collects the resume and job description, shows processing progress, renders the comparison/report, and opens saved history.
-2. **Node API:** authenticates the request, stores the original resume, creates the database record, and asks the Python API to start processing.
-3. **Python resume API:** reads file bytes from storage, extracts PDF/DOCX text, parses the job description, and enqueues the tailoring task.
-4. **Redis + RQ:** holds the task so multi-step model work can run outside the user's HTTP request.
-5. **RQ worker + LangGraph:** processes shared resume state through ATS evaluation, resume tailoring, evidence-aware bullet/project recommendations, document generation, and a final ATS re-evaluation.
-6. **Callback + storage:** the worker uploads PDF/DOCX files to Supabase Storage and posts the structured result to Node. Node validates and saves analysis and suggestions in PostgreSQL.
-7. **Results UI:** server-sent events (SSE) notify the browser when the report is ready; history routes fetch saved reports later.
+<p align="center">
+  <a href="./docs/architecture-resume.svg"><img src="./docs/architecture-resume.svg" alt="Resume optimization components from upload through the five LangGraph stages, storage, callbacks, and SSE report updates" width="100%" /></a>
+</p>
 
-### Interview components
+### Live interview components
 
-1. **Session setup:** the frontend submits the candidate's resume, job description, role, interview type, difficulty, and duration to the authenticated Node API.
-2. **Session preparation:** Node creates the session, and FastAPI extracts the resume and job-description text for the interview context.
-3. **Browser-to-Node media:** the browser captures microphone audio and connects to Node using a WebRTC media track. REST endpoints exchange WebRTC signaling; the WebRTC data channel carries transcript, state, timer, and control events.
-4. **Node-to-agent bridge:** the Node WebRTC peer forwards framed audio and events to the Python interview agent over an internal WebSocket. Node also persists the transcript turns and session status.
-5. **Speech and turn handling:** PyAV decodes and resamples Opus audio; Silero VAD detects speech and turn completion; Groq Whisper transcribes candidate speech.
-6. **Interviewer response:** the interview agent uses the shared interview prompt and session context to plan questions and follow-ups. It sends transcript text and generated speech back through Node to the browser.
+<p align="center">
+  <a href="./docs/architecture-interview.svg"><img src="./docs/architecture-interview.svg" alt="Live voice interview components showing browser WebRTC, Node Werift bridge, internal WebSocket, Python speech processing, model APIs, and return path" width="100%" /></a>
+</p>
 
-The live interview uses its own asynchronous session/turn orchestrator. **LangGraph is used for the resume pipeline, not for the live interview loop.**
+### Interview evaluation components
 
-## Tools and why they are used
+<p align="center">
+  <a href="./docs/architecture-evaluation.svg"><img src="./docs/architecture-evaluation.svg" alt="Manual interview evaluation request through Node, FastAPI, Redis/RQ worker, Gemini evaluation, callback, database persistence, and SSE" width="100%" /></a>
+</p>
 
-| Tool | What it does in AgentCV |
+### Model and speech fallback paths
+
+Fallback behavior differs by task. The diagram shows the Gemini model chain for structured JSON, the separate Groq-to-Gemini path for live interviewer text, and the independent speech recognition and speech synthesis paths.
+
+<p align="center">
+  <a href="./docs/architecture-fallback.svg"><img src="./docs/architecture-fallback.svg" alt="Fallback architecture separating structured Gemini model fallback, live Groq-to-Gemini interviewer fallback, Groq Whisper transcription, and Groq-to-Edge TTS fallback" width="100%" /></a>
+</p>
+
+### Microservices and component responsibilities
+
+<p align="center">
+  <a href="./docs/architecture-platform.svg"><img src="./docs/architecture-platform.svg" alt="Component architecture showing the responsibility and deployment of the frontend, Node API, FastAPI service, RQ workers, and shared platform tools" width="100%" /></a>
+</p>
+
+| Component | Responsibility | Main tools |
+| --- | --- | --- |
+| **Frontend** | Auth screens, resume optimizer and report, history pages, interview setup and live room. | Next.js, React, TypeScript, Zustand, Tailwind CSS, shadcn/ui |
+| **Node API** | Authenticated REST endpoints, session and resume persistence, WebRTC signaling/peer bridge, Python WebSocket client, worker callbacks, and SSE endpoints. | Express, TypeScript, Werift, `ws`, Prisma |
+| **FastAPI AI service** | Resume parsing and enqueue APIs, interview evaluation enqueue/status API, and real-time interview agent WebSocket endpoint. | FastAPI, Pydantic, PyAV, Silero VAD, ONNX Runtime |
+| **RQ worker process** | Consumes resume and interview evaluation jobs outside request handlers; runs the resume graph or evaluator and calls Node callbacks. | Python, Redis, RQ, LangGraph |
+| **Data services** | Relational application records, queued jobs, OAuth identities, and file storage. | PostgreSQL, Redis, Supabase Auth and Storage |
+| **AI/speech providers** | Structured generation, live interviewer text, transcription, and synthesized speech with task-specific fallback behavior. | Gemini, Groq Whisper, Groq LLM/TTS, Edge TTS |
+
+## Model fallback and recovery
+
+AgentCV keeps these paths separate:
+
+- **Resume generation and interview evaluation:** the shared `generate_json` service uses the Gemini provider and tries the configured model list in order. The default primary is `gemini-3.8-flash`; defaults for the fallback list are set in `ai_engine/.env.example`. Responses are validated against Pydantic schemas. The service classifies failures, applies model cooldowns where appropriate, and moves to the next configured model.
+- **Interview evaluation transient retry:** if the full Gemini sequence fails due to overload, timeout, rate limit, provider server error, or connection failure, the RQ task retries the full sequence once after 65 seconds. If that also fails, the worker reports failure and the UI can offer a retry.
+- **Live interviewer text:** the real-time agent tries the configured Groq interview model first when `GROQ_API_KEY` is set, then Gemini `gemini-3.5-flash-lite` and `gemini-2.5-flash`.
+- **Speech recognition:** Groq Whisper (`whisper-large-v3-turbo`) transcribes the recognized speech. There is no alternate STT provider configured in this path.
+- **Speech synthesis:** Groq TTS is attempted first; Edge TTS is the configured speech-output fallback.
+
+The model chain reduces failures caused by an individual model being unavailable. It cannot guarantee completion if the entire configured provider is overloaded, unavailable, or out of quota.
+
+## Background queues
+
+AgentCV uses one Redis service with two named RQ queues:
+
+| Queue | Work |
 | --- | --- |
-| **LangGraph** | Connects the resume evaluator, rewriter, generator, and re-evaluator into an explicit stateful workflow. |
-| **Redis + RQ** | Queues resume tailoring tasks and runs them in a worker process instead of blocking an API request. |
-| **spaCy + RapidFuzz** | Supplies deterministic resume/JD keyword and formatting signals that complement LLM analysis. |
-| **PyAV + Silero VAD + ONNX Runtime** | Decodes/resamples interview audio and detects candidate speech turns locally in the AI service. |
-| **Groq Whisper** | Converts completed/interim candidate audio segments into transcript text. |
-| **Groq + Gemini** | Generates interview questions and responses; the interview LLM path can fall back from Groq to Gemini. |
-| **Groq TTS + Edge TTS** | Generates agent speech, with Edge TTS as a fallback when Groq speech generation fails. |
-| **WebRTC + Werift** | Carries browser interview audio and data-channel events to/from the Node peer. |
-| **WebSocket (`ws`)** | Bridges the Node peer to the Python interview agent for audio frames and agent events. |
-| **Prisma + PostgreSQL** | Stores user, resume, report, session, and interview-turn records. |
-| **Supabase Auth + Storage** | Provides social identity integration and stores original and generated resume files. |
-| **Next.js + React + TypeScript** | Builds the typed browser application and its pages and client workflows. |
-| **Tailwind CSS + shadcn/ui + Base UI** | Provides reusable, accessible interface primitives and consistent styling. |
-| **Zustand** | Shares authentication, interview setup, and resume workflow state between frontend components. |
-| **Recharts + docx-preview + Sonner** | Visualizes report data, previews generated Word documents, and shows UI notifications. |
+| `resume_tailoring` | LangGraph resume analysis, tailoring, document creation, and re-evaluation. |
+| `interview_evaluation` | Post-interview transcript evaluation and report callback. |
 
-## Microservices and service boundaries
+One worker can listen to both queues and process one job at a time. Separate worker processes can be used to isolate workloads or process jobs concurrently. The worker has no public HTTP domain; it needs the same Python code and environment as the AI service, plus Redis access.
 
-| Service | Responsibilities |
+## Technology choices
+
+| Technology | Why it is used |
 | --- | --- |
-| **Next.js frontend** | Renders authentication, resume optimization/history, interview setup, and the live interview room. Owns browser-side WebRTC, microphone controls, transcript display, and timers. |
-| **Node.js / Express API** | Handles authenticated REST APIs, uploads and session creation, WebRTC signaling, the Werift peer bridge, Python WebSocket connection, worker callbacks, and persistence through Prisma. |
-| **Python / FastAPI AI API** | Exposes resume and interview endpoints. Parses documents and job descriptions, enqueues resume work, and runs the real-time interview agent endpoint. |
-| **Python RQ worker** | A separate background process that consumes Redis resume jobs, runs the LangGraph pipeline, uploads generated documents, and calls the Node callback endpoint. |
-| **Managed platform services** | PostgreSQL stores relational records; Redis backs the job queue; Supabase provides auth and file storage; Groq, Gemini, and Edge TTS provide model and speech capabilities. |
+| **WebRTC** | Real-time browser-to-Node media and data channel for the interview room. |
+| **WebSocket** | Internal Node-to-Python transport for interview audio frames, initialization, and agent events. |
+| **Redis + RQ** | Moves resume and interview evaluation work into background queues. |
+| **LangGraph** | Explicit, stateful resume workflow across evaluator, tailorer, rewriter, document generator, and re-evaluator nodes. The live interview loop is not a LangGraph workflow. |
+| **Pydantic** | Validates interview context and structured LLM evaluation reports before they reach persistence. |
+| **Prisma + PostgreSQL** | Stores user, resume, history, interview session, transcript, and evaluation data. |
+| **Supabase** | Auth provider integration and resume document storage. |
+| **PyAV + Silero VAD** | Decodes/resamples WebRTC Opus and detects candidate speech turns. |
+| **Gemini + Groq + Edge TTS** | Separate model and speech paths with the fallback behavior described above. |
+| **Tailwind + shadcn/ui** | Reusable visual system for the application UI. |
 
-## Repository layout
+## Repository map
 
 ```text
-frontend/   Next.js application, UI components, interview client, and resume history
-backend/    Express API, Prisma schema, auth, resume endpoints, and WebRTC bridge
-ai_engine/  FastAPI service, resume graph, interview agent, speech, and background worker
+frontend/   Next.js application, pages, UI, history, WebRTC client
+backend/    Express API, Prisma schema/migrations, auth, persistence, WebRTC bridge
+ai_engine/  FastAPI API, LangGraph resume nodes, interview agent, schemas, RQ tasks
+docs/       Architecture diagrams for the platform and feature workflows
 ```
+
+Useful code entry points:
+
+| Area | Files |
+| --- | --- |
+| Resume nodes | `ai_engine/agents/nodes/` |
+| Resume graph | `ai_engine/agents/graph.py` |
+| Shared structured LLM service | `ai_engine/services/llm_service/` |
+| Live interview agent | `ai_engine/agents/interview_agent/` |
+| Evaluation prompt/schema | `ai_engine/agents/system_prompts/interview_evaluator_prompt.py`, `ai_engine/schemas/interview_evaluation_schema.py` |
+| RQ queue tasks | `ai_engine/queues/worker.py` |
+| Node interview history/evaluation API | `backend/src/controllers/interviewHistory.controller.ts`, `backend/src/routes/interview.route.ts` |
+| Frontend evaluation report | `frontend/components/history/InterviewHistoryDetail.tsx` |
 
 ## Run locally
 
@@ -150,78 +188,72 @@ ai_engine/  FastAPI service, resume graph, interview agent, speech, and backgrou
 - Python **3.12**
 - PostgreSQL and Redis
 - Supabase project credentials
-- A model provider key for the workflows you want to run (Gemini and/or Groq)
+- Gemini credentials; Groq credentials for the configured interview speech and live LLM paths
 
-### Configure environment
+### Environment files
 
-Use the example files as a guide and create local environment files. Keep credentials out of Git.
+Copy each example file to its local counterpart and set values for your environment. Never put actual secrets in Git.
 
-| Service | Template | Local file |
+| Service | Example | Local file |
 | --- | --- | --- |
 | Frontend | `frontend/.env.example` | `frontend/.env.local` |
 | Node API | `backend/.env.example` | `backend/.env` |
-| AI service and worker | `ai_engine/.env.example` | `ai_engine/.env` |
+| FastAPI and RQ worker | `ai_engine/.env.example` | `ai_engine/.env` |
 
-Set the database, Redis, Supabase, frontend/API origins, and AI provider values required by your environment. For a non-local setup, configure the backend's AI service URL and the frontend API URL to point at the deployed services.
+The services need matching configuration for the URLs and secrets they share:
 
-### Start the services
+- `NEXT_PUBLIC_API_URL` points the browser to the Node API.
+- `FASTAPI_HOST` points Node to FastAPI.
+- `NODEJS_HOST` is the Node API origin used by AI worker callbacks; in production it must be the deployed Node URL, not `localhost`.
+- `WORKER_SECRET` must match between Node, FastAPI, and the RQ worker.
+- `REDIS_URL` must be available to FastAPI and the worker. For Railway services in the same project, use the Railway private Redis reference.
+- `GEMINI_API_KEY`, `GEMINI_MODEL`, and `GEMINI_FALLBACK_MODELS` configure structured JSON generation. `GROQ_API_KEY` enables the live interview's Groq LLM, Whisper, and TTS integrations.
 
-Run each service in its own terminal from the repository root (or adjust paths for your shell):
+### Start the stack (WSL / Linux)
 
-```powershell
-# Terminal 1: Python AI API
-.\ai_engine\venv\Scripts\Activate.ps1
+Run each service from the repository root in its own terminal after configuring the environment files and database/Redis:
+
+```bash
+# Terminal 1: activate the Python environment and start FastAPI
+source ai_engine/venv/bin/activate
 python -m uvicorn ai_engine.main:app --reload --host 0.0.0.0 --port 8000
 
-# Terminal 2: resume background worker
-.\ai_engine\venv\Scripts\Activate.ps1
-rq worker resume_tailoring
+# Terminal 2: activate the same Python environment and consume both RQ queues
+source ai_engine/venv/bin/activate
+python -m rq worker resume_tailoring interview_evaluation
 
 # Terminal 3: Node API
 cd backend
 npm install
 npm run dev
 
-# Terminal 4: Next.js frontend
+# Terminal 4: Next.js app
 cd frontend
 npm install
 npm run dev
 ```
 
-Apply the Prisma migrations for your database before using database-backed features. The frontend development server defaults to `http://localhost:3000`; the Node API defaults to port `3001`, and the AI API defaults to port `8000`.
+Apply Prisma migrations to the configured database before using database-backed features:
 
-## Current capabilities and work in progress
+```bash
+cd backend
+npx prisma migrate deploy
+```
 
-### Available in the project
-
-- Email/password and Google/GitHub sign-in flows.
-- Resume upload and job-description-based tailoring.
-- ATS scores, skill matching, recommendations, generated application content, and PDF/DOCX links.
-- Saved resume analysis history and report views.
-- Configurable mock interview setup and real-time voice conversation over WebRTC.
-- Live interview state, transcript, and timer events through the WebRTC data channel.
-- Per-session interview turns persisted for later use.
-- LLM and speech-provider fallback paths for selected interview services.
-
-### In progress and planned
-
-- **Deployment is in progress.** Hosting configuration, production environment values, and service connectivity are being finalized.
-- **Interview evaluation report:** produce a post-interview summary with competency scores, evidence from the transcript, strengths, improvement areas, and actionable practice recommendations. This report is not yet presented as a completed feature.
-- **Resilient agent/provider failover:** expand the existing provider fallback paths into a clearer recovery strategy for model/API outages, including bounded retries, timeouts, and a user-friendly session recovery path.
-- **Interview quality controls:** validate report consistency against the transcript and avoid scoring unsupported claims.
-- **Operational readiness:** add automated flow coverage, structured monitoring, rate limits, and deployment health checks before production use.
-- **Candidate controls:** consider transcript export, session deletion, and clear retention settings for interview data.
+The frontend dev server normally uses `http://localhost:3000`, Node uses port `3001`, and FastAPI uses port `8000`. Use the service-specific `.env.example` files as the source of environment variable names.
 
 ## Security and data
 
-- Keep API secrets in local environment files or the hosting provider's secret manager. Never commit actual `.env` files.
-- Resume and interview data can contain personal information. Configure storage access, retention, and production database permissions for your deployment.
-- OAuth provider secrets belong in Supabase provider settings; only public client configuration belongs in the frontend.
+- Keep API keys, OAuth client secrets, database URLs, Redis credentials, and worker secrets in local environment files or the hosting provider's secret manager.
+- `NEXT_PUBLIC_*` values are exposed to the browser. Only put public client configuration there; keep provider secrets server-side.
+- Interview transcripts and resumes may contain personal information. Configure database/storage access and retention appropriately for your deployment.
+- OAuth provider client secrets belong in Supabase provider settings, not in the frontend.
+
+## Connect
+
+[![LinkedIn](https://img.shields.io/badge/LinkedIn-Ritesh%20Rana-0A66C2?style=for-the-badge&logo=linkedin)](https://www.linkedin.com/in/ritesh-rana12)
+[![GitHub](https://img.shields.io/badge/GitHub-riteshrana12--dev-181717?style=for-the-badge&logo=github)](https://github.com/riteshrana12-dev)
 
 ## License
 
 Internal proprietary project. All rights reserved. See [`LICENSE`](LICENSE).
-
-## Connect
-
-[![LinkedIn profile](https://img.shields.io/badge/LinkedIn-Ritesh%20Rana-0A66C2?style=for-the-badge&logo=linkedin)](https://www.linkedin.com/in/ritesh-rana12)
