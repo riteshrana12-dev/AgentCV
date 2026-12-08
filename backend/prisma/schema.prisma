@@ -36,6 +36,21 @@ enum Difficulty {
   senior
 }
 
+enum InterviewEvaluationStatus {
+  queued
+  processing
+  completed
+  failed
+}
+
+enum InterviewPerformanceLevel {
+  exceptional
+  strong
+  competent
+  developing
+  insufficient_data
+}
+
 
 model User {
   id                      String   @id @default(uuid())
@@ -110,6 +125,7 @@ model InterviewSession {
   resume                  Resume?  @relation(fields: [resumeId],references: [id], onDelete: Cascade)
 
   turns                   InterviewTurn[]
+  evaluation              InterviewEvaluation?
 
   @@index([userId])
 }
@@ -128,5 +144,44 @@ model InterviewTurn {
   @@index([sessionId])
 }
 
+model InterviewEvaluation {
+  id                    String                    @id @default(uuid())
+  sessionId             String                    @unique
+  session               InterviewSession          @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  status                InterviewEvaluationStatus @default(queued)
+  overallScore          Float?
+  performanceLevel      InterviewPerformanceLevel?
+  executiveSummary      String?                   @db.Text
+  assessmentCoverage     Float?
+
+  dimensionScores       Json? // technicalAccuracy, problemSolving, communication, etc.
+  totalQuestions        Int?
+  answeredQuestions      Int?
+  questionEvaluations   Json?
+  competencyEvaluations Json?
+  communicationAnalysis Json?
+  strengths             Json?
+  weaknesses            Json?
+  speechAnalytics       Json?
+
+  jobAlignmentScore     Float?
+  jobAlignmentAnalysis  Json? // include coverage here
+  resumeClaimEvaluations Json?
+
+  typeSpecificAnalysis  Json? // behavioral / system design
+  recommendations       Json?
+
+  jobId                 String?                   @unique
+  modelUsed             String?
+  errorMessage          String?                   @db.Text
+  schemaVersion         String                    @default("1")
+  completedAt           DateTime?
+  createdAt             DateTime                  @default(now())
+  updatedAt             DateTime                  @updatedAt
+
+  @@index([status, createdAt])
+  @@index([completedAt])
+}
 
 // 4024519889
