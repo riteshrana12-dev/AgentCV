@@ -171,6 +171,7 @@ async def interview_ws(websocket: WebSocket, session_id: str):
             )
 
     no_response_deadline: float | None = None
+    awaiting_playback_complete = False
 
     async def back_to_listening():
         nonlocal no_response_deadline
@@ -239,6 +240,7 @@ async def interview_ws(websocket: WebSocket, session_id: str):
             await asyncio.gather(partial_request, return_exceptions=True)
 
     async def speak(text: str) -> str:
+        nonlocal awaiting_playback_complete
         if duration_expired.is_set():
             return "stop"
         live.state = SessionState.SPEAKING
@@ -289,10 +291,10 @@ async def interview_ws(websocket: WebSocket, session_id: str):
             mp3 = synthesis.result()
         except (ValueError, RuntimeError) as e:
             logger.warning("TTS failed for interview line; browser fallback will speak the text: %s", e)
+            awaiting_playback_complete = True
             await send_event(type="agent_text", text=text)
             await send_event(type="agent_audio_fallback", text=text)
             await record("agent", text)
-            await back_to_listening()
             return "completed"
 
         if duration_expired.is_set():
@@ -306,11 +308,16 @@ async def interview_ws(websocket: WebSocket, session_id: str):
             )
             # Keep the UI text aligned with audible playback: don't reveal the
             # line until synthesis is complete and the audio is ready to send.
+            awaiting_playback_complete = True
             await send_event(type="agent_text", text=text)
             async with outgoing_lock:
                 await websocket.send_bytes(pack_audio_out(mp3))
+        else:
+            logger.warning("TTS returned no audio; browser fallback will speak the interview line")
+            awaiting_playback_complete = True
+            await send_event(type="agent_text", text=text)
+            await send_event(type="agent_audio_fallback", text=text)
         await record("agent", text)
-        await back_to_listening()
         return "completed"
 
     async def finish_on_stop():
@@ -424,6 +431,13 @@ async def interview_ws(websocket: WebSocket, session_id: str):
                     if control.get("type") == "stop":
                         await finish_on_stop()
                         break
+                    if (
+                        control.get("type") == "agent_playback_complete"
+                        and awaiting_playback_complete
+                        and live.state == SessionState.SPEAKING
+                    ):
+                        awaiting_playback_complete = False
+                        await back_to_listening()
                 continue
 
             raw = message.get("bytes")
