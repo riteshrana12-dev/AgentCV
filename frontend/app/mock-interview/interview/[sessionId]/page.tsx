@@ -72,6 +72,8 @@ export default function MockInterview() {
   const [durationSeconds, setDurationSeconds] = useState<number | null>(null);
   const [error, setError] = useState("");
   const [endReason, setEndReason] = useState<string | null>(null);
+  const [welcomeCurtainVisible, setWelcomeCurtainVisible] = useState(false);
+  const [welcomeCurtainClosing, setWelcomeCurtainClosing] = useState(false);
   const params = useParams();
   const sessionId = params.sessionId as string;
 
@@ -81,6 +83,22 @@ export default function MockInterview() {
     sessionStorage.removeItem("agentcv:interview-ready-session");
     const timer = window.setTimeout(() => toast.success("Your interview room is ready"), 180);
     return () => window.clearTimeout(timer);
+  }, [sessionId]);
+
+  useEffect(() => {
+    setWelcomeCurtainVisible(true);
+    setWelcomeCurtainClosing(false);
+
+    let hideTimer: number | undefined;
+    const closeTimer = window.setTimeout(() => {
+      setWelcomeCurtainClosing(true);
+      hideTimer = window.setTimeout(() => setWelcomeCurtainVisible(false), 720);
+    }, 4800);
+
+    return () => {
+      window.clearTimeout(closeTimer);
+      if (hideTimer !== undefined) window.clearTimeout(hideTimer);
+    };
   }, [sessionId]);
 
   const handleEvent = useCallback((event: InterviewEvent) => {
@@ -216,7 +234,22 @@ export default function MockInterview() {
   }
 
   return (
-    <div className="mx-auto max-w-7xl space-y-6">
+    <>
+      {welcomeCurtainVisible && (
+        <div
+          role="status"
+          aria-live="polite"
+          className={`interview-welcome-curtain pointer-events-none fixed inset-x-0 top-0 z-50 ${welcomeCurtainClosing ? "interview-welcome-curtain-closing" : ""}`}
+        >
+          <div className="mx-auto flex max-w-4xl flex-col items-center px-6 py-5 text-center text-white sm:px-10 sm:py-6">
+            <p className="mb-1 text-xs font-semibold uppercase tracking-[0.24em] text-amber-200/90">Before you begin</p>
+            <p className="max-w-2xl text-sm font-medium leading-relaxed sm:text-base">
+              Settle into a quiet, comfortable space so you can hear each question clearly and focus on the conversation.
+            </p>
+          </div>
+        </div>
+      )}
+      <div className="mx-auto max-w-7xl space-y-6">
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div className="space-y-2">
           <Badge variant="secondary" className="rounded-full"><AudioLines className="mr-1 size-3.5" /> Voice interview</Badge>
@@ -355,6 +388,7 @@ export default function MockInterview() {
           </CardContent>
         </Card>
       </div>
-    </div>
+      </div>
+    </>
   );
 }
