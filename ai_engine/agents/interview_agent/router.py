@@ -106,6 +106,10 @@ async def interview_ws(websocket: WebSocket, session_id: str):
         return
 
     opus_decoder = OpusPcmDecoder()
+    await send_event(
+        type="audio_processing",
+        server_denoising=opus_decoder.denoising_enabled,
+    )
 
     rss_before_vad = _process_rss_mb()
     logger.info(
@@ -431,8 +435,9 @@ async def interview_ws(websocket: WebSocket, session_id: str):
                 logger.warning("Session %s: invalid binary frame received from browser", session_id)
                 continue
 
+            denoising_was_enabled = opus_decoder.denoising_enabled
             if frame_type == FrameType.AUDIO_IN:
-                pcm_chunks = [payload]
+                pcm_chunks = opus_decoder.denoise_pcm(payload)
             elif frame_type == FrameType.OPUS_AUDIO_IN:
                 try:
                     sequence, timestamp, opus_payload = unpack_opus_audio_frame(payload)
@@ -442,6 +447,9 @@ async def interview_ws(websocket: WebSocket, session_id: str):
                     continue
             else:
                 continue
+
+            if denoising_was_enabled and not opus_decoder.denoising_enabled:
+                await send_event(type="audio_processing", server_denoising=False)
 
             logger.info(
                 "Session %s: received browser audio packet bytes=%d",
@@ -552,6 +560,7 @@ async def interview_ws(websocket: WebSocket, session_id: str):
             except Exception:
                 pass
     finally:
+        opus_decoder.close()
         if not duration_task.done():
             duration_task.cancel()
         if partial_task and not partial_task.done():
