@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Clock3, FileText, Mic2, Sparkles } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -9,6 +10,14 @@ import { InterviewHistoryList } from "@/components/history/InterviewHistoryList"
 import { ResumeHistoryList } from "@/components/history/ResumeHistoryList";
 
 export function HistoryDashboard() {
+  const [activeTab, setActiveTab] = useState("resume");
+
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("tab") === "interview") {
+      setActiveTab("interview");
+    }
+  }, []);
+
   return (
     <div className="mx-auto max-w-5xl space-y-7">
       <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
@@ -25,7 +34,7 @@ export function HistoryDashboard() {
         </div>
       </div>
 
-      <Tabs defaultValue="resume" className="gap-5">
+      <Tabs value={activeTab} onValueChange={setActiveTab} className="gap-5">
         <TabsList aria-label="History categories" className="h-11 w-full justify-start rounded-xl border bg-card p-1 sm:w-fit">
           <TabsTrigger value="resume" className="gap-2 rounded-lg px-4"><FileText className="size-4" />Resume tailoring</TabsTrigger>
           <TabsTrigger value="interview" className="gap-2 rounded-lg px-4"><Mic2 className="size-4" />Interviews</TabsTrigger>
