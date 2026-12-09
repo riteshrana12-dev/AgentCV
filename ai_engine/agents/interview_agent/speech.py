@@ -8,6 +8,7 @@ from functools import lru_cache
 
 import av
 import edge_tts
+import numpy as np
 from groq import AsyncGroq
 
 logger = logging.getLogger(__name__)
@@ -35,7 +36,7 @@ def _get(seg, key, default=0.0):
 
 
 class OpusPcmDecoder:
-    """Decode WebRTC Opus RTP payloads into the PCM format used by VAD and Whisper."""
+    """Decode Opus and suppress background noise before VAD and transcription."""
 
     def __init__(self):
         self.codec = av.CodecContext.create("libopus", "r")
@@ -46,6 +47,16 @@ class OpusPcmDecoder:
         self.resampler = av.AudioResampler(
             format="s16", layout="mono", rate=TARGET_SAMPLE_RATE
         )
+        self.noise_suppressor = None
+        self.denoising_enabled = False
+        try:
+            from pyrnnoise import RNNoise
+
+            self.noise_suppressor = RNNoise(sample_rate=TARGET_SAMPLE_RATE)
+            self.denoising_enabled = True
+            logger.info("RNNoise suppression enabled for interview audio")
+        except Exception as exc:
+            logger.warning("RNNoise unavailable; passing browser-processed audio through: %s", exc)
         self.last_sequence: int | None = None
 
     def decode(self, payload: bytes, sequence: int, timestamp: int) -> list[bytes]:
@@ -66,8 +77,42 @@ class OpusPcmDecoder:
         pcm_chunks: list[bytes] = []
         for decoded_frame in self.codec.decode(packet):
             for pcm_frame in self.resampler.resample(decoded_frame):
-                pcm_chunks.append(pcm_frame.to_ndarray().tobytes())
+                pcm = pcm_frame.to_ndarray().reshape(-1).astype(np.int16, copy=False).tobytes()
+                pcm_chunks.extend(self.denoise_pcm(pcm))
         return pcm_chunks
+
+    def denoise_pcm(self, pcm: bytes) -> list[bytes]:
+        """Apply RNNoise to mono PCM16 audio at 16 kHz, preserving streaming state."""
+        if not pcm:
+            return []
+        if self.noise_suppressor is None:
+            return [pcm]
+
+        filtered_frames: list[bytes] = []
+        samples = np.frombuffer(pcm, dtype=np.int16)
+        try:
+            for _, filtered in self.noise_suppressor.denoise_chunk(samples):
+                output = np.asarray(filtered)
+                if np.issubdtype(output.dtype, np.floating):
+                    if output.size and np.max(np.abs(output)) <= 1.5:
+                        output = output * 32767.0
+                    output = np.clip(output, -32768, 32767)
+                filtered_frames.append(output.reshape(-1).astype(np.int16).tobytes())
+            return filtered_frames
+        except Exception:
+            logger.exception("RNNoise failed while processing audio; disabling denoising for this session")
+            self.noise_suppressor = None
+            self.denoising_enabled = False
+            return [pcm]
+
+    def close(self) -> None:
+        if self.noise_suppressor is not None:
+            try:
+                self.noise_suppressor.reset()
+            except Exception:
+                logger.debug("Could not reset RNNoise state during interview cleanup", exc_info=True)
+            self.noise_suppressor = None
+        self.denoising_enabled = False
 
 
 async def transcribe_audio(
