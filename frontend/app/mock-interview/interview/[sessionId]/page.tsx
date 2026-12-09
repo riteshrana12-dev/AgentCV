@@ -1,10 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { useParams } from "next/navigation";
 import { toast } from "sonner";
 import {
   AudioLines,
+  ArrowRight,
   Bot,
   Check,
   Clock3,
@@ -69,6 +71,7 @@ export default function MockInterview() {
   const [remainingSeconds, setRemainingSeconds] = useState<number | null>(null);
   const [durationSeconds, setDurationSeconds] = useState<number | null>(null);
   const [error, setError] = useState("");
+  const [endReason, setEndReason] = useState<string | null>(null);
   const params = useParams();
   const sessionId = params.sessionId as string;
 
@@ -110,6 +113,7 @@ export default function MockInterview() {
       setCandidateDraft("");
       setCapturing(false);
       setAgentAudioPlaying(false);
+      setEndReason(event.reason ?? "completed");
       setStatus("Interview ended");
     } else if (event.type === "timer") {
       setRemainingSeconds(event.remaining_seconds);
@@ -142,6 +146,7 @@ export default function MockInterview() {
     });
     setRemainingSeconds(null);
     setDurationSeconds(null);
+    setEndReason(null);
 
     const apiBaseUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001/api/v1";
     try {
@@ -159,6 +164,7 @@ export default function MockInterview() {
 
   async function stopInterview() {
     setStatus("Finishing your answer");
+    setEndReason("user_finished");
     setError("");
     try {
       await interview.stopCapture();
@@ -178,6 +184,36 @@ export default function MockInterview() {
   const formattedRemaining = remainingSeconds === null
     ? "--:--"
     : `${String(Math.floor(remainingSeconds / 60)).padStart(2, "0")}:${String(remainingSeconds % 60).padStart(2, "0")}`;
+
+  if (status === "Interview ended") {
+    const timeExpired = endReason === "duration_elapsed";
+    return (
+      <div className="mx-auto flex min-h-[60vh] max-w-2xl items-center justify-center">
+        <Card className="w-full overflow-hidden">
+          <CardHeader className="items-center border-b bg-gradient-to-br from-primary/[0.08] to-card px-6 py-10 text-center">
+            <div className="mb-3 flex size-16 items-center justify-center rounded-2xl bg-primary/10 text-primary">
+              <Check className="size-8" />
+            </div>
+            <Badge variant="secondary" className="rounded-full">Interview complete</Badge>
+            <CardTitle className="mt-3 text-2xl">You’re all done</CardTitle>
+            <CardDescription className="max-w-md text-base">
+              {timeExpired
+                ? "Your interview time has ended. You can find this session in Interview History."
+                : "Your interview has ended. You can find this session in Interview History."}
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-col items-center gap-3 p-6">
+            <Button size="lg" render={<Link href="/history?tab=interview" />}>
+              Go to interview history <ArrowRight />
+            </Button>
+            <p className="text-center text-sm text-muted-foreground">
+              Review the transcript there and request an evaluation whenever you’re ready.
+            </p>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
 
   return (
     <div className="mx-auto max-w-7xl space-y-6">
