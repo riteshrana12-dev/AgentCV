@@ -82,7 +82,7 @@ The high-level map below separates the request path, live-interview path, backgr
 ### Resume optimization components
 
 <p align="center">
-  <a href="./docs/architecture-resume.svg"><img src="./docs/architecture-resume.svg" alt="Resume optimization components from upload through the five LangGraph stages, storage, callbacks, and SSE report updates" width="100%" /></a>
+  <a href="./docs/resume-tailoring-architecture.png"><img src="./docs/resume-tailoring-architecture.png" alt="Resume tailoring architecture showing the request queue, five LangGraph stages, Gemini fallback and validation, and result delivery" width="1400" /></a>
 </p>
 
 ### Live interview components
