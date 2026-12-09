@@ -31,6 +31,7 @@ class ServerEvent(BaseModel):
     remaining_seconds: int | None = None
     duration_seconds: int | None = None
     reason: str | None = None
+    server_denoising: bool | None = None
 
 
 def pack_audio_out(payload: bytes) -> bytes:
