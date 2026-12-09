@@ -178,11 +178,6 @@
 .agent-equalizer-bar-active { animation: agent-equalizer 420ms ease-in-out infinite alternate; }
 .interview-welcome-curtain {
   transform-origin: top center;
-  background:
-    repeating-linear-gradient(90deg, rgb(255 255 255 / 0.055) 0 2px, rgb(0 0 0 / 0.025) 2px 34px),
-    linear-gradient(180deg, rgb(18 15 31 / 0.98), rgb(41 26 55 / 0.96));
-  border-bottom: 2px solid rgb(252 211 77 / 0.75);
-  box-shadow: 0 18px 44px rgb(13 10 25 / 0.28);
   animation: interview-curtain-drop 720ms cubic-bezier(.22,.82,.25,1) both;
 }
 .interview-welcome-curtain-closing {
