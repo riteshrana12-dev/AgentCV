@@ -93,7 +93,7 @@ export default function MockInterview() {
     const closeTimer = window.setTimeout(() => {
       setWelcomeCurtainClosing(true);
       hideTimer = window.setTimeout(() => setWelcomeCurtainVisible(false), 720);
-    }, 4800);
+    }, 6000);
 
     return () => {
       window.clearTimeout(closeTimer);
@@ -239,10 +239,10 @@ export default function MockInterview() {
         <div
           role="status"
           aria-live="polite"
-          className={`interview-welcome-curtain pointer-events-none fixed inset-x-0 top-0 z-50 ${welcomeCurtainClosing ? "interview-welcome-curtain-closing" : ""}`}
+          className={`interview-welcome-curtain pointer-events-none fixed inset-x-0 top-0 z-50 border-b bg-background/95 text-foreground shadow-md backdrop-blur-sm ${welcomeCurtainClosing ? "interview-welcome-curtain-closing" : ""}`}
         >
-          <div className="mx-auto flex max-w-4xl flex-col items-center px-6 py-5 text-center text-white sm:px-10 sm:py-6">
-            <p className="mb-1 text-xs font-semibold uppercase tracking-[0.24em] text-amber-200/90">Before you begin</p>
+          <div className="mx-auto flex max-w-4xl flex-col items-center px-6 py-5 text-center sm:px-10 sm:py-6">
+            <p className="mb-1 text-xs font-semibold uppercase tracking-[0.24em] text-muted-foreground">Before you begin</p>
             <p className="max-w-2xl text-sm font-medium leading-relaxed sm:text-base">
               Settle into a quiet, comfortable space so you can hear each question clearly and focus on the conversation.
             </p>
