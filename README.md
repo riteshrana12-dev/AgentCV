@@ -36,8 +36,8 @@ Analyze a resume against a job description, create tailored application material
 
 | Service | Deployment | Purpose |
 | --- | --- | --- |
-| AgentCV web app | [agent-cv-henna.vercel.app](https://agent-cv-henna.vercel.app) | Sign in, optimize resumes, practice interviews, and review history. |
-| Node API | [agentcv-cq4i.onrender.com](https://agentcv-cq4i.onrender.com) | Authenticated application API, persistence, WebRTC bridge, callbacks, and SSE. |
+| AgentCV web app | [Open AgentCV](https://agent-cv-henna.vercel.app) | Sign in, optimize resumes, practice interviews, and review history. |
+| Node API | [Open API endpoint](https://agentcv-cq4i.onrender.com) | Authenticated application API, persistence, WebRTC bridge, callbacks, and SSE. |
 | FastAPI AI API | [Open API docs](https://creative-embrace-production-8956222d.up.railway.app/docs) | Resume processing endpoints, interview evaluation enqueue/status, and interview agent WebSocket endpoint. |
 | Redis + RQ worker | Railway private services | Redis queues and background job processing; no public worker domain is needed. |
 
