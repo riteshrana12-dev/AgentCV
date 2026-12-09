@@ -81,6 +81,15 @@ export class WebRTCSessionService {
     });
     this.microphoneStream = microphoneStream;
     for (const track of microphoneStream.getAudioTracks()) {
+      const settings = track.getSettings();
+      const processingStatus = {
+        type: "audio_processing" as const,
+        echoCancellation: settings.echoCancellation ?? null,
+        noiseSuppression: settings.noiseSuppression ?? null,
+        autoGainControl: settings.autoGainControl ?? null,
+      };
+      console.info("[Interview audio] Browser microphone processing", processingStatus);
+      this.eventHandler?.(processingStatus);
       track.enabled = false;
     }
 
