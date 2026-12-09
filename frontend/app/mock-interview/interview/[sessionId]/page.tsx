@@ -196,7 +196,7 @@ export default function MockInterview() {
             </div>
             <Badge variant="secondary" className="rounded-full">Interview complete</Badge>
             <CardTitle className="mt-3 text-2xl">You’re all done</CardTitle>
-            <CardDescription className="max-w-md text-base">
+            <CardDescription className="mx-auto max-w-md text-center text-base">
               {timeExpired
                 ? "Your interview time has ended. You can find this session in Interview History."
                 : "Your interview has ended. You can find this session in Interview History."}
