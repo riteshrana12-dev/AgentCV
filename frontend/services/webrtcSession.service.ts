@@ -194,6 +194,12 @@ export class WebRTCSessionService {
     }
   }
 
+  notifyAgentPlaybackComplete() {
+    if (this.dataChannel?.readyState !== "open") return false;
+    this.dataChannel.send(JSON.stringify({ type: "agent_playback_complete" }));
+    return true;
+  }
+
   async stopAndWait() {
     if (!this.dataChannel || this.dataChannel.readyState !== "open") return;
 
