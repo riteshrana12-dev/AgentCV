@@ -54,6 +54,17 @@ export default function MockInterview() {
   const [candidateDraft, setCandidateDraft] = useState("");
   const [agentTranscript, setAgentTranscript] = useState<string[]>([]);
   const [agentAudioPlaying, setAgentAudioPlaying] = useState(false);
+  const [audioProcessing, setAudioProcessing] = useState<{
+    echoCancellation: boolean | null;
+    noiseSuppression: boolean | null;
+    autoGainControl: boolean | null;
+    server_denoising: boolean | null;
+  }>({
+    echoCancellation: null,
+    noiseSuppression: null,
+    autoGainControl: null,
+    server_denoising: null,
+  });
   const [status, setStatus] = useState("Ready to connect");
   const [remainingSeconds, setRemainingSeconds] = useState<number | null>(null);
   const [durationSeconds, setDurationSeconds] = useState<number | null>(null);
@@ -70,7 +81,14 @@ export default function MockInterview() {
   }, [sessionId]);
 
   const handleEvent = useCallback((event: InterviewEvent) => {
-    if (event.type === "agent_audio_activity") {
+    if (event.type === "audio_processing") {
+      setAudioProcessing((current) => ({
+        echoCancellation: event.echoCancellation !== undefined ? event.echoCancellation : current.echoCancellation,
+        noiseSuppression: event.noiseSuppression !== undefined ? event.noiseSuppression : current.noiseSuppression,
+        autoGainControl: event.autoGainControl !== undefined ? event.autoGainControl : current.autoGainControl,
+        server_denoising: event.server_denoising !== undefined ? event.server_denoising : current.server_denoising,
+      }));
+    } else if (event.type === "agent_audio_activity") {
       setAgentAudioPlaying(event.playing);
     } else if (event.type === "transcript") {
       if (event.is_final) {
@@ -116,6 +134,12 @@ export default function MockInterview() {
     setCandidateDraft("");
     setAgentTranscript([]);
     setAgentAudioPlaying(false);
+    setAudioProcessing({
+      echoCancellation: null,
+      noiseSuppression: null,
+      autoGainControl: null,
+      server_denoising: null,
+    });
     setRemainingSeconds(null);
     setDurationSeconds(null);
 
@@ -221,7 +245,12 @@ export default function MockInterview() {
                     </AlertDialogContent>
                   </AlertDialog>
                 )}
-                <p className="flex items-center justify-center gap-1.5 text-xs text-muted-foreground"><ShieldCheck className="size-3.5" /> Echo cancellation and noise suppression are enabled</p>
+                <p className="flex items-center justify-center gap-1.5 text-xs text-muted-foreground">
+                  <ShieldCheck className="size-3.5" />
+                  Browser AEC {audioProcessing.echoCancellation === true ? "on" : audioProcessing.echoCancellation === false ? "off" : "unknown"}
+                  {" · "}Browser noise suppression {audioProcessing.noiseSuppression === true ? "on" : audioProcessing.noiseSuppression === false ? "off" : "unknown"}
+                  {" · "}AI RNNoise {audioProcessing.server_denoising === true ? "on" : audioProcessing.server_denoising === false ? "off" : "checking"}
+                </p>
               </div>
               {error && <Alert variant="destructive"><AlertTitle>Interview issue</AlertTitle><AlertDescription>{error}</AlertDescription></Alert>}
             </CardContent>
