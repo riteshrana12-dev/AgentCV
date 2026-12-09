@@ -73,10 +73,10 @@ The report contains an overall and competency breakdown, question-level evidence
 
 ## Architecture
 
-The high-level map below separates the request path, live-interview path, background queues, and shared data/provider services. Each diagram is a flowchart with directional arrows; click any diagram to open the full-size SVG when you want to zoom in on its labels.
+The high-level map below shows the application and live-interview paths. The diagrams that follow each zoom in on a distinct workflow or service concern. Click an image to open it at full size.
 
 <p align="center">
-  <a href="./docs/architecture.svg"><img src="./docs/architecture.svg" alt="Large system diagram of AgentCV's deployed frontend, Node API, AI API, Redis and RQ worker, database, storage, and providers" width="100%" /></a>
+  <a href="./docs/architecture-system.png"><img src="./docs/architecture-system.png" alt="AgentCV system flow showing application services, live interview transport, and shared services" width="1400" /></a>
 </p>
 
 ### Resume optimization components
@@ -88,27 +88,27 @@ The high-level map below separates the request path, live-interview path, backgr
 ### Live interview components
 
 <p align="center">
-  <a href="./docs/architecture-interview.svg"><img src="./docs/architecture-interview.svg" alt="Live voice interview components showing browser WebRTC, Node Werift bridge, internal WebSocket, Python speech processing, model APIs, and return path" width="100%" /></a>
+  <a href="./docs/architecture-interview-flow.png"><img src="./docs/architecture-interview-flow.png" alt="Live interview audio and event flow through WebRTC, Node Werift, internal WebSocket, and the Python agent" width="1400" /></a>
 </p>
 
 ### Interview evaluation components
 
 <p align="center">
-  <a href="./docs/architecture-evaluation.svg"><img src="./docs/architecture-evaluation.svg" alt="Manual interview evaluation request through Node, FastAPI, Redis/RQ worker, Gemini evaluation, callback, database persistence, and SSE" width="100%" /></a>
+  <a href="./docs/architecture-evaluation-flow.png"><img src="./docs/architecture-evaluation-flow.png" alt="User-triggered interview evaluation through Node, FastAPI, Redis/RQ, callback persistence, and SSE updates" width="1400" /></a>
 </p>
 
 ### Model and speech fallback paths
 
-Fallback behavior differs by task. The diagram shows the Gemini model chain for structured JSON, the separate Groq-to-Gemini path for live interviewer text, and the independent speech recognition and speech synthesis paths.
+The resume workflow diagram above shows Gemini fallback for structured resume output. This diagram focuses on the separate live-interview language, speech recognition, and speech synthesis paths.
 
 <p align="center">
-  <a href="./docs/architecture-fallback.svg"><img src="./docs/architecture-fallback.svg" alt="Fallback architecture separating structured Gemini model fallback, live Groq-to-Gemini interviewer fallback, Groq Whisper transcription, and Groq-to-Edge TTS fallback" width="100%" /></a>
+  <a href="./docs/architecture-fallback-paths.png"><img src="./docs/architecture-fallback-paths.png" alt="Separate model fallback paths for resume output, live interview text, speech recognition, and speech generation" width="1400" /></a>
 </p>
 
 ### Microservices and component responsibilities
 
 <p align="center">
-  <a href="./docs/architecture-platform.svg"><img src="./docs/architecture-platform.svg" alt="Component architecture showing the responsibility and deployment of the frontend, Node API, FastAPI service, RQ workers, and shared platform tools" width="100%" /></a>
+  <a href="./docs/architecture-service-responsibilities.png"><img src="./docs/architecture-service-responsibilities.png" alt="Deployment boundaries and responsibilities for the frontend, Node API, FastAPI, RQ worker, and shared components" width="1400" /></a>
 </p>
 
 | Component | Responsibility | Main tools |
