@@ -1,5 +1,12 @@
 export type InterviewEvent =
   | {
+      type: "audio_processing";
+      echoCancellation?: boolean | null;
+      noiseSuppression?: boolean | null;
+      autoGainControl?: boolean | null;
+      server_denoising?: boolean;
+    }
+  | {
       type: "agent_audio_activity";
       playing: boolean;
     }
