@@ -157,6 +157,17 @@
   to { transform: scaleY(1); opacity: 1; }
 }
 
+@keyframes interview-curtain-drop {
+  0% { transform: translateY(-110%) scaleY(0.86); opacity: 0; }
+  68% { transform: translateY(3%) scaleY(1.02); opacity: 1; }
+  100% { transform: translateY(0) scaleY(1); opacity: 1; }
+}
+
+@keyframes interview-curtain-rise {
+  0% { transform: translateY(0) scaleY(1); opacity: 1; }
+  100% { transform: translateY(-110%) scaleY(0.88); opacity: 0; }
+}
+
 .ambient-drift { animation: ambient-drift 12s ease-in-out infinite; }
 .float-gently { animation: float-gently 6s ease-in-out infinite; }
 .waveform-bar { transform-origin: center; animation: waveform 900ms ease-in-out infinite; }
@@ -165,6 +176,18 @@
 .waveform-bar:nth-child(4n) { animation-delay: 380ms; }
 .agent-equalizer-bar { transform: scaleY(0.35); transform-origin: center; }
 .agent-equalizer-bar-active { animation: agent-equalizer 420ms ease-in-out infinite alternate; }
+.interview-welcome-curtain {
+  transform-origin: top center;
+  background:
+    repeating-linear-gradient(90deg, rgb(255 255 255 / 0.055) 0 2px, rgb(0 0 0 / 0.025) 2px 34px),
+    linear-gradient(180deg, rgb(18 15 31 / 0.98), rgb(41 26 55 / 0.96));
+  border-bottom: 2px solid rgb(252 211 77 / 0.75);
+  box-shadow: 0 18px 44px rgb(13 10 25 / 0.28);
+  animation: interview-curtain-drop 720ms cubic-bezier(.22,.82,.25,1) both;
+}
+.interview-welcome-curtain-closing {
+  animation: interview-curtain-rise 680ms cubic-bezier(.55,0,.8,.35) both;
+}
 
 .home-grid {
   background-image: radial-gradient(rgb(255 255 255 / 0.12) 1px, transparent 1px);
