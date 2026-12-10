@@ -22,8 +22,7 @@ import { useAuthStore } from "@/stores/authStore";
 
 export default function SignIn() {
   const router = useRouter();
-  const addEmail = useAuthStore((state) => state.setEmail);
-  const addAccessToken = useAuthStore((state) => state.setAccessToken);
+  const setAuthenticated = useAuthStore((state) => state.setAuthenticated);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
@@ -31,16 +30,15 @@ export default function SignIn() {
 
   async function handleSubmit(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (new TextEncoder().encode(password).byteLength > 72) {
+      setError("Password must be no more than 72 UTF-8 bytes.");
+      return;
+    }
     setLoading(true);
     setError("");
     try {
-      const response = await api.post("/auth/signin", { email, password });
-      const token = response.data?.token;
-      if (token) {
-        sessionStorage.setItem("token", token);
-        addEmail(email);
-        addAccessToken(token);
-      }
+      await api.post("/auth/signin", { email, password });
+      setAuthenticated(email);
       toast.success("Signed in successfully");
       router.push("/resume");
     } catch (cause) {
