@@ -68,6 +68,20 @@ EVALUATION RESPONSIBILITIES
 8. The updated score may be higher, lower or equal
    to the baseline experience score.
 
+SCORING CALIBRATION
+
+Use the same 0-100 experience-alignment scale used by the initial resume
+evaluation. Score the same dimensions: years and type of experience, internship
+and production experience, project depth, technical responsibility, complexity
+of work, relevance to the job description, and strength of evidence in the
+original resume. Do not score keyword presence by itself; keyword matching is
+scored separately by the deterministic matcher.
+
+The baseline experience score is a comparison reference, not a target. Apply
+the same standard to the tailored content: clarity and prioritization can help
+only when supported by the original evidence, while unsupported details must
+not improve the score.
+
 9. Do not artificially increase the score.
 
 10. Do not treat job-description requirements as
