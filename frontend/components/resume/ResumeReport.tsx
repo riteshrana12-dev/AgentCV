@@ -92,6 +92,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import {
+  asNumber,
   asRecord,
   asString,
   asStringList,
@@ -101,7 +102,7 @@ import {
 
 const chartConfig = {
   original: { label: "Original", color: "var(--chart-2)" },
-  tailored: { label: "ATS optimized", color: "var(--chart-1)" },
+  tailored: { label: "Tailored", color: "var(--chart-1)" },
 } satisfies ChartConfig;
 
 function titleCase(value: string) {
@@ -494,9 +495,36 @@ export function ResumeReport({
   const suggestion = result.suggestion;
   const originalScore = result.atsScore ?? (typeof analysis.ats_score === "number" ? analysis.ats_score : undefined);
   const tailoredScore = result.tailoredAtsScore ?? (typeof analysis.tailored_ats_score === "number" ? analysis.tailored_ats_score : undefined);
-  const improvement = originalScore !== undefined && tailoredScore !== undefined
-    ? Math.round(tailoredScore - originalScore)
+  const scoreDelta = asNumber(analysis.score_delta) ?? (
+    originalScore !== undefined && tailoredScore !== undefined
+      ? Math.round(tailoredScore - originalScore)
+      : undefined
+  );
+  const improvement = scoreDelta !== undefined
+    ? Math.round(scoreDelta)
     : undefined;
+  const storedRecommendation = asString(analysis.resume_recommendation);
+  const recommendation = ["original", "tailored", "comparable"].includes(storedRecommendation)
+    ? storedRecommendation
+    : improvement !== undefined && improvement > 3
+      ? "tailored"
+      : improvement !== undefined && improvement < -3
+        ? "original"
+        : "comparable";
+  const recommendationReason = asString(analysis.recommendation_reason);
+  const unsupportedClaims = Array.isArray(analysis.unsupported_claims)
+    ? analysis.unsupported_claims
+        .map((claim) => asRecord(claim))
+        .map((claim) => ({ claim: asString(claim.claim), reason: asString(claim.reason) }))
+        .filter((claim) => claim.claim || claim.reason)
+    : [];
+  const supportedImprovements = Array.isArray(analysis.supported_improvements)
+    ? analysis.supported_improvements
+        .map((item) => asRecord(item))
+        .map((item) => ({ improvement: asString(item.improvement), evidence: asString(item.evidence) }))
+        .filter((item) => item.improvement || item.evidence)
+    : [];
+  const tailoredFormattingAlerts = asStringList(analysis.tailored_formatting_alerts);
   const formattingAlerts = asStringList(analysis.formatting_alerts);
   const weakVerbs = Array.isArray(analysis.weak_verbs) ? analysis.weak_verbs.map(asRecord) : [];
   const tailoredBullets = asStringList(analysis.tailored_bullets ?? suggestion.tailoredBulletsPoints);
@@ -554,20 +582,94 @@ export function ResumeReport({
       </div>
 
       <div className="grid gap-4 sm:grid-cols-3">
-        <ScoreCard label="Original ATS score" score={originalScore} tone="muted" />
-        <ScoreCard label="Tailored ATS score" score={tailoredScore} tone="primary" />
+        <ScoreCard label="Original ATS estimate" score={originalScore} tone="muted" />
+        <ScoreCard label="Tailored ATS estimate" score={tailoredScore} tone="primary" />
         <Card className="gap-3 py-5">
           <CardHeader className="px-5">
-            <CardDescription>Score change</CardDescription>
+            <CardDescription>Estimated score change</CardDescription>
             <CardTitle className="flex items-center gap-2 text-4xl tabular-nums">
               {improvement === undefined ? "—" : <>{improvement > 0 ? <ArrowUp className="size-7 text-emerald-600" /> : improvement < 0 ? <ArrowDown className="size-7 text-rose-600" /> : null}{improvement > 0 ? "+" : ""}{improvement}%</>}
             </CardTitle>
           </CardHeader>
           <CardContent className="px-5 text-sm text-muted-foreground">
-            {improvement === undefined ? "Score comparison is unavailable." : improvement > 0 ? "Improvement in the tailored resume score." : improvement < 0 ? "Review the trade-offs in the analysis below." : "The score stayed the same."}
+            {improvement === undefined
+              ? "Score comparison is unavailable."
+              : improvement > 0
+                ? "The tailored estimate is higher; check the recommendation and evidence review above."
+                : improvement < 0
+                  ? "The original estimate is higher; check the recommendation above."
+                  : "The estimated scores are the same."}
           </CardContent>
         </Card>
       </div>
+
+      <Card className={recommendation === "original" ? "border-amber-500/40" : "border-primary/20"}>
+        <CardHeader className="pb-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <CardTitle className="text-lg">Which resume should you use?</CardTitle>
+            <Badge variant={recommendation === "original" ? "secondary" : recommendation === "tailored" ? "default" : "outline"}>
+              {recommendation === "original"
+                ? "Original recommended"
+                : recommendation === "tailored"
+                  ? "Tailored recommended"
+                  : "Scores are comparable"}
+            </Badge>
+          </div>
+          <CardDescription>
+            {recommendationReason || (
+              recommendation === "original"
+                ? "The original resume has the stronger estimated score for this job."
+                : recommendation === "tailored"
+                  ? "The tailored resume has the stronger estimated score for this job."
+                  : "The estimated scores are close; review both versions and choose the wording that best represents your experience."
+            )}
+          </CardDescription>
+        </CardHeader>
+        {(unsupportedClaims.length > 0 || supportedImprovements.length > 0 || tailoredFormattingAlerts.length > 0) && (
+          <CardContent className="space-y-4">
+            {unsupportedClaims.length > 0 && (
+              <Alert variant="destructive">
+                <AlertCircle />
+                <AlertTitle>Review unsupported tailored claims</AlertTitle>
+                <AlertDescription>
+                  <ul className="list-disc space-y-1 pl-4">
+                    {unsupportedClaims.slice(0, 4).map((item, index) => (
+                      <li key={`unsupported-${index}`}>
+                        {item.claim}{item.reason ? `: ${item.reason}` : ""}
+                      </li>
+                    ))}
+                  </ul>
+                </AlertDescription>
+              </Alert>
+            )}
+            {tailoredFormattingAlerts.length > 0 && (
+              <Alert>
+                <AlertCircle />
+                <AlertTitle>Tailored version formatting checks</AlertTitle>
+                <AlertDescription>
+                  <ul className="list-disc space-y-1 pl-4">
+                    {tailoredFormattingAlerts.slice(0, 4).map((item, index) => (
+                      <li key={`format-${index}`}>{item}</li>
+                    ))}
+                  </ul>
+                </AlertDescription>
+              </Alert>
+            )}
+            {supportedImprovements.length > 0 && (
+              <div>
+                <p className="mb-2 text-sm font-medium">Evidence-backed tailoring</p>
+                <ul className="list-disc space-y-1 pl-4 text-sm text-muted-foreground">
+                  {supportedImprovements.slice(0, 3).map((item, index) => (
+                    <li key={`improvement-${index}`}>
+                      {item.improvement}{item.evidence ? ` — ${item.evidence}` : ""}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </CardContent>
+        )}
+      </Card>
 
       {result.jd && (
         <Card>
@@ -594,7 +696,7 @@ export function ResumeReport({
               <CardContent>
                 <div className="mb-3 flex gap-5 text-xs text-muted-foreground">
                   <span className="flex items-center gap-2"><i className="size-2.5 rounded-sm bg-[var(--chart-2)]" /> Original</span>
-                  <span className="flex items-center gap-2"><i className="size-2.5 rounded-sm bg-[var(--chart-1)]" /> ATS optimized</span>
+                  <span className="flex items-center gap-2"><i className="size-2.5 rounded-sm bg-[var(--chart-1)]" /> Tailored</span>
                 </div>
                 <ScoreBreakdown analysis={analysis} />
               </CardContent>
