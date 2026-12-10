@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import api from "@/config/api";
+import { authenticatedFetch } from "@/services/authenticatedFetch";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -125,13 +126,6 @@ export default function ResumeOptimizer() {
 
   function connectToResults(resumeId: string) {
     const baseUrl = (api.defaults.baseURL ?? "/api/v1").replace(/\/$/, "");
-    const token = window.sessionStorage.getItem("token");
-    if (!token) {
-      setErrorMessage("Your sign-in session expired. Please sign in again.");
-      setIsProcessing(false);
-      return;
-    }
-
     const controller = new AbortController();
     streamControllerRef.current = controller;
 
@@ -171,11 +165,10 @@ export default function ResumeOptimizer() {
 
     async function readResults() {
       try {
-        const response = await fetch(
+        const response = await authenticatedFetch(
           `${baseUrl}/resume/stream-status/${encodeURIComponent(resumeId)}`,
           {
             headers: {
-              Authorization: `Bearer ${token}`,
               Accept: "text/event-stream",
             },
             credentials: "include",
