@@ -1,4 +1,5 @@
 import type { EventHandler } from "@/types/interview";
+import { authenticatedFetch } from "@/services/authenticatedFetch";
 
 export type WebRTCSignalType = "offer" | "answer" | "candidate";
 
@@ -24,15 +25,6 @@ export class WebRTCSessionService {
   private stopRejecter: ((error: Error) => void) | null = null;
   private stopping = false;
 
-  private authHeaders(extra?: HeadersInit): Headers {
-    const headers = new Headers(extra);
-    const token = typeof window !== "undefined"
-      ? window.sessionStorage.getItem("token")
-      : null;
-    if (token) headers.set("Authorization", `Bearer ${token}`);
-    return headers;
-  }
-
   async connect(
     apiBaseUrl: string,
     sessionId: string,
@@ -54,12 +46,9 @@ export class WebRTCSessionService {
     this.pendingRemoteCandidates = [];
     this.stopping = false;
 
-    const token = window.sessionStorage.getItem("token");
-    if (!token) throw new Error("Your sign-in session expired. Please sign in again.");
-    const iceConfigResponse = await fetch(`${this.apiBaseUrl}/interview/webrtc/ice-config`, {
+    const iceConfigResponse = await authenticatedFetch(`${this.apiBaseUrl}/interview/webrtc/ice-config`, {
       credentials: "include",
       cache: "no-store",
-      headers: this.authHeaders(),
     });
     const iceConfig = (await iceConfigResponse.json().catch(() => ({}))) as {
       iceServers?: RTCIceServer[];
@@ -235,11 +224,11 @@ export class WebRTCSessionService {
   async stop() {
     this.stopping = true;
     if (this.sessionId && this.peerId) {
-      void fetch(`${this.apiBaseUrl}/interview/webrtc/close`, {
+      void authenticatedFetch(`${this.apiBaseUrl}/interview/webrtc/close`, {
         method: "POST",
         credentials: "include",
         keepalive: true,
-        headers: this.authHeaders({ "Content-Type": "application/json" }),
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ sessionId: this.sessionId, peerId: this.peerId }),
       }).catch(() => undefined);
     }
@@ -264,10 +253,10 @@ export class WebRTCSessionService {
   }
 
   private async sendSignal(signal: WebRTCSignalPayload) {
-    const response = await fetch(`${this.apiBaseUrl}/interview/webrtc/signal`, {
+    const response = await authenticatedFetch(`${this.apiBaseUrl}/interview/webrtc/signal`, {
       method: "POST",
       credentials: "include",
-      headers: this.authHeaders({ "Content-Type": "application/json" }),
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify(signal),
     });
 
@@ -286,12 +275,12 @@ export class WebRTCSessionService {
       pollInFlight = true;
 
       try {
-        const response = await fetch(
+        const response = await authenticatedFetch(
           `${this.apiBaseUrl}/interview/webrtc/signal?sessionId=${encodeURIComponent(this.sessionId)}&peerId=${encodeURIComponent(this.peerId)}`,
           {
             credentials: "include",
             cache: "no-store",
-            headers: this.authHeaders({ "Cache-Control": "no-cache" }),
+            headers: { "Cache-Control": "no-cache" },
           },
         );
         // A cached, unchanged signal response is a normal empty poll, not a
