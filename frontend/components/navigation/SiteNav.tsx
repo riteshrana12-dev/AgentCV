@@ -1,20 +1,32 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { ArrowUpRight, FileUser, LogOut, Mic2 } from "lucide-react";
 import api from "@/config/api";
 import { Button } from "@/components/ui/button";
+import { useAuthStore } from "@/stores/authStore";
 
 export function SiteNav() {
   const pathname = usePathname();
   const router = useRouter();
-  const [signedIn, setSignedIn] = useState(false);
+  const signedIn = useAuthStore((state) => state.isAuthenticated);
+  const setAuthenticated = useAuthStore((state) => state.setAuthenticated);
+  const clearAuthentication = useAuthStore((state) => state.clearAuthentication);
 
   useEffect(() => {
-    setSignedIn(Boolean(sessionStorage.getItem("token")));
-  }, [pathname]);
+    window.sessionStorage.removeItem("token");
+    let active = true;
+    api.get("/auth/me")
+      .then((response) => {
+        if (active) setAuthenticated(response.data?.user?.email ?? null);
+      })
+      .catch(() => {
+        if (active) clearAuthentication();
+      });
+    return () => { active = false; };
+  }, [pathname, setAuthenticated, clearAuthentication]);
 
   async function signOut() {
     try {
@@ -22,8 +34,7 @@ export function SiteNav() {
     } catch {
       // Clear the local session even if the server is unavailable.
     }
-    sessionStorage.removeItem("token");
-    setSignedIn(false);
+    clearAuthentication();
     router.push("/");
   }
 
