@@ -22,8 +22,7 @@ import { useAuthStore } from "@/stores/authStore";
 
 export default function SignUp() {
   const router = useRouter();
-  const addEmail = useAuthStore((state) => state.setEmail);
-  const addAccessToken = useAuthStore((state) => state.setAccessToken);
+  const setAuthenticated = useAuthStore((state) => state.setAuthenticated);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
@@ -31,16 +30,15 @@ export default function SignUp() {
 
   async function handleSubmit(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (new TextEncoder().encode(password).byteLength > 72) {
+      setError("Password must be no more than 72 UTF-8 bytes.");
+      return;
+    }
     setLoading(true);
     setError("");
     try {
-      const response = await api.post("/auth/signup", { email, password });
-      const token = response.data?.token;
-      if (token) {
-        sessionStorage.setItem("token", token);
-        addEmail(email);
-        addAccessToken(token);
-      }
+      await api.post("/auth/signup", { email, password });
+      setAuthenticated(email);
       toast.success("Your account is ready");
       router.push("/resume");
     } catch (cause) {
@@ -92,11 +90,15 @@ export default function SignUp() {
                 type="password"
                 autoComplete="new-password"
                 minLength={8}
+                aria-describedby="signup-password-hint"
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
                 placeholder="At least 8 characters"
                 required
               />
+              <p id="signup-password-hint" className="text-xs text-muted-foreground">
+                Use at least 8 characters. Passwords are limited to 72 UTF-8 bytes.
+              </p>
             </div>
             {error && (
               <Alert variant="destructive">
