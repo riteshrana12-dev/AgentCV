@@ -6,9 +6,11 @@ import { LoaderCircle, ShieldAlert } from "lucide-react";
 import api from "@/config/api";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { useAuthStore } from "@/stores/authStore";
 
 export function OAuthCallback() {
   const router = useRouter();
+  const setAuthenticated = useAuthStore((state) => state.setAuthenticated);
   const [error, setError] = useState("");
   const startedRef = useRef(false);
 
@@ -51,9 +53,8 @@ export function OAuthCallback() {
         }
         if (!accessToken) throw new Error("No OAuth authorization code was returned. Check the provider callback settings and try again.");
 
-        const response = await api.post("/auth/oauth", { access_token: accessToken });
-        const token = response.data?.token;
-        if (token) sessionStorage.setItem("token", token);
+        await api.post("/auth/oauth", { access_token: accessToken });
+        setAuthenticated();
         router.replace("/history");
       } catch (cause) {
         const message = (cause as { response?: { data?: { message?: string } } }).response?.data?.message;
