@@ -7,22 +7,27 @@ from dataclasses import dataclass, field
 from html import escape
 from io import BytesIO
 import re
+from urllib.parse import urlsplit
 
 from docx import Document
 from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
-from docx.shared import Inches, Pt
+from docx.shared import Inches, Pt, RGBColor
+from docx.opc.constants import RELATIONSHIP_TYPE as RT
 
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import inch
 from reportlab.pdfgen.canvas import Canvas
-from reportlab.platypus import HRFlowable, Paragraph, SimpleDocTemplate
+from reportlab.lib import colors
+from reportlab.platypus import HRFlowable, Paragraph, BaseDocTemplate, Frame, PageTemplate
 
 
-PAGE_MARGIN = 0.3 * inch
-DOCX_PAGE_MARGIN = Inches(0.3)
+PAGE_MARGIN = 0.4 * inch
+SIDE_MARGIN = 0.55 * inch
+DOCX_PAGE_MARGIN = Inches(0.4)
+DOCX_SIDE_MARGIN = Inches(0.55)
 
 
 @dataclass
@@ -302,68 +307,232 @@ def _entry_line(
     )
 
 
+# Shared presentation rules for both export formats.
+BODY_SIZE = 10.5
+BODY_LEADING = 11.8
+BULLET_INDENT = 12
+BULLET_HANG = 9
+
+
+def _section_kind(title: str) -> str:
+    key = _heading_key(title)
+    normalized = SECTION_NAMES.get(key, title).lower()
+    if 'skill' in normalized or 'competenc' in normalized:
+        return 'skills'
+    if 'project' in normalized:
+        return 'projects'
+    if any(word in normalized for word in ('experience', 'employment', 'education', 'contribution', 'research', 'internship')):
+        return 'entries'
+    return 'body'
+
+
+def _strip_bullet(text: str) -> str:
+    return re.sub(r'^\s*(?:[-*]\s+|[•●▪]\s*|\d+[.)]\s+)', '', text).strip()
+
+
+def _plain(text: str) -> str:
+    return re.sub(r'\*\*(.+?)\*\*|__(.+?)__', lambda m: m.group(1) or m.group(2), text)
+
+
+def _inline_parts(text: str, bold=False, italic=False):
+    """Preserve explicit emphasis without printing markdown delimiters."""
+    for part in re.split(r'(\*\*[^*]+\*\*|__[^_]+__)', text):
+        if not part:
+            continue
+        marked = part.startswith(('**', '__')) and part.endswith(('**', '__'))
+        yield part[2:-2] if marked else part, bold or marked, italic
+
+
+def _styled_parts(section: str, text: str, role: str):
+    if role == 'entry' and _section_kind(section) == 'projects' and '|' in text:
+        name, stack = text.split('|', 1)
+        yield from _inline_parts(name.rstrip(), bold=True)
+        yield ' | ', False, False
+        yield from _inline_parts(stack.strip(), bold=True, italic=True)
+    elif _section_kind(section) == 'skills' and ':' in text and role != 'heading':
+        label, value = text.split(':', 1)
+        if len(label) <= 65:
+            yield from _inline_parts(label + ':', bold=True)
+            yield from _inline_parts(' ' + value.strip())
+        else:
+            yield from _inline_parts(text)
+    elif role in ('body', 'bullet') and _section_kind(section) in ('projects', 'entries'):
+        yield from _highlight_parts(text)
+    else:
+        yield from _inline_parts(text, bold=role in ('entry', 'heading'))
+
+
+# Match only actual supplied contact destinations, never invent profiles.
+_CONTACT_TOKEN = re.compile(
+    r"(?:(?:LinkedIn|GitHub)\s*:\s*)?(?:https?://|www\.|(?:[\w-]+\.)?(?:linkedin\.com|github\.com)/)[^\s|<>]+"
+    r"|[A-Za-z0-9.!#$%&'*+/=?^_`{\|}~-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}",
+    re.I,
+)
+
+
+def _contact_parts(text):
+    cursor = 0
+    for match in _CONTACT_TOKEN.finditer(text):
+        yield text[cursor:match.start()], None
+        raw = match.group()
+        value = re.sub(r"^(?:LinkedIn|GitHub)\s*:\s*", "", raw, flags=re.I)
+        value = value.rstrip(".,;)")
+        suffix = raw[len(raw.rstrip(".,;)")):]
+        if "@" in value and not re.match(r"(?:https?://|www\.)", value, re.I) and "/" not in value:
+            yield value, "mailto:" + value
+        else:
+            target = value if re.match(r"https?://", value, re.I) else "https://" + value
+            try:
+                host = (urlsplit(target).hostname or "").lower()
+            except ValueError:
+                host = ""
+            if host == "linkedin.com" or host.endswith(".linkedin.com"):
+                label = "LinkedIn"
+            elif host == "github.com" or host.endswith(".github.com"):
+                label = "GitHub"
+            else:
+                label = value
+            yield label, target if host else None
+        yield suffix, None
+        cursor = match.end()
+    yield text[cursor:], None
+
+
+_MARKDOWN_LINK = re.compile(r'\[([^\]\n]+)\]\(((?:https?://|mailto:)[^\s)]+)\)', re.I)
+
+
+def _link_parts(text, contact=False):
+    cursor = 0
+    for match in _MARKDOWN_LINK.finditer(text):
+        prefix = text[cursor:match.start()]
+        if contact:
+            yield from _contact_parts(prefix)
+        else:
+            yield prefix, None
+        label, target = match.groups()
+        try:
+            parsed = urlsplit(target)
+            host = (parsed.hostname or '').lower()
+            valid = (parsed.scheme in ('http', 'https') and host) or parsed.scheme == 'mailto'
+        except ValueError:
+            valid = False
+            host = ''
+        if contact and valid:
+            if host == 'linkedin.com' or host.endswith('.linkedin.com'):
+                label = 'LinkedIn'
+            elif host == 'github.com' or host.endswith('.github.com'):
+                label = 'GitHub'
+            elif parsed.scheme in ('http', 'https'):
+                label = target
+        yield label, target if valid else None
+        cursor = match.end()
+    if contact:
+        yield from _contact_parts(text[cursor:])
+    else:
+        yield text[cursor:], None
+
+
+def _linked_styled_parts(section, text, role):
+    # Protect complete links from bold/metric/technology-stack parsing.
+    links = []
+    def protect(match):
+        links.append(match.group())
+        return '\x00' + chr(0xE000 + len(links)-1) + '\x00'
+    masked = _MARKDOWN_LINK.sub(protect, text)
+    if role == "heading":
+        masked = masked.upper()
+    for value, bold, italic in _styled_parts(section, masked, role):
+        for part in re.split(r'(\x00[\ue000-\uf8ff]\x00)', value):
+            if not part:
+                continue
+            if re.fullmatch(r'\x00[\ue000-\uf8ff]\x00', part):
+                for label, target in _link_parts(links[ord(part[1])-0xE000]):
+                    if label:
+                        yield label, bold, italic, target
+            else:
+                yield part, bold, italic, None
+
+
+def _docx_link(paragraph, label, target, size, bold=False, italic=False):
+    link = OxmlElement('w:hyperlink')
+    link.set(qn('r:id'), paragraph.part.relate_to(target, RT.HYPERLINK, is_external=True))
+    run = _docx_run(paragraph, label, size, bold, italic)
+    run.underline = True
+    run.font.color.rgb = RGBColor.from_string('24566B')
+    link.append(run._r)
+    paragraph._p.append(link)
+
+
+def _docx_contact(paragraph, text):
+    for label, target in _link_parts(text, contact=True):
+        if label:
+            if target:
+                _docx_link(paragraph, label, target, 9.5)
+            else:
+                _docx_run(paragraph, label, 9.5)
+
+
+def _pdf_contact(text, style):
+    parts = []
+    for label, target in _link_parts(text, contact=True):
+        label = escape(label).replace("\n", "<br/>")
+        if target:
+            label = f'<link href="{escape(target, quote=True)}" color="#24566B"><u>{label}</u></link>'
+        parts.append(label)
+    return Paragraph("".join(parts), style)
+
+
+# Conservative fallback: emphasize measurable quantities when the AI has
+# not supplied explicit emphasis. No technology or candidate-specific list.
+_METRIC = re.compile(r"(?<!\w)\d+(?:[.,]\d+)?(?:\s*[-–]\s*\d+(?:[.,]\d+)?)?\s*(?:%|ms\b|GB\b|MB\b|seconds?\b|minutes?\b|hours?\b|pages?\b|users?\b|requests?\b|projects?\b|x\b)", re.I)
+
+
+def _highlight_parts(text):
+    if re.search(r"\*\*.+?\*\*|__.+?__", text):
+        yield from _inline_parts(text)
+        return
+    cursor = 0
+    budget = max(1, int(len(text) * 0.25))
+    used = 0
+    for match in _METRIC.finditer(text):
+        if used + len(match.group()) > budget:
+            continue
+        yield text[cursor:match.start()], False, False
+        yield match.group(), True, False
+        cursor = match.end()
+        used += len(match.group())
+    yield text[cursor:], False, False
+
+
+
+def _render_lines(data: ExportResumeData):
+    for section, text, bullet in _content_lines(data):
+        if text == section.upper():
+            yield section, text, "heading"
+        elif bullet:
+            yield section, _strip_bullet(text) or text, "bullet"
+        elif _entry_line(section, text, bullet):
+            yield section, text, "entry"
+        else:
+            yield section, text, "body"
+
 def _add_docx_border(paragraph) -> None:
     properties = paragraph._p.get_or_add_pPr()
-
-    borders = properties.find(qn("w:pBdr"))
-
-    if borders is None:
-        borders = OxmlElement("w:pBdr")
-        properties.append(borders)
-
-    bottom = OxmlElement("w:bottom")
-    bottom.set(qn("w:val"), "single")
-    bottom.set(qn("w:sz"), "6")
-    bottom.set(qn("w:space"), "1")
-    bottom.set(qn("w:color"), "000000")
-
+    borders = OxmlElement('w:pBdr')
+    bottom = OxmlElement('w:bottom')
+    for key, value in {'val':'single','sz':'4','space':'2','color':'000000'}.items():
+        bottom.set(qn('w:' + key), value)
     borders.append(bottom)
+    properties.append(borders)
 
 
-def _add_docx_heading(
-    document: Document,
-    title: str,
-) -> None:
-
-    paragraph = document.add_paragraph()
-
-    paragraph.paragraph_format.space_before = Pt(8)
-    paragraph.paragraph_format.space_after = Pt(3)
-    paragraph.paragraph_format.keep_with_next = True
-
-    run = paragraph.add_run(title.upper())
-
-    run.bold = True
-    run.font.name = "Arial"
-    run.font.size = Pt(12)
-
-    _add_docx_border(paragraph)
-
-
-def _add_docx_line(
-    document: Document,
-    text: str,
-    bullet: bool,
-    bold: bool,
-) -> None:
-
-    paragraph = document.add_paragraph()
-
-    paragraph.paragraph_format.space_after = Pt(0)
-    paragraph.paragraph_format.line_spacing = 1.15
-    paragraph.paragraph_format.keep_together = True
-
-    if bullet:
-        paragraph.paragraph_format.left_indent = Inches(0.2)
-        paragraph.paragraph_format.first_line_indent = Inches(-0.13)
-
-    run = paragraph.add_run(
-        f"• {text}" if bullet else text
-    )
-
+def _docx_run(paragraph, text, size, bold=False, italic=False):
+    run = paragraph.add_run(text)
+    run.font.name = 'Arial'
+    run.font.size = Pt(size)
     run.bold = bold
-    run.font.name = "Arial"
-    run.font.size = Pt(10.5)
+    run.italic = italic
+    return run
 
 
 def export_docx(
@@ -373,154 +542,75 @@ def export_docx(
     bullets: list[str] | None = None,
     raw_resume: str | None = None,
 ) -> bytes:
-
-    # If AI-generated structured data is provided,
-    # use it directly.
-    #
-    # Only fall back to parse_resume_text() when structured
-    # data is not provided.
-    data = data or parse_resume_text(
-        raw_resume or "",
-        bullets,
-        candidate_name,
-    )
-
+    data = data or parse_resume_text(raw_resume or '', bullets, candidate_name)
     document = Document()
-
-    section = document.sections[0]
-
-    section.top_margin = section.bottom_margin = DOCX_PAGE_MARGIN
-    section.left_margin = section.right_margin = DOCX_PAGE_MARGIN
-
-    normal = document.styles["Normal"]
-
-    normal.font.name = "Arial"
-    normal.font.size = Pt(10.5)
-    normal.paragraph_format.space_after = Pt(0)
-
+    page = document.sections[0]
+    page.page_width = Pt(A4[0])
+    page.page_height = Pt(A4[1])
+    page.top_margin = page.bottom_margin = DOCX_PAGE_MARGIN
+    page.left_margin = page.right_margin = DOCX_SIDE_MARGIN
+    normal = document.styles['Normal']
+    normal.font.name = 'Arial'
+    normal.font.size = Pt(BODY_SIZE)
+    normal.paragraph_format.space_after = Pt(0.5)
+    normal.paragraph_format.line_spacing = Pt(BODY_LEADING)
     header = document.add_paragraph()
-
     header.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    header.paragraph_format.space_after = Pt(1)
-
-    name_run = header.add_run(data.name)
-
-    name_run.bold = True
-    name_run.font.name = "Arial"
-    name_run.font.size = Pt(16)
-
+    header.paragraph_format.line_spacing = Pt(22)
+    header.paragraph_format.space_after = Pt(2)
+    header.paragraph_format.keep_with_next = True
+    _docx_run(header, data.name, 18, bold=True)
     if data.contact:
-        contact = document.add_paragraph(data.contact)
-
+        contact = document.add_paragraph()
         contact.alignment = WD_ALIGN_PARAGRAPH.CENTER
-        contact.paragraph_format.space_after = Pt(7)
-
-        for run in contact.runs:
-            run.font.name = "Arial"
-            run.font.size = Pt(9)
-
-    for section_title, text, bullet in _content_lines(data):
-
-        if text == section_title.upper():
-            _add_docx_heading(
-                document,
-                section_title,
-            )
-
-        else:
-            _add_docx_line(
-                document,
-                text,
-                bullet,
-                _entry_line(
-                    section_title,
-                    text,
-                    bullet,
-                ),
-            )
-
+        contact.paragraph_format.line_spacing = Pt(11.5)
+        contact.paragraph_format.space_after = Pt(5)
+        contact.paragraph_format.keep_with_next = True
+        _docx_contact(contact, data.contact)
+    for section, text, role in _render_lines(data):
+        p = document.add_paragraph()
+        fmt = p.paragraph_format
+        fmt.keep_together = True
+        if role == 'heading':
+            fmt.space_before = Pt(6)
+            fmt.space_after = Pt(3)
+            fmt.line_spacing = Pt(13)
+            fmt.keep_with_next = True
+            _add_docx_border(p)
+        elif role == 'entry':
+            fmt.space_before = Pt(5)
+            fmt.keep_with_next = True
+        elif role == 'bullet':
+            fmt.left_indent = Pt(BULLET_INDENT)
+            fmt.first_line_indent = Pt(-BULLET_HANG)
+            fmt.tab_stops.add_tab_stop(Pt(BULLET_INDENT))
+            _docx_run(p, '•\t', BODY_SIZE)
+        for value, bold, italic, target in _linked_styled_parts(section, text, role):
+            size = 11 if role == 'heading' else BODY_SIZE
+            if target:
+                _docx_link(p, value, target, size, bold, italic)
+            else:
+                _docx_run(p, value, size, bold, italic)
     buffer = BytesIO()
-
     document.save(buffer)
-
     return buffer.getvalue()
 
 
-def _pdf_styles() -> dict[str, ParagraphStyle]:
-
-    base = getSampleStyleSheet()
-
+def _pdf_styles():
+    base = ParagraphStyle('ResumeBase', fontName='Helvetica', fontSize=BODY_SIZE,
+                          leading=BODY_LEADING, spaceAfter=0.5, textColor=colors.black)
     return {
-        "name": ParagraphStyle(
-            "ResumeName",
-            parent=base["Normal"],
-            fontName="Helvetica-Bold",
-            fontSize=16,
-            leading=19,
-            alignment=1,
-            spaceAfter=2,
-        ),
-
-        "contact": ParagraphStyle(
-            "ResumeContact",
-            parent=base["Normal"],
-            fontName="Helvetica",
-            fontSize=9,
-            leading=11,
-            alignment=1,
-            spaceAfter=7,
-        ),
-
-        "heading": ParagraphStyle(
-            "ResumeHeading",
-            parent=base["Normal"],
-            fontName="Helvetica-Bold",
-            fontSize=12,
-            leading=14,
-            spaceBefore=8,
-            spaceAfter=3,
-        ),
-
-        "entry": ParagraphStyle(
-            "ResumeEntry",
-            parent=base["Normal"],
-            fontName="Helvetica-Bold",
-            fontSize=10.5,
-            leading=12,
-            spaceAfter=1,
-        ),
-
-        "body": ParagraphStyle(
-            "ResumeBody",
-            parent=base["Normal"],
-            fontName="Helvetica",
-            fontSize=10.5,
-            leading=12,
-            spaceAfter=1,
-        ),
-
-        "bullet": ParagraphStyle(
-            "ResumeBullet",
-            parent=base["Normal"],
-            fontName="Helvetica",
-            fontSize=10.5,
-            leading=12,
-            leftIndent=14,
-            firstLineIndent=-7,
-            spaceAfter=1,
-        ),
+        'name': ParagraphStyle('ResumeName', parent=base, fontName='Helvetica-Bold', fontSize=18, leading=22, alignment=1, spaceAfter=2, keepWithNext=True),
+        'contact': ParagraphStyle('ResumeContact', parent=base, fontSize=9.5, leading=11.5, alignment=1, spaceAfter=5, keepWithNext=True),
+        'heading': ParagraphStyle('ResumeHeading', parent=base, fontSize=11, leading=13, spaceBefore=6, spaceAfter=2, keepWithNext=True),
+        'entry': ParagraphStyle('ResumeEntry', parent=base, spaceBefore=5, keepWithNext=True),
+        'body': base,
+        'bullet': ParagraphStyle('ResumeBullet', parent=base, leftIndent=BULLET_INDENT, bulletIndent=BULLET_INDENT-BULLET_HANG, bulletFontName='Helvetica', bulletFontSize=BODY_SIZE),
     }
 
 
-def _paragraph(
-    text: str,
-    style: ParagraphStyle,
-) -> Paragraph:
-
-    return Paragraph(
-        escape(text).replace("\n", "<br/>") or " ",
-        style,
-    )
+def _paragraph(text, style):
+    return Paragraph(escape(text).replace('\n', '<br/>') or ' ', style)
 
 
 def export_pdf(
@@ -530,113 +620,33 @@ def export_pdf(
     bullets: list[str] | None = None,
     raw_resume: str | None = None,
 ) -> bytes:
-
-    # If AI-generated structured data is provided,
-    # use it directly.
-    #
-    # Only fall back to parse_resume_text() when structured
-    # data is not provided.
-    data = data or parse_resume_text(
-        raw_resume or "",
-        bullets,
-        candidate_name,
-    )
-
+    data = data or parse_resume_text(raw_resume or '', bullets, candidate_name)
     styles = _pdf_styles()
-
-    story = [
-        _paragraph(
-            data.name,
-            styles["name"],
-        )
-    ]
-
+    story = [_paragraph(data.name, styles['name'])]
     if data.contact:
-        story.append(
-            _paragraph(
-                data.contact,
-                styles["contact"],
-            )
-        )
-
-    for section_title, text, bullet in _content_lines(data):
-
-        if text == section_title.upper():
-
-            story.append(
-                Paragraph(
-                    text,
-                    styles["heading"],
-                )
-            )
-
-            story.append(
-                HRFlowable(
-                    width="100%",
-                    thickness=0.55,
-                    color="black",
-                    spaceBefore=0,
-                    spaceAfter=1,
-                )
-            )
-
-        else:
-
-            bold = _entry_line(
-                section_title,
-                text,
-                bullet,
-            )
-
-            style = (
-                styles["bullet"]
-                if bullet
-                else styles["entry"]
-                if bold
-                else styles["body"]
-            )
-
-            story.append(
-                _paragraph(
-                    f"• {text}" if bullet else text,
-                    style,
-                )
-            )
-
+        story.append(_pdf_contact(data.contact, styles['contact']))
+    for section, text, role in _render_lines(data):
+        parts = []
+        for value, bold, italic, target in _linked_styled_parts(section, text, role):
+            value = escape(value)
+            if bold:
+                value = '<b>' + value + '</b>'
+            if italic:
+                value = '<i>' + value + '</i>'
+            if target:
+                value = f'<link href="{escape(target, quote=True)}" color="#24566B"><u>{value}</u></link>'
+            parts.append(value)
+        story.append(Paragraph(''.join(parts), styles[role], bulletText='•' if role == 'bullet' else None))
+        if role == 'heading':
+            rule = HRFlowable(width='100%', thickness=0.5, color=colors.black, spaceBefore=0, spaceAfter=3)
+            rule.keepWithNext = True
+            story.append(rule)
     buffer = BytesIO()
-
-    document = SimpleDocTemplate(
-        buffer,
-        pagesize=A4,
-        leftMargin=PAGE_MARGIN,
-        rightMargin=PAGE_MARGIN,
-        topMargin=PAGE_MARGIN,
-        bottomMargin=PAGE_MARGIN,
-    )
-
-    one_page_canvas = type(
-        "OnePageCanvas",
-        (_OnePageCanvas, Canvas),
-        {},
-    )
-
-    document.build(
-        story,
-        canvasmaker=one_page_canvas,
-    )
-
+    document = BaseDocTemplate(buffer, pagesize=A4, leftMargin=SIDE_MARGIN,
+        rightMargin=SIDE_MARGIN, topMargin=PAGE_MARGIN, bottomMargin=PAGE_MARGIN)
+    frame = Frame(document.leftMargin, document.bottomMargin, document.width, document.height,
+                  leftPadding=0, rightPadding=0, topPadding=0, bottomPadding=0)
+    document.addPageTemplates(PageTemplate(id="Resume", frames=[frame]))
+    # Allow natural pagination rather than clipping or rejecting longer resumes.
+    document.build(story)
     return buffer.getvalue()
-
-
-class _OnePageCanvas:
-    """Reject output that overflows instead of silently creating page two."""
-
-    def showPage(self):  # noqa: N802 - ReportLab API name
-
-        if self._pageNumber > 2:
-            raise ValueError(
-                "Resume content exceeds the one-page export limit."
-            )
-
-        return super().showPage()
-
