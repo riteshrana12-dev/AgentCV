@@ -3,10 +3,18 @@ import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import client from "../config/prismaClient";
 
+const ATS_SCORE_TIE_MARGIN = 3;
+
 const tailorResumeSchema = z.object({
   resume_id: z.string(),
   ats_score: z.number(),
   tailored_ats_score: z.number(),
+  score_delta: z.number().optional(),
+  resume_recommendation: z.enum(["original", "tailored", "comparable"]).optional(),
+  recommendation_reason: z.string().optional(),
+  unsupported_claims: z.array(z.object({ claim: z.string(), reason: z.string() })).optional(),
+  supported_improvements: z.array(z.object({ improvement: z.string(), evidence: z.string() })).optional(),
+  tailored_formatting_alerts: z.array(z.string()).optional(),
   score_breakdown: z.record(z.string(), z.number()),
   tailored_score_breakdown: z.record(z.string(), z.number()),
   matched_skills: z.array(z.string()),
@@ -119,6 +127,12 @@ const tailorResumeResult = async (req: Request, res: Response) => {
       resume_id,
       ats_score,
       tailored_ats_score,
+      score_delta,
+      resume_recommendation,
+      recommendation_reason,
+      unsupported_claims,
+      supported_improvements,
+      tailored_formatting_alerts,
       tailored_score_breakdown,
       score_breakdown,
       matched_skills,
@@ -139,9 +153,38 @@ const tailorResumeResult = async (req: Request, res: Response) => {
       tailoredResumeUrlPdf,
     } = parseResult.data;
 
+    const resolvedScoreDelta = score_delta ?? tailored_ats_score - ats_score;
+    const resolvedUnsupportedClaims = unsupported_claims ?? [];
+    const resolvedRecommendation = resolvedUnsupportedClaims.length
+      ? "original"
+      : resume_recommendation ?? (
+          resolvedScoreDelta > ATS_SCORE_TIE_MARGIN
+            ? "tailored"
+            : resolvedScoreDelta < -ATS_SCORE_TIE_MARGIN
+              ? "original"
+              : "comparable"
+        );
+    const resolvedRecommendationReason = recommendation_reason ?? (
+      resolvedUnsupportedClaims.length
+        ? `Use the original resume for now. The tailored version contains ${resolvedUnsupportedClaims.length} claim(s) that need evidence review.`
+        : resolvedRecommendation === "tailored"
+          ? `The tailored version scores ${resolvedScoreDelta} points higher under the shared scoring rubric.`
+          : resolvedRecommendation === "original"
+            ? `The original scores ${Math.abs(resolvedScoreDelta)} points higher under the shared scoring rubric.`
+            : `The scores are within the ${ATS_SCORE_TIE_MARGIN}-point comparison margin and are best treated as comparable.`
+    );
+    const resolvedSupportedImprovements = supported_improvements ?? [];
+    const resolvedTailoredFormattingAlerts = tailored_formatting_alerts ?? [];
+
     const analysis = {
       score_breakdown,
       tailored_score_breakdown,
+      score_delta: resolvedScoreDelta,
+      resume_recommendation: resolvedRecommendation,
+      recommendation_reason: resolvedRecommendationReason,
+      unsupported_claims: resolvedUnsupportedClaims,
+      supported_improvements: resolvedSupportedImprovements,
+      tailored_formatting_alerts: resolvedTailoredFormattingAlerts,
       weak_verbs,
       formatting_alerts,
       requirement_analysis,
@@ -201,6 +244,12 @@ const tailorResumeResult = async (req: Request, res: Response) => {
         success: true,
         ats_score,
         tailored_ats_score,
+        score_delta: resolvedScoreDelta,
+        resume_recommendation: resolvedRecommendation,
+        recommendation_reason: resolvedRecommendationReason,
+        unsupported_claims: resolvedUnsupportedClaims,
+        supported_improvements: resolvedSupportedImprovements,
+        tailored_formatting_alerts: resolvedTailoredFormattingAlerts,
         tailored_score_breakdown,
         score_breakdown,
         matched_skills,
