@@ -14,9 +14,7 @@ const app = express();
 
 app.use(helmet());
 
-const allowedOrigins = (
-  process.env.FRONTEND_ORIGIN || "http://localhost:3000"
-)
+const allowedOrigins = (process.env.FRONTEND_ORIGIN || "http://localhost:3000")
   .split(",")
   .map((origin) => origin.trim())
   .filter(Boolean);
@@ -35,7 +33,7 @@ app.use(
 );
 
 app.use(express.json());
-app.use(morgan("dev"));
+app.use(morgan("combined"));
 app.use(cookieParser());
 
 app.use("/api/v1/auth", authRouter);
