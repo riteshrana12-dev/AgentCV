@@ -61,6 +61,21 @@ model User {
   updatedAt               DateTime @updatedAt
   resumes                 Resume[]
   interviewSession        InterviewSession[]
+  session                 Session[]
+}
+
+model Session {
+  id                  String @id    @default(uuid())
+  refreshTokenHash    String
+  ip                  String?
+  userAgent           String?
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+  revoked             Boolean  @default(false)
+
+  userId              String
+  user                User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
 }
 
 model Resume {
