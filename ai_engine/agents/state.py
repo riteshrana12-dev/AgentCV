@@ -41,3 +41,9 @@ class AgentState(TypedDict):
      # Node 5 Outputs (reEvaluator)
     tailored_ats_score: int
     tailored_score_breakdown: Dict[str, int]
+    score_delta: int
+    resume_recommendation: str
+    recommendation_reason: str
+    unsupported_claims: List[Dict[str, str]]
+    supported_improvements: List[Dict[str, str]]
+    tailored_formatting_alerts: List[str]
