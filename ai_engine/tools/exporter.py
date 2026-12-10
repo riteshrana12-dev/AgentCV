@@ -25,9 +25,9 @@ from reportlab.platypus import HRFlowable, Paragraph, BaseDocTemplate, Frame, Pa
 
 
 PAGE_MARGIN = 0.4 * inch
-SIDE_MARGIN = 0.55 * inch
+SIDE_MARGIN = 0.4 * inch
 DOCX_PAGE_MARGIN = Inches(0.4)
-DOCX_SIDE_MARGIN = Inches(0.55)
+DOCX_SIDE_MARGIN = Inches(0.4)
 
 
 @dataclass
@@ -511,6 +511,21 @@ def _render_lines(data: ExportResumeData):
             yield section, text, "heading"
         elif bullet:
             yield section, _strip_bullet(text) or text, "bullet"
+        elif _heading_key(section) in {"ACHIEVEMENTS", "ACHIEVEMENT", "AWARDS AND ACHIEVEMENTS", "HONORS AND AWARDS"}:
+            yield section, _strip_bullet(text) or text, "bullet"
+        elif SECTION_NAMES.get(_heading_key(section), section).lower() in {
+            "experience", "open source contribution", "employment history",
+            "work history", "internship experience", "relevant experience",
+        }:
+            # Keep the existing entry recognition, except for explicitly
+            # marked bullets and longer descriptions.
+            if not re.match(r"^\s*[●▪]", text) and not (
+                re.match(r"^(?:Built|Developed|Implemented|Designed|Fixed|Resolved|Created|Improved|Managed|Led|Worked|Engineered|Reduced|Increased|Collaborated|Contributed|Added|Optimized|Delivered|Maintained|Tested|Supported|Integrated|Automated|Diagnosed|Architected|Assisted|Conducted|Performed|Achieved|Enhanced|Deployed|Refactored|Wrote)\b", text, re.I)
+                and " | " not in text
+            ) and _entry_line(SECTION_NAMES.get(_heading_key(section), section), text, False):
+                yield section, text, "entry"
+            else:
+                yield section, _strip_bullet(text) or text, "bullet"
         elif _entry_line(section, text, bullet):
             yield section, text, "entry"
         else:
