@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import api from "@/config/api";
+import { authenticatedFetch } from "@/services/authenticatedFetch";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -145,13 +146,11 @@ export function InterviewHistoryDetail() {
 
     async function readEvaluationStream() {
       try {
-        const token = window.sessionStorage.getItem("token");
         const baseUrl = (api.defaults.baseURL || "http://localhost:3001/api/v1").replace(/\/+$/, "");
-        const response = await fetch(
+        const response = await authenticatedFetch(
           `${baseUrl}/interview/history/${encodeURIComponent(sessionId)}/evaluation-stream`,
           {
             headers: {
-              ...(token ? { Authorization: `Bearer ${token}` } : {}),
               Accept: "text/event-stream",
             },
             credentials: "include",
