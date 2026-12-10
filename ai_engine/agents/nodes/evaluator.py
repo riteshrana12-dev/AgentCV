@@ -11,6 +11,71 @@ from ai_engine.services.llm_service import generate_json
 from ai_engine.schemas.re_evaluator_schema import ReEvaluatorResponse
 from ai_engine.schemas.evaluator_schema import ResumeAnalysis
 
+ATS_SCORE_TIE_MARGIN = 3
+
+
+def _build_resume_recommendation(
+    original_score: int,
+    tailored_score: int,
+    unsupported_claims: list[dict],
+    original_formatting_score: int,
+    tailored_formatting_score: int,
+) -> tuple[str, str, int]:
+    score_delta = tailored_score - original_score
+
+    if unsupported_claims:
+        return (
+            "original",
+            (
+                f"Use the original resume for now. The tailored version contains "
+                f"{len(unsupported_claims)} claim(s) that could not be verified "
+                "against the supplied resume evidence. Review those claims before using it."
+            ),
+            score_delta,
+        )
+
+    if tailored_formatting_score < original_formatting_score:
+        return (
+            "original",
+            (
+                "The tailored resume is missing standard sections present in the "
+                "original. Keep the original unless you restore those sections."
+            ),
+            score_delta,
+        )
+
+    if score_delta > ATS_SCORE_TIE_MARGIN:
+        return (
+            "tailored",
+            (
+                f"The tailored version scores {score_delta} points higher under "
+                "the shared scoring rubric, with no unsupported claims detected."
+            ),
+            score_delta,
+        )
+
+    if score_delta < -ATS_SCORE_TIE_MARGIN:
+        return (
+            "original",
+            (
+                f"The original scores {abs(score_delta)} points higher under "
+                "the shared scoring rubric. Tailoring reduced the estimated match, "
+                "so keep the original for this job."
+            ),
+            score_delta,
+        )
+
+    return (
+        "comparable",
+        (
+            f"The scores differ by {abs(score_delta)} point(s), within the "
+            f"{ATS_SCORE_TIE_MARGIN}-point comparison margin. Treat them as comparable "
+            "and choose the version whose wording and evidence you prefer."
+        ),
+        score_delta,
+    )
+
+
 def evaluate_ats_node(state: AgentState) -> dict:
     """
     Evaluates resume using deterministic matching
@@ -158,18 +223,8 @@ def re_evaluate_tailored_ats_node(state: AgentState) -> dict:
         "experience_score"
     ]
 
-    unsupported_claims = llm_result[
-        "unsupported_claims"
-    ]
-
-    # Fail safely rather than rewarding fabrication.
-
-    if unsupported_claims:
-
-        raise ValueError(
-            "Tailored resume contains potentially "
-            "unsupported experience claims"
-        )
+    unsupported_claims = llm_result["unsupported_claims"]
+    supported_improvements = llm_result["supported_improvements"]
 
 
     new_exp_score = llm_result["experience_score"]
@@ -199,15 +254,31 @@ def re_evaluate_tailored_ats_node(state: AgentState) -> dict:
     # }
 
 
-    # 5. Deterministic formatting score
-    
+    # 5. Deterministic formatting score and warnings.
     fmt_score = 100 if not deterministic["missing_sections"] else 50
+    tailored_formatting_alerts = [
+        f"Missing standard section: {section}"
+        for section in deterministic["missing_sections"]
+    ]
     
     # 6. Final composite ATS score
     tailored_final_score = int((keyword_score * 0.4) + (experience_score * 0.4) + (fmt_score * 0.2))
+    resume_recommendation, recommendation_reason, score_delta = _build_resume_recommendation(
+        int(state["ats_score"]),
+        tailored_final_score,
+        unsupported_claims,
+        int(state.get("score_breakdown", {}).get("formatting_score", 0)),
+        fmt_score,
+    )
 
     return {
         "tailored_ats_score": tailored_final_score,
+        "score_delta": score_delta,
+        "resume_recommendation": resume_recommendation,
+        "recommendation_reason": recommendation_reason,
+        "unsupported_claims": unsupported_claims,
+        "supported_improvements": supported_improvements,
+        "tailored_formatting_alerts": tailored_formatting_alerts,
 
         "tailored_score_breakdown": {
             "keyword_match_score": keyword_score,
