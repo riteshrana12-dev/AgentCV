@@ -31,6 +31,7 @@ enum InterviewType {
 }
 
 enum Difficulty {
+  intern
   junior
   mid 
   senior
@@ -130,6 +131,7 @@ model InterviewSession {
   focusAreas              String?
   status                  SessionStatus @default(created)
   duration                Int
+  githubUsername          String?
 
   recordingUrl            String?
   startedAt               DateTime @default(now())
