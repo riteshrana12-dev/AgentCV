@@ -19,6 +19,7 @@ export type InterviewSessionInit = {
   interviewType?: string | null;
   focusAreas?: string[] | string | null;
   duration?: number | null;
+  githubUsername?: string | null;
 };
 
 type QueuedMessage = { data: string | Buffer; binary: boolean };
@@ -51,11 +52,17 @@ let nextAudioMessageId = 0;
 function enqueuePersistence(bridge: PeerBridge, task: () => Promise<void>) {
   bridge.persistenceQueue = bridge.persistenceQueue
     .catch((error) => {
-      console.error(`Prior interview persistence failed for ${bridge.sessionId}:`, error);
+      console.error(
+        `Prior interview persistence failed for ${bridge.sessionId}:`,
+        error,
+      );
     })
     .then(task)
     .catch((error) => {
-      console.error(`Interview persistence failed for ${bridge.sessionId}:`, error);
+      console.error(
+        `Interview persistence failed for ${bridge.sessionId}:`,
+        error,
+      );
     });
 }
 
@@ -71,8 +78,9 @@ function buildAiInitPayload(session: InterviewSessionInit) {
       interview_type: session.interviewType ?? "mixed",
       focus_areas: Array.isArray(session.focusAreas)
         ? session.focusAreas.join(", ")
-        : session.focusAreas ?? "",
+        : (session.focusAreas ?? ""),
       duration_minutes: session.duration ?? 15,
+      githubUsername: session.githubUsername ?? "",
     },
   };
 }
@@ -98,7 +106,9 @@ function sendDataChannelMessage(bridge: PeerBridge, message: QueuedMessage) {
     for (let index = 0; index < totalChunks; index++) {
       const start = index * chunkPayloadSize;
       const end = Math.min(start + chunkPayloadSize, audio.length);
-      const fragment = Buffer.allocUnsafe(AUDIO_CHUNK_HEADER_BYTES + end - start);
+      const fragment = Buffer.allocUnsafe(
+        AUDIO_CHUNK_HEADER_BYTES + end - start,
+      );
       fragment[0] = AUDIO_OUT_CHUNK_FRAME_TYPE;
       fragment.writeUInt32BE(messageId, 1);
       fragment.writeUInt16BE(index, 5);
@@ -120,7 +130,11 @@ function sendDataChannelMessage(bridge: PeerBridge, message: QueuedMessage) {
   bridge.dataChannel.send(message.data);
 }
 
-function forwardAiMessage(bridge: PeerBridge, data: RawData, isBinary: boolean) {
+function forwardAiMessage(
+  bridge: PeerBridge,
+  data: RawData,
+  isBinary: boolean,
+) {
   if (isBinary) {
     const binary = Array.isArray(data)
       ? Buffer.concat(data)
@@ -132,7 +146,13 @@ function forwardAiMessage(bridge: PeerBridge, data: RawData, isBinary: boolean) 
   }
 
   const text = data.toString();
-  let event: { type?: string; state?: string; idx?: number; role?: string; text?: string } | null = null;
+  let event: {
+    type?: string;
+    state?: string;
+    idx?: number;
+    role?: string;
+    text?: string;
+  } | null = null;
   try {
     event = JSON.parse(text);
   } catch {
@@ -241,8 +261,15 @@ function connectAiSocket(bridge: PeerBridge, session: InterviewSessionInit) {
   });
 }
 
-function forwardOpusPacket(bridge: PeerBridge, packet: Buffer, sequenceNumber: number, timestamp: number) {
-  const framedPacket = Buffer.allocUnsafe(OPUS_FRAME_HEADER_BYTES + packet.length);
+function forwardOpusPacket(
+  bridge: PeerBridge,
+  packet: Buffer,
+  sequenceNumber: number,
+  timestamp: number,
+) {
+  const framedPacket = Buffer.allocUnsafe(
+    OPUS_FRAME_HEADER_BYTES + packet.length,
+  );
   framedPacket[0] = 0x03; // AUDIO_OPUS_IN
   framedPacket.writeUInt16BE(sequenceNumber, 1);
   framedPacket.writeUInt32BE(timestamp >>> 0, 3);
@@ -250,11 +277,16 @@ function forwardOpusPacket(bridge: PeerBridge, packet: Buffer, sequenceNumber: n
   sendToAi(bridge, { data: framedPacket, binary: true });
 }
 
-function attachRemoteAudioTrack(bridge: PeerBridge, track: import("werift").MediaStreamTrack) {
+function attachRemoteAudioTrack(
+  bridge: PeerBridge,
+  track: import("werift").MediaStreamTrack,
+) {
   if (track.kind !== "audio") return;
   const codec = track.codec?.mimeType?.toLowerCase();
   if (codec && codec !== "audio/opus") {
-    console.error(`Unsupported interview audio codec for ${bridge.sessionId}: ${codec}`);
+    console.error(
+      `Unsupported interview audio codec for ${bridge.sessionId}: ${codec}`,
+    );
     return;
   }
 
@@ -286,7 +318,9 @@ function attachDataChannel(bridge: PeerBridge, channel: RTCDataChannel) {
       `label=${channel.label}, state=${channel.readyState}`,
   );
 
-  channel.onmessage = (event: { data: string | Buffer | ArrayBufferView | ArrayBuffer }) => {
+  channel.onmessage = (event: {
+    data: string | Buffer | ArrayBufferView | ArrayBuffer;
+  }) => {
     const payload = event.data;
     if (typeof payload === "string") {
       sendToAi(bridge, { data: payload, binary: false });
@@ -371,15 +405,20 @@ export async function handleWebRTCSignal(
   }
 
   if (bridge.peerId !== peerId) {
-    throw new Error("This interview session already has an active WebRTC peer.");
+    throw new Error(
+      "This interview session already has an active WebRTC peer.",
+    );
   }
 
   if (type === "offer") {
     const sdp = payload?.sdp;
-    if (typeof sdp !== "string") throw new Error("WebRTC offer is missing SDP.");
+    if (typeof sdp !== "string")
+      throw new Error("WebRTC offer is missing SDP.");
 
     bridge.started = true;
-    await bridge.peer.setRemoteDescription(new RTCSessionDescription(sdp, "offer"));
+    await bridge.peer.setRemoteDescription(
+      new RTCSessionDescription(sdp, "offer"),
+    );
     bridge.remoteDescriptionSet = true;
 
     for (const candidate of bridge.pendingRemoteCandidates.splice(0)) {
@@ -410,7 +449,9 @@ export async function handleWebRTCSignal(
   if (type === "answer") {
     const sdp = payload?.sdp;
     if (typeof sdp === "string") {
-      await bridge.peer.setRemoteDescription(new RTCSessionDescription(sdp, "answer"));
+      await bridge.peer.setRemoteDescription(
+        new RTCSessionDescription(sdp, "answer"),
+      );
     }
   }
 }
@@ -443,7 +484,9 @@ export function destroyBranch(
   }
 
   void bridge.persistenceQueue
-    .catch((error) => console.error(`Interview persistence failed for ${sessionId}:`, error))
+    .catch((error) =>
+      console.error(`Interview persistence failed for ${sessionId}:`, error),
+    )
     .then(async () => {
       if (bridge.started && !bridge.ended) {
         await Client.interviewSession.update({
@@ -452,5 +495,7 @@ export function destroyBranch(
         });
       }
     })
-    .catch((error) => console.error(`Interview cleanup failed for ${sessionId}:`, error));
+    .catch((error) =>
+      console.error(`Interview cleanup failed for ${sessionId}:`, error),
+    );
 }
