@@ -152,9 +152,44 @@
   50% { transform: scaleY(1); opacity: 1; }
 }
 
-@keyframes agent-equalizer {
-  from { transform: scaleY(0.22); opacity: 0.5; }
+@keyframes interviewer-avatar-float {
+  0%, 100% { transform: translateY(0) rotate(0); }
+  50% { transform: translateY(-2px) rotate(1deg); }
+}
+
+@keyframes interviewer-avatar-blink {
+  0%, 92%, 100% { transform: scaleY(1); }
+  95% { transform: scaleY(0.12); }
+}
+
+@keyframes interviewer-avatar-speak {
+  0%, 100% { transform: scaleY(0.55); }
+  50% { transform: scaleY(1.7); }
+}
+
+@keyframes interviewer-avatar-wave {
+  from { transform: scaleY(0.32); opacity: 0.55; }
   to { transform: scaleY(1); opacity: 1; }
+}
+
+@keyframes interviewer-avatar-listen {
+  0%, 100% { opacity: 0.5; transform: scaleY(0.7); }
+  50% { opacity: 1; transform: scaleY(1); }
+}
+
+@keyframes interviewer-avatar-think {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 1; }
+}
+
+@keyframes interviewer-avatar-orbit {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes interviewer-avatar-ring {
+  0% { opacity: 0.12; transform: scale(0.94); }
+  50% { opacity: 0.42; }
+  100% { opacity: 0.12; transform: scale(1.04); }
 }
 
 @keyframes interview-curtain-drop {
@@ -174,8 +209,65 @@
 .waveform-bar:nth-child(2n) { animation-delay: 120ms; }
 .waveform-bar:nth-child(3n) { animation-delay: 260ms; }
 .waveform-bar:nth-child(4n) { animation-delay: 380ms; }
-.agent-equalizer-bar { transform: scaleY(0.35); transform-origin: center; }
-.agent-equalizer-bar-active { animation: agent-equalizer 420ms ease-in-out infinite alternate; }
+.interviewer-avatar {
+  --avatar-accent: #38bdf8;
+  --avatar-shell: #334155;
+  --avatar-face: #0f172a;
+  --avatar-highlight: #bae6fd;
+  overflow: visible;
+  color: var(--avatar-accent);
+}
+.interviewer-avatar[data-state="speaking"] {
+  --avatar-accent: #34d399;
+  --avatar-highlight: #a7f3d0;
+}
+.interviewer-avatar[data-state="thinking"] {
+  --avatar-accent: #fbbf24;
+  --avatar-highlight: #fde68a;
+}
+.interviewer-avatar__head { transform-box: fill-box; transform-origin: center; }
+.interviewer-avatar[data-state="thinking"] .interviewer-avatar__head { animation: interviewer-avatar-float 2.8s ease-in-out infinite; }
+.interviewer-avatar__shell { fill: var(--avatar-shell); stroke: #64748b; stroke-width: 2; }
+.interviewer-avatar__shoulders { fill: var(--avatar-shell); stroke: #64748b; stroke-width: 2; }
+.interviewer-avatar__face { fill: var(--avatar-face); stroke: color-mix(in srgb, var(--avatar-accent) 35%, transparent); stroke-width: 2; transition: stroke 240ms ease; }
+.interviewer-avatar__ear { fill: var(--avatar-shell); stroke: #64748b; stroke-width: 2; }
+.interviewer-avatar__ear-light,
+.interviewer-avatar__antenna-light { fill: var(--avatar-accent); }
+.interviewer-avatar__brow,
+.interviewer-avatar__smile,
+.interviewer-avatar__speaking-eye { fill: none; stroke: var(--avatar-accent); stroke-width: 3; stroke-linecap: round; transition: stroke 240ms ease; }
+.interviewer-avatar__eye { fill: var(--avatar-accent); transition: fill 240ms ease; }
+.interviewer-avatar__eye-glint { fill: var(--avatar-highlight); }
+.interviewer-avatar__eye { transform-box: fill-box; transform-origin: center; animation: interviewer-avatar-blink 5.5s ease-in-out infinite; }
+.interviewer-avatar__speaking-eye { opacity: 0; }
+.interviewer-avatar__listening-mouth,
+.interviewer-avatar__smile,
+.interviewer-avatar__thinking-mouth { opacity: 0; }
+.interviewer-avatar[data-state="listening"] .interviewer-avatar__listening-mouth,
+.interviewer-avatar[data-state="idle"] .interviewer-avatar__listening-mouth { opacity: 1; }
+.interviewer-avatar[data-state="speaking"] .interviewer-avatar__smile { opacity: 1; }
+.interviewer-avatar[data-state="thinking"] .interviewer-avatar__thinking-mouth { opacity: 1; }
+.interviewer-avatar__listening-mouth rect,
+.interviewer-avatar__thinking-mouth circle { fill: var(--avatar-accent); }
+.interviewer-avatar[data-state="speaking"] .interviewer-avatar__eye,
+.interviewer-avatar[data-state="speaking"] .interviewer-avatar__eye-glint { opacity: 0; animation: none; }
+.interviewer-avatar[data-state="speaking"] .interviewer-avatar__speaking-eye { opacity: 1; }
+.interviewer-avatar[data-state="speaking"] .interviewer-avatar__smile { animation: interviewer-avatar-speak 320ms ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+.interviewer-avatar[data-state="listening"] .interviewer-avatar__listening-mouth rect { transform-box: fill-box; transform-origin: center; animation: interviewer-avatar-listen 900ms ease-in-out infinite; }
+.interviewer-avatar[data-state="listening"] .interviewer-avatar__listening-mouth rect:nth-child(2n) { animation-delay: 140ms; }
+.interviewer-avatar__speaking-rings,
+.interviewer-avatar__side-waves,
+.interviewer-avatar__thinking-orbit { opacity: 0; fill: none; stroke: var(--avatar-accent); }
+.interviewer-avatar[data-state="speaking"] .interviewer-avatar__speaking-rings { opacity: 1; }
+.interviewer-avatar__speaking-rings circle { transform-box: fill-box; transform-origin: center; stroke-width: 1.4; animation: interviewer-avatar-ring 1.5s ease-in-out infinite; }
+.interviewer-avatar__speaking-rings circle:nth-child(2) { animation-delay: 450ms; }
+.interviewer-avatar[data-state="speaking"] .interviewer-avatar__side-waves { opacity: 1; fill: var(--avatar-accent); stroke: none; }
+.interviewer-avatar[data-state="speaking"] .interviewer-avatar__side-waves rect { transform-box: fill-box; transform-origin: center; animation: interviewer-avatar-wave 440ms ease-in-out infinite alternate; }
+.interviewer-avatar[data-state="speaking"] .interviewer-avatar__side-waves rect:nth-child(2n) { animation-delay: 130ms; }
+.interviewer-avatar[data-state="speaking"] .interviewer-avatar__side-waves rect:nth-child(3n) { animation-delay: 260ms; }
+.interviewer-avatar[data-state="thinking"] .interviewer-avatar__thinking-orbit { opacity: 0.85; }
+.interviewer-avatar__thinking-orbit ellipse { stroke-width: 1.5; stroke-dasharray: 3 6; }
+.interviewer-avatar__orbiting-dots { transform-box: view-box; transform-origin: 50% 33.333%; animation: interviewer-avatar-orbit 8s linear infinite; fill: var(--avatar-accent); stroke: none; }
 .interview-welcome-curtain {
   transform-origin: top center;
   animation: interview-curtain-drop 720ms cubic-bezier(.22,.82,.25,1) both;

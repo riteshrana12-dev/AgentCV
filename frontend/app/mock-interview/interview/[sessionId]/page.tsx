@@ -49,6 +49,7 @@ import {
 } from "@/components/ui/tooltip";
 import { useInterviewAudio } from "@/hooks/useInterviewAudio";
 import type { InterviewEvent } from "@/types/interview";
+import { InterviewerAvatar } from "@/components/mock-interview/InterviewerAvatar";
 
 const GENERAL_INTERVIEW_ERROR =
   "We couldn't continue this interview because a service became unavailable. You can find this session in Interview History and try again later.";
@@ -76,7 +77,7 @@ function getUserFacingInterviewError(detail: string) {
 function statusLabel(status: string) {
   if (status === "preparing") return "Getting ready";
   if (status === "listening") return "Your turn";
-  if (status === "thinking") return "Reviewing your answer";
+  if (status === "thinking") return "Preparing the next question";
   if (status === "speaking") return "Interviewer speaking";
   if (status === "Interview ended") return status;
   return status;
@@ -197,6 +198,18 @@ export default function MockInterview() {
   }, []);
 
   const interview = useInterviewAudio(handleEvent);
+  const displayedStatus = agentAudioPlaying
+    ? "speaking"
+    : status === "speaking"
+      ? "thinking"
+      : status;
+  const interviewerVisualState = displayedStatus === "speaking"
+    ? "speaking"
+    : displayedStatus === "listening"
+      ? "listening"
+      : displayedStatus === "thinking" || displayedStatus === "preparing"
+        ? "thinking"
+        : "idle";
 
   async function startInterview() {
     setConnecting(true);
@@ -336,18 +349,18 @@ export default function MockInterview() {
           </div>
           <Badge
             variant={
-              status === "listening"
+              displayedStatus === "listening"
                 ? "default"
-                : status === "speaking"
+                : displayedStatus === "speaking"
                   ? "secondary"
                   : "outline"
             }
             className="w-fit rounded-full px-3 py-1.5"
           >
             <span
-              className={`mr-2 size-2 rounded-full ${agentAudioPlaying ? "bg-blue-500" : status === "listening" ? "bg-emerald-400" : "bg-muted-foreground/50"}`}
+              className={`mr-2 size-2 rounded-full ${interviewerVisualState === "speaking" ? "bg-emerald-400" : interviewerVisualState === "listening" ? "bg-sky-400" : interviewerVisualState === "thinking" ? "bg-amber-400" : "bg-muted-foreground/50"}`}
             />
-            {statusLabel(status)}
+            {statusLabel(displayedStatus)}
           </Badge>
         </div>
 
@@ -357,42 +370,28 @@ export default function MockInterview() {
               <CardHeader className="border-b bg-gradient-to-br from-primary/[0.08] to-card">
                 <div className="flex items-center gap-3">
                   <div
-                    className={`flex size-12 items-center justify-center rounded-2xl transition-colors ${status === "speaking" ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"}`}
+                    className={`flex size-12 items-center justify-center rounded-2xl transition-colors ${interviewerVisualState === "speaking" ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"}`}
                   >
                     <Bot className="size-6" />
                   </div>
                   <div>
                     <CardTitle className="text-lg">AI interviewer</CardTitle>
-                    <CardDescription>{statusLabel(status)}</CardDescription>
+                    <CardDescription>{statusLabel(displayedStatus)}</CardDescription>
                   </div>
                 </div>
               </CardHeader>
               <CardContent className="space-y-5 p-5">
-                <div className="flex min-h-28 items-center justify-center rounded-xl border bg-muted/20 px-5 text-center">
-                  <div className="space-y-2">
-                    <div
-                      className="flex items-center justify-center gap-1.5"
-                      aria-hidden="true"
-                    >
-                      {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((item) => (
-                        <span
-                          key={item}
-                          className={`agent-equalizer-bar w-2.5 rounded-full ${agentAudioPlaying ? "agent-equalizer-bar-active bg-primary" : "bg-muted-foreground/40"}`}
-                          style={{
-                            height: agentAudioPlaying
-                              ? `${14 + ((item * 11) % 24)}px`
-                              : "5px",
-                            animationDelay: `${item * 80}ms`,
-                          }}
-                        />
-                      ))}
-                    </div>
+                <div className="flex min-h-48 flex-col items-center justify-center rounded-xl border bg-muted/20 px-5 py-3 text-center">
+                  <div className="space-y-1">
+                    <InterviewerAvatar state={interviewerVisualState} />
                     <p className="text-sm text-muted-foreground">
-                      {status === "speaking"
+                      {interviewerVisualState === "speaking"
                         ? "Listen to the question"
-                        : status === "listening"
+                        : interviewerVisualState === "listening"
                           ? "Take your time and answer"
-                          : "The conversation will appear here"}
+                          : interviewerVisualState === "thinking"
+                            ? "Thinking of the next question"
+                            : "The conversation will appear here"}
                     </p>
                   </div>
                 </div>
