@@ -70,6 +70,7 @@ export const postWebRTCSignal = async (req: Request, res: Response) => {
         interviewType: interviewSession.interviewType,
         focusAreas: interviewSession.focusAreas,
         duration: interviewSession.duration,
+        githubUsername: interviewSession.githubUsername,
       },
     );
 
