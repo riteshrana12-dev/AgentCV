@@ -52,16 +52,28 @@ def unpack_opus_audio_frame(data: bytes) -> tuple[int, int, bytes]:
     return sequence, timestamp, data[6:]
 
 
+class GitHubProjectContext(BaseModel):
+    name: str
+    description: str = ""
+    language: str = ""
+    stars: int = 0
+    url: str = ""
+    topics: list[str] = Field(default_factory=list)
+    readme: str = ""
+
+
 class InterviewContext(BaseModel):
     """Sent by Node as the first message: {"type": "init", "context": {...}}"""
     resume_text: str = Field(..., min_length=50)
     jd_text: str = Field(..., min_length=20)
     position: str
     company_name: str = ""
-    difficulty: Literal["junior", "mid", "senior"] = "mid"
+    difficulty: Literal["intern","junior", "mid", "senior"] = "mid"
     interview_type: Literal["technical", "behavioral", "mixed"] = "mixed"
     focus_areas: str = ""
     duration_minutes: int = Field(default=15, ge=5, le=60)
+    githubUsername: str = ""
+    github_projects: list[GitHubProjectContext] = Field(default_factory=list)
 
 
 class QuestionCategory(str, Enum):
