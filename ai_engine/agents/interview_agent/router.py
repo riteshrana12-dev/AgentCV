@@ -8,6 +8,7 @@ import time
 
 from fastapi import APIRouter, WebSocket
 
+from ai_engine.tools.github_tool import fetch_github_user_repos
 from .brain import (
     generate_next_question,
     generate_opening_question,
@@ -18,6 +19,7 @@ from .schema import (
     FrameType,
     InterviewContext,
     InterviewPlan,
+    GitHubProjectContext,
     ServerEvent,
     SessionState,
     pack_audio_out,
@@ -93,6 +95,36 @@ async def interview_ws(websocket: WebSocket, session_id: str):
             await websocket.send_json(ServerEvent(**kwargs).model_dump(exclude_none=True))
 
     await send_event(type="state_change", state=SessionState.PREPARING)
+    if context.githubUsername.strip():
+        try:
+            github_projects = await asyncio.wait_for(
+                fetch_github_user_repos(
+                    context.githubUsername,
+                    max_repos=3,
+                    max_readme_chars=3000,
+                ),
+                timeout=8.0,
+            )
+            context = context.model_copy(
+                update={
+                    "github_projects": [
+                        GitHubProjectContext.model_validate(project)
+                        for project in github_projects
+                    ]
+                }
+            )
+            logger.info(
+                "Session %s: fetched %d public GitHub project contexts",
+                session_id,
+                len(github_projects),
+            )
+        except Exception as exc:
+            logger.warning(
+                "Session %s: GitHub project lookup failed; continuing without it: %s",
+                session_id,
+                exc,
+            )
+
     try:
         if os.environ.get("GROQ_API_KEY"):
             llm_client = get_groq_llm_client()
