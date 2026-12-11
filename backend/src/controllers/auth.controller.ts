@@ -59,12 +59,10 @@ export const signup = async (req: Request, res: Response) => {
     const parsedData = signupSchema.safeParse(req.body);
 
     if (!parsedData.success) {
-      return res
-        .status(400)
-        .json({
-          message:
-            parsedData.error.issues[0]?.message ?? "Invalid signup details.",
-        });
+      return res.status(400).json({
+        message:
+          parsedData.error.issues[0]?.message ?? "Invalid signup details.",
+      });
     }
 
     const { email, password } = parsedData.data;
@@ -168,12 +166,10 @@ export const signin = async (req: Request, res: Response) => {
     const parsedData = signinSchema.safeParse(req.body);
 
     if (!parsedData.success) {
-      return res
-        .status(400)
-        .json({
-          message:
-            parsedData.error.issues[0]?.message ?? "Invalid sign-in details.",
-        });
+      return res.status(400).json({
+        message:
+          parsedData.error.issues[0]?.message ?? "Invalid sign-in details.",
+      });
     }
 
     const { email, password } = parsedData.data;
@@ -368,7 +364,9 @@ export const refreshSession = async (req: Request, res: Response) => {
     if (!refreshToken || !refreshSecret || !accessSecret) {
       res.clearCookie("accessToken", authCookieOptions);
       res.clearCookie("refreshToken", authCookieOptions);
-      return res.status(401).json({ message: "Your session expired. Please sign in again." });
+      return res
+        .status(401)
+        .json({ message: "Your session expired. Please sign in again." });
     }
 
     let decoded: jwt.JwtPayload;
@@ -377,30 +375,50 @@ export const refreshSession = async (req: Request, res: Response) => {
     } catch {
       res.clearCookie("accessToken", authCookieOptions);
       res.clearCookie("refreshToken", authCookieOptions);
-      return res.status(401).json({ message: "Your session expired. Please sign in again." });
+      return res
+        .status(401)
+        .json({ message: "Your session expired. Please sign in again." });
     }
 
     const userId = decoded.userid;
     const sessionId = decoded.sessionId;
     if (typeof userId !== "string" || typeof sessionId !== "string") {
-      return res.status(401).json({ message: "Refresh token is invalid. Please sign in again." });
+      return res
+        .status(401)
+        .json({ message: "Refresh token is invalid. Please sign in again." });
     }
 
-    const session = await client.session.findUnique({ where: { id: sessionId } });
+    const session = await client.session.findUnique({
+      where: { id: sessionId },
+    });
     if (!session || session.revoked || session.userId !== userId) {
-      return res.status(401).json({ message: "Your session is no longer active. Please sign in again." });
+      return res
+        .status(401)
+        .json({
+          message: "Your session is no longer active. Please sign in again.",
+        });
     }
 
-    const tokenMatches = await bcrypt.compare(refreshToken, session.refreshTokenHash);
+    const tokenMatches = await bcrypt.compare(
+      refreshToken,
+      session.refreshTokenHash,
+    );
     if (!tokenMatches) {
-      return res.status(401).json({ message: "Refresh token is no longer valid. Please sign in again." });
+      return res
+        .status(401)
+        .json({
+          message: "Refresh token is no longer valid. Please sign in again.",
+        });
     }
 
     const user = await client.user.findUnique({
       where: { id: userId },
       select: { id: true, email: true },
     });
-    if (!user) return res.status(401).json({ message: "Account not found. Please sign in again." });
+    if (!user)
+      return res
+        .status(401)
+        .json({ message: "Account not found. Please sign in again." });
 
     const nextAccessToken = jwt.sign(
       { userid: user.id, sessionId, email: user.email },
@@ -412,7 +430,10 @@ export const refreshSession = async (req: Request, res: Response) => {
       refreshSecret,
       { expiresIn: REFRESH_TOKEN_TTL },
     );
-    const nextRefreshTokenHash = await bcrypt.hash(nextRefreshToken, BCRYPT_ROUNDS);
+    const nextRefreshTokenHash = await bcrypt.hash(
+      nextRefreshToken,
+      BCRYPT_ROUNDS,
+    );
     const rotated = await client.session.updateMany({
       where: {
         id: sessionId,
@@ -422,7 +443,11 @@ export const refreshSession = async (req: Request, res: Response) => {
       data: { refreshTokenHash: nextRefreshTokenHash },
     });
     if (rotated.count !== 1) {
-      return res.status(401).json({ message: "Refresh token was already used. Please sign in again." });
+      return res
+        .status(401)
+        .json({
+          message: "Refresh token was already used. Please sign in again.",
+        });
     }
 
     res.cookie("accessToken", nextAccessToken, {
@@ -450,11 +475,14 @@ export const getCurrentUser = async (req: Request, res: Response) => {
       where: { id: req.userId },
       select: { id: true, email: true },
     });
-    if (!user) return res.status(401).json({ message: "Unauthorized: User not found" });
+    if (!user)
+      return res.status(401).json({ message: "Unauthorized: User not found" });
 
     return res.status(200).json({ success: true, user });
   } catch (err) {
     console.error("Could not load authenticated user:", err);
-    return res.status(500).json({ message: "Could not verify sign-in status." });
+    return res
+      .status(500)
+      .json({ message: "Could not verify sign-in status." });
   }
 };
