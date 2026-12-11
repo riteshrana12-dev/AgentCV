@@ -40,6 +40,23 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { useInterviewAudio } from "@/hooks/useInterviewAudio";
 import type { InterviewEvent } from "@/types/interview";
 
+const GENERAL_INTERVIEW_ERROR =
+  "We couldn't continue this interview because a service became unavailable. You can find this session in Interview History and try again later.";
+
+function getUserFacingInterviewError(detail: string) {
+  const normalized = detail.toLowerCase();
+  if (/unauthorized|no token|sign-in session|session expired/.test(normalized)) {
+    return "Your sign-in session has expired. Please sign in again before starting the interview.";
+  }
+  if (/microphone|permission|notallowederror|denied/.test(normalized)) {
+    return "Allow microphone access in your browser settings, then try starting the interview again.";
+  }
+  if (/internal error|webrtc|sctp|ice=|dtls=|data channel|socket|provider|model|\bhttp\s*\d{3}\b/.test(normalized)) {
+    return GENERAL_INTERVIEW_ERROR;
+  }
+  return detail;
+}
+
 function statusLabel(status: string) {
   if (status === "preparing") return "Getting ready";
   if (status === "listening") return "Your turn";
@@ -122,9 +139,9 @@ export default function MockInterview() {
       setAgentTranscript((current) => [...current, event.text]);
     } else if (event.type === "error") {
       setCandidateDraft("");
-      setError(event.detail);
+      setError(getUserFacingInterviewError(event.detail));
     } else if (event.type === "transport_error") {
-      setError(event.detail);
+      setError(GENERAL_INTERVIEW_ERROR);
       setCapturing(false);
       setStatus("Disconnected");
     } else if (event.type === "ended") {
@@ -174,7 +191,7 @@ export default function MockInterview() {
     } catch (cause) {
       await interview.disconnect();
       setStatus("Disconnected");
-      setError(cause instanceof Error ? cause.message : "Could not connect or start microphone capture.");
+      setError(getUserFacingInterviewError(cause instanceof Error ? cause.message : "Could not connect or start microphone capture."));
     } finally {
       setConnecting(false);
     }
@@ -187,7 +204,7 @@ export default function MockInterview() {
     try {
       await interview.stopCapture();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not finish transcription.");
+      setError(getUserFacingInterviewError(cause instanceof Error ? cause.message : "Could not finish transcription."));
     } finally {
       await interview.disconnect();
       setCapturing(false);
