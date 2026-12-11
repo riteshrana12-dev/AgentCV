@@ -33,6 +33,11 @@ import {
 } from "@/components/ui/combobox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import {
   Select,
@@ -93,6 +98,7 @@ export default function SessionContextForm() {
     formData.append("difficulty", store.difficulty);
     formData.append("duration", String(store.duration));
     formData.append("focusAreas", store.focusAreas.trim());
+    formData.append("githubUsername", store.githubUsername.trim());
 
     setSubmitting(true);
     try {
@@ -269,6 +275,7 @@ export default function SessionContextForm() {
                     <SelectValue placeholder="Choose a level" />
                   </SelectTrigger>
                   <SelectContent>
+                    <SelectItem value="intern">Intern Role</SelectItem>
                     <SelectItem value="junior">
                       Junior · early career
                     </SelectItem>
@@ -319,6 +326,32 @@ export default function SessionContextForm() {
                 value={store.focusAreas}
                 onChange={(event) => store.setFocusAreas(event.target.value)}
                 placeholder="e.g. React, API design, leadership"
+              />
+            </div>
+
+            <div className="space-y-2">
+              <div className="flex items-center gap-2">
+                <Label htmlFor="github-username">GitHub username</Label>
+                <Tooltip>
+                  <TooltipTrigger aria-label="About GitHub username">
+                    ⓘ
+                  </TooltipTrigger>
+                  <TooltipContent>
+                    Optional. Public repositories can add project evidence to
+                    your recommendations.
+                  </TooltipContent>
+                </Tooltip>
+                <span className="text-xs text-muted-foreground">Optional</span>
+              </div>
+              <Input
+                id="github-username"
+                value={store.githubUsername}
+                onChange={(event) =>
+                  store.setGitHubUsername(event.target.value)
+                }
+                placeholder="e.g. octocat"
+                autoComplete="off"
+                disabled={submitting}
               />
             </div>
 
