@@ -7,11 +7,15 @@ import Client from "../config/prismaClient";
 const interviewSessionSchema = z.object({
   companyName: z.string().min(2).max(100),
   position: z.string().min(2).max(100),
-  difficulty: z.enum(["junior", "mid", "senior"]),
+  difficulty: z.enum(["intern", "junior", "mid", "senior"]),
   interviewType: z.enum(["technical", "behavioral", "mixed"]),
   focusAreas: z.string().max(500).default(""),
   duration: z.coerce.number().min(10).max(30),
   jd: z.string().min(200).max(5000),
+  githubUsername: z.preprocess(
+    (value) => (typeof value === "string" && !value.trim() ? undefined : value),
+    z.string().trim().min(2).max(30).optional(),
+  ),
 });
 
 export const mockInterview = async (req: Request, res: Response) => {
@@ -49,6 +53,7 @@ export const mockInterview = async (req: Request, res: Response) => {
         interviewType: data.interviewType,
         focusAreas: data.focusAreas,
         duration: data.duration,
+        githubUsername: data?.githubUsername,
         status: "created",
       },
     });
