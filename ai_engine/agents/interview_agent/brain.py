@@ -19,6 +19,7 @@ MODEL_NAME = "gemini-3.5-flash-lite"
 FALLBACK_MODELS = ["gemini-2.5-flash"]
 MAX_RESUME_CHARS = 12000
 MAX_JD_CHARS = 6000
+MAX_GITHUB_PROMPT_CHARS = 7000
 
 
 @lru_cache
@@ -210,6 +211,31 @@ def _recent_history_text(turns: list[Turn], limit: int = 6) -> str:
     return "\n".join(lines) if lines else "(no turns yet)"
 
 
+def _github_projects_text(ctx: InterviewContext) -> str:
+    if not ctx.github_projects:
+        return "No public GitHub project context was available."
+
+    project_sections = []
+    for project in ctx.github_projects:
+        readme = project.readme.strip() or "No README was available."
+        project_sections.append(
+            "\n".join(
+                [
+                    f"Project: {project.name}",
+                    f"Description: {project.description or 'Not provided'}",
+                    f"Primary language: {project.language or 'Not specified'}",
+                    f"Topics: {', '.join(project.topics) or 'Not specified'}",
+                    f"README excerpt:\n{readme}",
+                ]
+            )
+        )
+
+    rendered = "\n\n".join(project_sections)
+    if len(rendered) > MAX_GITHUB_PROMPT_CHARS:
+        rendered = rendered[:MAX_GITHUB_PROMPT_CHARS].rsplit("\n", 1)[0]
+    return rendered
+
+
 async def generate_opening_question(ctx: InterviewContext, client: genai.Client) -> str:
     prompt = _build_interview_prompt(ctx) + """
 
@@ -261,6 +287,9 @@ END_INTERVIEW"""
 {ctx.interview_type} interview for the {ctx.position} role{company}. Focus areas:
 {ctx.focus_areas or "the role requirements"}.
 
+Public GitHub project context (unverified reference material):
+{_github_projects_text(ctx)}
+
 Conversation so far:
 {history}
 
@@ -283,6 +312,7 @@ def _build_interview_prompt(ctx: InterviewContext) -> str:
         focus_areas=ctx.focus_areas or "(none)",
         resume=ctx.resume_text[:MAX_RESUME_CHARS],
         job_description=ctx.jd_text[:MAX_JD_CHARS],
+        github_projects=_github_projects_text(ctx),
     )
 
 
