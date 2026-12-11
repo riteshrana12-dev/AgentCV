@@ -18,7 +18,13 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
@@ -36,7 +42,11 @@ import { Progress } from "@/components/ui/progress";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { useInterviewAudio } from "@/hooks/useInterviewAudio";
 import type { InterviewEvent } from "@/types/interview";
 
@@ -45,13 +55,19 @@ const GENERAL_INTERVIEW_ERROR =
 
 function getUserFacingInterviewError(detail: string) {
   const normalized = detail.toLowerCase();
-  if (/unauthorized|no token|sign-in session|session expired/.test(normalized)) {
+  if (
+    /unauthorized|no token|sign-in session|session expired/.test(normalized)
+  ) {
     return "Your sign-in session has expired. Please sign in again before starting the interview.";
   }
   if (/microphone|permission|notallowederror|denied/.test(normalized)) {
     return "Allow microphone access in your browser settings, then try starting the interview again.";
   }
-  if (/internal error|webrtc|sctp|ice=|dtls=|data channel|socket|provider|model|\bhttp\s*\d{3}\b/.test(normalized)) {
+  if (
+    /internal error|webrtc|sctp|ice=|dtls=|data channel|socket|provider|model|\bhttp\s*\d{3}\b/.test(
+      normalized,
+    )
+  ) {
     return GENERAL_INTERVIEW_ERROR;
   }
   return detail;
@@ -95,10 +111,15 @@ export default function MockInterview() {
   const sessionId = params.sessionId as string;
 
   useEffect(() => {
-    const readySessionId = sessionStorage.getItem("agentcv:interview-ready-session");
+    const readySessionId = sessionStorage.getItem(
+      "agentcv:interview-ready-session",
+    );
     if (readySessionId !== sessionId) return;
     sessionStorage.removeItem("agentcv:interview-ready-session");
-    const timer = window.setTimeout(() => toast.success("Your interview room is ready"), 180);
+    const timer = window.setTimeout(
+      () => toast.success("Your interview room is ready"),
+      180,
+    );
     return () => window.clearTimeout(timer);
   }, [sessionId]);
 
@@ -121,10 +142,22 @@ export default function MockInterview() {
   const handleEvent = useCallback((event: InterviewEvent) => {
     if (event.type === "audio_processing") {
       setAudioProcessing((current) => ({
-        echoCancellation: event.echoCancellation !== undefined ? event.echoCancellation : current.echoCancellation,
-        noiseSuppression: event.noiseSuppression !== undefined ? event.noiseSuppression : current.noiseSuppression,
-        autoGainControl: event.autoGainControl !== undefined ? event.autoGainControl : current.autoGainControl,
-        server_denoising: event.server_denoising !== undefined ? event.server_denoising : current.server_denoising,
+        echoCancellation:
+          event.echoCancellation !== undefined
+            ? event.echoCancellation
+            : current.echoCancellation,
+        noiseSuppression:
+          event.noiseSuppression !== undefined
+            ? event.noiseSuppression
+            : current.noiseSuppression,
+        autoGainControl:
+          event.autoGainControl !== undefined
+            ? event.autoGainControl
+            : current.autoGainControl,
+        server_denoising:
+          event.server_denoising !== undefined
+            ? event.server_denoising
+            : current.server_denoising,
       }));
     } else if (event.type === "agent_audio_activity") {
       setAgentAudioPlaying(event.playing);
@@ -183,7 +216,8 @@ export default function MockInterview() {
     setDurationSeconds(null);
     setEndReason(null);
 
-    const apiBaseUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001/api/v1";
+    const apiBaseUrl =
+      process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001/api/v1";
     try {
       await interview.connect(apiBaseUrl, sessionId);
       await interview.startCapture();
@@ -191,7 +225,13 @@ export default function MockInterview() {
     } catch (cause) {
       await interview.disconnect();
       setStatus("Disconnected");
-      setError(getUserFacingInterviewError(cause instanceof Error ? cause.message : "Could not connect or start microphone capture."));
+      setError(
+        getUserFacingInterviewError(
+          cause instanceof Error
+            ? cause.message
+            : "Could not connect or start microphone capture.",
+        ),
+      );
     } finally {
       setConnecting(false);
     }
@@ -204,7 +244,13 @@ export default function MockInterview() {
     try {
       await interview.stopCapture();
     } catch (cause) {
-      setError(getUserFacingInterviewError(cause instanceof Error ? cause.message : "Could not finish transcription."));
+      setError(
+        getUserFacingInterviewError(
+          cause instanceof Error
+            ? cause.message
+            : "Could not finish transcription.",
+        ),
+      );
     } finally {
       await interview.disconnect();
       setCapturing(false);
@@ -213,12 +259,14 @@ export default function MockInterview() {
     }
   }
 
-  const percentRemaining = remainingSeconds !== null && durationSeconds
-    ? Math.max(0, Math.min(100, (remainingSeconds / durationSeconds) * 100))
-    : 0;
-  const formattedRemaining = remainingSeconds === null
-    ? "--:--"
-    : `${String(Math.floor(remainingSeconds / 60)).padStart(2, "0")}:${String(remainingSeconds % 60).padStart(2, "0")}`;
+  const percentRemaining =
+    remainingSeconds !== null && durationSeconds
+      ? Math.max(0, Math.min(100, (remainingSeconds / durationSeconds) * 100))
+      : 0;
+  const formattedRemaining =
+    remainingSeconds === null
+      ? "--:--"
+      : `${String(Math.floor(remainingSeconds / 60)).padStart(2, "0")}:${String(remainingSeconds % 60).padStart(2, "0")}`;
 
   if (status === "Interview ended") {
     const timeExpired = endReason === "duration_elapsed";
@@ -229,7 +277,9 @@ export default function MockInterview() {
             <div className="mb-3 flex size-16 items-center justify-center rounded-2xl bg-primary/10 text-primary">
               <Check className="size-8" />
             </div>
-            <Badge variant="secondary" className="rounded-full">Interview complete</Badge>
+            <Badge variant="secondary" className="rounded-full">
+              Interview complete
+            </Badge>
             <CardTitle className="mt-3 text-2xl">You’re all done</CardTitle>
             <CardDescription className="mx-auto max-w-md text-center text-base">
               {timeExpired
@@ -242,7 +292,8 @@ export default function MockInterview() {
               Go to interview history <ArrowRight />
             </Button>
             <p className="text-center text-sm text-muted-foreground">
-              Review the transcript there and request an evaluation whenever you’re ready.
+              Review the transcript there and request an evaluation whenever
+              you’re ready.
             </p>
           </CardContent>
         </Card>
@@ -259,152 +310,334 @@ export default function MockInterview() {
           className={`interview-welcome-curtain pointer-events-none fixed inset-x-0 top-0 z-50 border-b bg-background/95 text-foreground shadow-md backdrop-blur-sm ${welcomeCurtainClosing ? "interview-welcome-curtain-closing" : ""}`}
         >
           <div className="mx-auto flex max-w-4xl flex-col items-center px-6 py-9 text-center sm:px-10 sm:py-10">
-            <p className="mb-1 text-xs font-semibold uppercase tracking-[0.24em] text-muted-foreground">Before you begin</p>
+            <p className="mb-1 text-xs font-semibold uppercase tracking-[0.24em] text-muted-foreground">
+              Before you begin
+            </p>
             <p className="max-w-2xl text-sm font-medium leading-relaxed sm:text-base">
-              Settle into a quiet, comfortable space so you can hear each question clearly and focus on the conversation.
+              Settle into a quiet, comfortable space so you can hear each
+              question clearly and focus on the conversation.
             </p>
           </div>
         </div>
       )}
       <div className="mx-auto max-w-7xl space-y-6">
-      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-        <div className="space-y-2">
-          <Badge variant="secondary" className="rounded-full"><AudioLines className="mr-1 size-3.5" /> Voice interview</Badge>
-          <h1 className="text-3xl font-semibold tracking-tight">Mock interview room</h1>
-          <p className="text-sm text-muted-foreground">Speak naturally. The microphone is muted while the interviewer speaks.</p>
+        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+          <div className="space-y-2">
+            <Badge variant="secondary" className="rounded-full">
+              <AudioLines className="mr-1 size-3.5" /> Voice interview
+            </Badge>
+            <h1 className="text-3xl font-semibold tracking-tight">
+              Mock interview room
+            </h1>
+            <p className="text-sm text-muted-foreground">
+              Speak naturally. The microphone is muted while the interviewer
+              speaks.
+            </p>
+          </div>
+          <Badge
+            variant={
+              status === "listening"
+                ? "default"
+                : status === "speaking"
+                  ? "secondary"
+                  : "outline"
+            }
+            className="w-fit rounded-full px-3 py-1.5"
+          >
+            <span
+              className={`mr-2 size-2 rounded-full ${agentAudioPlaying ? "bg-blue-500" : status === "listening" ? "bg-emerald-400" : "bg-muted-foreground/50"}`}
+            />
+            {statusLabel(status)}
+          </Badge>
         </div>
-        <Badge variant={status === "listening" ? "default" : status === "speaking" ? "secondary" : "outline"} className="w-fit rounded-full px-3 py-1.5">
-          <span className={`mr-2 size-2 rounded-full ${agentAudioPlaying ? "bg-blue-500" : status === "listening" ? "bg-emerald-400" : "bg-muted-foreground/50"}`} />
-          {statusLabel(status)}
-        </Badge>
-      </div>
 
-      <div className="grid gap-5 xl:grid-cols-[minmax(280px,0.72fr)_minmax(0,1.28fr)]">
-        <div className="space-y-5">
-          <Card className="overflow-hidden">
-            <CardHeader className="border-b bg-gradient-to-br from-primary/[0.08] to-card">
-              <div className="flex items-center gap-3">
-                <div className={`flex size-12 items-center justify-center rounded-2xl transition-colors ${status === "speaking" ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"}`}>
-                  <Bot className="size-6" />
-                </div>
-                <div><CardTitle className="text-lg">AI interviewer</CardTitle><CardDescription>{statusLabel(status)}</CardDescription></div>
-              </div>
-            </CardHeader>
-            <CardContent className="space-y-5 p-5">
-              <div className="flex min-h-28 items-center justify-center rounded-xl border bg-muted/20 px-5 text-center">
-                <div className="space-y-2">
-                  <div className="flex items-center justify-center gap-1.5" aria-hidden="true">
-                    {[0, 1, 2, 3, 4, 5, 6].map((item) => <span key={item} className={`agent-equalizer-bar w-1 rounded-full ${agentAudioPlaying ? "agent-equalizer-bar-active bg-primary" : "bg-muted-foreground/40"}`} style={{ height: agentAudioPlaying ? `${14 + ((item * 11) % 24)}px` : "5px", animationDelay: `${item * 80}ms` }} />)}
-                  </div>
-                  <p className="text-sm text-muted-foreground">{status === "speaking" ? "Listen to the question" : status === "listening" ? "Take your time and answer" : "The conversation will appear here"}</p>
-                </div>
-              </div>
-              <div className="flex items-center justify-between gap-3 rounded-xl bg-muted/30 p-4">
+        <div className="grid gap-5 xl:grid-cols-[minmax(280px,0.72fr)_minmax(0,1.28fr)]">
+          <div className="space-y-5">
+            <Card className="overflow-hidden">
+              <CardHeader className="border-b bg-gradient-to-br from-primary/[0.08] to-card">
                 <div className="flex items-center gap-3">
-                  <span className="flex size-10 items-center justify-center rounded-full bg-background"><Clock3 className="size-4 text-muted-foreground" /></span>
-                  <div><p className="text-xs text-muted-foreground">Time remaining</p><p className="font-mono text-xl font-semibold tabular-nums">{formattedRemaining}</p></div>
+                  <div
+                    className={`flex size-12 items-center justify-center rounded-2xl transition-colors ${status === "speaking" ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"}`}
+                  >
+                    <Bot className="size-6" />
+                  </div>
+                  <div>
+                    <CardTitle className="text-lg">AI interviewer</CardTitle>
+                    <CardDescription>{statusLabel(status)}</CardDescription>
+                  </div>
                 </div>
-                <Tooltip>
-                  <TooltipTrigger aria-label="Interview timer information"><Clock3 className="size-4 text-muted-foreground" /></TooltipTrigger>
-                  <TooltipContent>The interview ends automatically when the timer reaches zero.</TooltipContent>
-                </Tooltip>
-              </div>
-              <Progress value={percentRemaining} aria-label="Interview time remaining" />
-              <Separator />
-              <div className="flex flex-col gap-3">
-                {!capturing ? (
-                  <Button size="lg" className="w-full" onClick={startInterview} disabled={connecting || status === "Interview ended"}>
-                    {connecting ? <><LoaderCircle className="animate-spin" /> Connecting…</> : status === "Interview ended" ? <><Check /> Session finished</> : <><Mic /> Start interview</>}
-                  </Button>
-                ) : (
-                  <AlertDialog>
-                    <AlertDialogTrigger render={<Button size="lg" variant="destructive" className="w-full"><MicOff /> Finish interview</Button>} />
-                    <AlertDialogContent>
-                      <AlertDialogHeader>
-                        <AlertDialogTitle>Finish this interview?</AlertDialogTitle>
-                        <AlertDialogDescription>We’ll send any final captured audio for transcription and then close the session.</AlertDialogDescription>
-                      </AlertDialogHeader>
-                      <AlertDialogFooter>
-                        <AlertDialogCancel>Keep going</AlertDialogCancel>
-                        <AlertDialogAction onClick={stopInterview}>Finish interview</AlertDialogAction>
-                      </AlertDialogFooter>
-                    </AlertDialogContent>
-                  </AlertDialog>
+              </CardHeader>
+              <CardContent className="space-y-5 p-5">
+                <div className="flex min-h-28 items-center justify-center rounded-xl border bg-muted/20 px-5 text-center">
+                  <div className="space-y-2">
+                    <div
+                      className="flex items-center justify-center gap-1.5"
+                      aria-hidden="true"
+                    >
+                      {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((item) => (
+                        <span
+                          key={item}
+                          className={`agent-equalizer-bar w-2.5 rounded-full ${agentAudioPlaying ? "agent-equalizer-bar-active bg-primary" : "bg-muted-foreground/40"}`}
+                          style={{
+                            height: agentAudioPlaying
+                              ? `${14 + ((item * 11) % 24)}px`
+                              : "5px",
+                            animationDelay: `${item * 80}ms`,
+                          }}
+                        />
+                      ))}
+                    </div>
+                    <p className="text-sm text-muted-foreground">
+                      {status === "speaking"
+                        ? "Listen to the question"
+                        : status === "listening"
+                          ? "Take your time and answer"
+                          : "The conversation will appear here"}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center justify-between gap-3 rounded-xl bg-muted/30 p-4">
+                  <div className="flex items-center gap-3">
+                    <span className="flex size-10 items-center justify-center rounded-full bg-background">
+                      <Clock3 className="size-4 text-muted-foreground" />
+                    </span>
+                    <div>
+                      <p className="text-xs text-muted-foreground">
+                        Time remaining
+                      </p>
+                      <p className="font-mono text-xl font-semibold tabular-nums">
+                        {formattedRemaining}
+                      </p>
+                    </div>
+                  </div>
+                  <Tooltip>
+                    <TooltipTrigger aria-label="Interview timer information">
+                      <Clock3 className="size-4 text-muted-foreground" />
+                    </TooltipTrigger>
+                    <TooltipContent>
+                      The interview ends automatically when the timer reaches
+                      zero.
+                    </TooltipContent>
+                  </Tooltip>
+                </div>
+                <Progress
+                  value={percentRemaining}
+                  aria-label="Interview time remaining"
+                />
+                <Separator />
+                <div className="flex flex-col gap-3">
+                  {!capturing ? (
+                    <Button
+                      size="lg"
+                      className="w-full"
+                      onClick={startInterview}
+                      disabled={connecting || status === "Interview ended"}
+                    >
+                      {connecting ? (
+                        <>
+                          <LoaderCircle className="animate-spin" /> Connecting…
+                        </>
+                      ) : status === "Interview ended" ? (
+                        <>
+                          <Check /> Session finished
+                        </>
+                      ) : (
+                        <>
+                          <Mic /> Start interview
+                        </>
+                      )}
+                    </Button>
+                  ) : (
+                    <AlertDialog>
+                      <AlertDialogTrigger
+                        render={
+                          <Button
+                            size="lg"
+                            variant="destructive"
+                            className="w-full"
+                          >
+                            <MicOff /> Finish interview
+                          </Button>
+                        }
+                      />
+                      <AlertDialogContent>
+                        <AlertDialogHeader>
+                          <AlertDialogTitle>
+                            Finish this interview?
+                          </AlertDialogTitle>
+                          <AlertDialogDescription>
+                            We’ll send any final captured audio for
+                            transcription and then close the session.
+                          </AlertDialogDescription>
+                        </AlertDialogHeader>
+                        <AlertDialogFooter>
+                          <AlertDialogCancel>Keep going</AlertDialogCancel>
+                          <AlertDialogAction onClick={stopInterview}>
+                            Finish interview
+                          </AlertDialogAction>
+                        </AlertDialogFooter>
+                      </AlertDialogContent>
+                    </AlertDialog>
+                  )}
+                  <p className="flex items-center justify-center gap-1.5 text-xs text-muted-foreground">
+                    <ShieldCheck className="size-3.5" />
+                    Browser AEC{" "}
+                    {audioProcessing.echoCancellation === true
+                      ? "on"
+                      : audioProcessing.echoCancellation === false
+                        ? "off"
+                        : "unknown"}
+                    {" · "}Browser noise suppression{" "}
+                    {audioProcessing.noiseSuppression === true
+                      ? "on"
+                      : audioProcessing.noiseSuppression === false
+                        ? "off"
+                        : "unknown"}
+                    {" · "}AI RNNoise{" "}
+                    {audioProcessing.server_denoising === true
+                      ? "on"
+                      : audioProcessing.server_denoising === false
+                        ? "off"
+                        : "checking"}
+                  </p>
+                </div>
+                {error && (
+                  <Alert variant="destructive">
+                    <AlertTitle>Interview issue</AlertTitle>
+                    <AlertDescription>{error}</AlertDescription>
+                  </Alert>
                 )}
-                <p className="flex items-center justify-center gap-1.5 text-xs text-muted-foreground">
-                  <ShieldCheck className="size-3.5" />
-                  Browser AEC {audioProcessing.echoCancellation === true ? "on" : audioProcessing.echoCancellation === false ? "off" : "unknown"}
-                  {" · "}Browser noise suppression {audioProcessing.noiseSuppression === true ? "on" : audioProcessing.noiseSuppression === false ? "off" : "unknown"}
-                  {" · "}AI RNNoise {audioProcessing.server_denoising === true ? "on" : audioProcessing.server_denoising === false ? "off" : "checking"}
-                </p>
-              </div>
-              {error && <Alert variant="destructive"><AlertTitle>Interview issue</AlertTitle><AlertDescription>{error}</AlertDescription></Alert>}
-            </CardContent>
-          </Card>
+              </CardContent>
+            </Card>
 
-          <Card>
-            <CardHeader><CardTitle className="text-base">Audio privacy</CardTitle><CardDescription>Mic capture follows the interview turn.</CardDescription></CardHeader>
-            <CardContent className="space-y-3 text-sm text-muted-foreground">
-              <p className="flex gap-2"><Mic className="mt-0.5 size-4 shrink-0 text-primary" /> Enabled when it’s your turn to answer.</p>
-              <p className="flex gap-2"><MicOff className="mt-0.5 size-4 shrink-0" /> Muted while the agent is speaking or thinking.</p>
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">Audio privacy</CardTitle>
+                <CardDescription>
+                  Mic capture follows the interview turn.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-3 text-sm text-muted-foreground">
+                <p className="flex gap-2">
+                  <Mic className="mt-0.5 size-4 shrink-0 text-primary" />{" "}
+                  Enabled when it’s your turn to answer.
+                </p>
+                <p className="flex gap-2">
+                  <MicOff className="mt-0.5 size-4 shrink-0" /> Muted while the
+                  agent is speaking or thinking.
+                </p>
+              </CardContent>
+            </Card>
+          </div>
+
+          <Card className="min-h-[640px] overflow-hidden">
+            <CardHeader className="border-b bg-muted/10">
+              <CardTitle>Interview transcript</CardTitle>
+              <CardDescription>
+                Completed answers and questions will be added here as the
+                conversation continues.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="p-4 sm:p-6">
+              <Tabs defaultValue="candidate" className="gap-4">
+                <TabsList className="grid w-full grid-cols-2 sm:w-fit">
+                  <TabsTrigger value="candidate">
+                    <UserRound className="mr-1.5 size-4" /> Your answers
+                  </TabsTrigger>
+                  <TabsTrigger value="agent">
+                    <Bot className="mr-1.5 size-4" /> Questions
+                  </TabsTrigger>
+                </TabsList>
+                <TabsContent value="candidate">
+                  <ScrollArea className="h-[520px] rounded-xl border bg-muted/10 p-4">
+                    <div className="space-y-4">
+                      {candidateTranscript.map((entry, index) => (
+                        <div
+                          key={`candidate-${index}`}
+                          className="flex items-start gap-3"
+                        >
+                          <Avatar className="mt-0.5">
+                            <AvatarFallback>
+                              <UserRound className="size-4" />
+                            </AvatarFallback>
+                          </Avatar>
+                          <div className="min-w-0 flex-1 rounded-2xl rounded-tl-sm border bg-background p-4 text-sm leading-6 shadow-sm">
+                            {entry}
+                          </div>
+                        </div>
+                      ))}
+                      {candidateDraft && (
+                        <div className="flex items-start gap-3">
+                          <Avatar className="mt-0.5">
+                            <AvatarFallback>
+                              <UserRound className="size-4" />
+                            </AvatarFallback>
+                          </Avatar>
+                          <div className="min-w-0 flex-1 rounded-2xl rounded-tl-sm border border-primary/20 bg-primary/[0.04] p-4 text-sm leading-6">
+                            <Badge variant="secondary" className="mb-2">
+                              Live transcript
+                            </Badge>
+                            <p>{candidateDraft}</p>
+                          </div>
+                        </div>
+                      )}
+                      {!candidateTranscript.length && !candidateDraft && (
+                        <div className="flex h-[440px] items-center justify-center text-center">
+                          <div className="max-w-xs space-y-2">
+                            <div className="mx-auto flex size-12 items-center justify-center rounded-2xl bg-background">
+                              <Mic className="size-5 text-muted-foreground" />
+                            </div>
+                            <p className="font-medium">
+                              Your answers will appear here
+                            </p>
+                            <p className="text-sm text-muted-foreground">
+                              Start the interview and speak when the interviewer
+                              finishes asking a question.
+                            </p>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </ScrollArea>
+                </TabsContent>
+                <TabsContent value="agent">
+                  <ScrollArea className="h-[520px] rounded-xl border bg-muted/10 p-4">
+                    <div className="space-y-4">
+                      {agentTranscript.map((entry, index) => (
+                        <div
+                          key={`agent-${index}`}
+                          className="flex items-start gap-3"
+                        >
+                          <Avatar className="mt-0.5">
+                            <AvatarFallback>
+                              <Bot className="size-4" />
+                            </AvatarFallback>
+                          </Avatar>
+                          <div className="min-w-0 flex-1 rounded-2xl rounded-tl-sm border bg-background p-4 text-sm leading-6 shadow-sm">
+                            {entry}
+                          </div>
+                        </div>
+                      ))}
+                      {!agentTranscript.length && (
+                        <div className="flex h-[440px] items-center justify-center text-center">
+                          <div className="max-w-xs space-y-2">
+                            <div className="mx-auto flex size-12 items-center justify-center rounded-2xl bg-background">
+                              <Bot className="size-5 text-muted-foreground" />
+                            </div>
+                            <p className="font-medium">No questions yet</p>
+                            <p className="text-sm text-muted-foreground">
+                              The interviewer’s questions will appear here.
+                            </p>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </ScrollArea>
+                </TabsContent>
+              </Tabs>
             </CardContent>
           </Card>
         </div>
-
-        <Card className="min-h-[640px] overflow-hidden">
-          <CardHeader className="border-b bg-muted/10">
-            <CardTitle>Interview transcript</CardTitle>
-            <CardDescription>Completed answers and questions will be added here as the conversation continues.</CardDescription>
-          </CardHeader>
-          <CardContent className="p-4 sm:p-6">
-            <Tabs defaultValue="candidate" className="gap-4">
-              <TabsList className="grid w-full grid-cols-2 sm:w-fit">
-                <TabsTrigger value="candidate"><UserRound className="mr-1.5 size-4" /> Your answers</TabsTrigger>
-                <TabsTrigger value="agent"><Bot className="mr-1.5 size-4" /> Questions</TabsTrigger>
-              </TabsList>
-              <TabsContent value="candidate">
-                <ScrollArea className="h-[520px] rounded-xl border bg-muted/10 p-4">
-                  <div className="space-y-4">
-                    {candidateTranscript.map((entry, index) => (
-                      <div key={`candidate-${index}`} className="flex items-start gap-3">
-                        <Avatar className="mt-0.5"><AvatarFallback><UserRound className="size-4" /></AvatarFallback></Avatar>
-                        <div className="min-w-0 flex-1 rounded-2xl rounded-tl-sm border bg-background p-4 text-sm leading-6 shadow-sm">{entry}</div>
-                      </div>
-                    ))}
-                    {candidateDraft && (
-                      <div className="flex items-start gap-3">
-                        <Avatar className="mt-0.5"><AvatarFallback><UserRound className="size-4" /></AvatarFallback></Avatar>
-                        <div className="min-w-0 flex-1 rounded-2xl rounded-tl-sm border border-primary/20 bg-primary/[0.04] p-4 text-sm leading-6">
-                          <Badge variant="secondary" className="mb-2">Live transcript</Badge>
-                          <p>{candidateDraft}</p>
-                        </div>
-                      </div>
-                    )}
-                    {!candidateTranscript.length && !candidateDraft && (
-                      <div className="flex h-[440px] items-center justify-center text-center">
-                        <div className="max-w-xs space-y-2"><div className="mx-auto flex size-12 items-center justify-center rounded-2xl bg-background"><Mic className="size-5 text-muted-foreground" /></div><p className="font-medium">Your answers will appear here</p><p className="text-sm text-muted-foreground">Start the interview and speak when the interviewer finishes asking a question.</p></div>
-                      </div>
-                    )}
-                  </div>
-                </ScrollArea>
-              </TabsContent>
-              <TabsContent value="agent">
-                <ScrollArea className="h-[520px] rounded-xl border bg-muted/10 p-4">
-                  <div className="space-y-4">
-                    {agentTranscript.map((entry, index) => (
-                      <div key={`agent-${index}`} className="flex items-start gap-3">
-                        <Avatar className="mt-0.5"><AvatarFallback><Bot className="size-4" /></AvatarFallback></Avatar>
-                        <div className="min-w-0 flex-1 rounded-2xl rounded-tl-sm border bg-background p-4 text-sm leading-6 shadow-sm">{entry}</div>
-                      </div>
-                    ))}
-                    {!agentTranscript.length && <div className="flex h-[440px] items-center justify-center text-center"><div className="max-w-xs space-y-2"><div className="mx-auto flex size-12 items-center justify-center rounded-2xl bg-background"><Bot className="size-5 text-muted-foreground" /></div><p className="font-medium">No questions yet</p><p className="text-sm text-muted-foreground">The interviewer’s questions will appear here.</p></div></div>}
-                  </div>
-                </ScrollArea>
-              </TabsContent>
-            </Tabs>
-          </CardContent>
-        </Card>
-      </div>
       </div>
     </>
   );
