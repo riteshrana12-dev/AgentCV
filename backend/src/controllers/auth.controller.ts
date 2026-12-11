@@ -185,7 +185,7 @@ export const signin = async (req: Request, res: Response) => {
     if (!checkUserExist) {
       return res.status(400).json({
         success: false,
-        message: "Invalid email or password.",
+        message: "User not Found with this email.",
       });
     }
 
