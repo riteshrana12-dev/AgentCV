@@ -152,9 +152,34 @@
   50% { transform: scaleY(1); opacity: 1; }
 }
 
-@keyframes agent-equalizer {
-  from { transform: scaleY(0.22); opacity: 0.5; }
+@keyframes interviewer-avatar-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-3px); }
+}
+
+@keyframes interviewer-avatar-blink {
+  0%, 92%, 100% { transform: scaleY(1); }
+  95% { transform: scaleY(0.12); }
+}
+
+@keyframes interviewer-avatar-speak {
+  0%, 100% { transform: scaleY(0.35) scaleX(0.9); }
+  50% { transform: scaleY(1.1) scaleX(1.05); }
+}
+
+@keyframes interviewer-avatar-wave {
+  from { transform: scaleY(0.4); opacity: 0.4; }
   to { transform: scaleY(1); opacity: 1; }
+}
+
+@keyframes interviewer-avatar-listen {
+  0%, 100% { opacity: 0.55; transform: scaleY(0.55); }
+  50% { opacity: 1; transform: scaleY(1); }
+}
+
+@keyframes interviewer-avatar-think {
+  0%, 80%, 100% { opacity: 0.35; transform: translateY(2px); }
+  40% { opacity: 1; transform: translateY(-2px); }
 }
 
 @keyframes interview-curtain-drop {
@@ -174,8 +199,23 @@
 .waveform-bar:nth-child(2n) { animation-delay: 120ms; }
 .waveform-bar:nth-child(3n) { animation-delay: 260ms; }
 .waveform-bar:nth-child(4n) { animation-delay: 380ms; }
-.agent-equalizer-bar { transform: scaleY(0.35); transform-origin: center; }
-.agent-equalizer-bar-active { animation: agent-equalizer 420ms ease-in-out infinite alternate; }
+.interviewer-avatar__head { transform-origin: 120px 120px; }
+.interviewer-avatar[data-state="thinking"] .interviewer-avatar__head { animation: interviewer-avatar-float 2.4s ease-in-out infinite; }
+.interviewer-avatar__eye { transform-box: fill-box; transform-origin: center; animation: interviewer-avatar-blink 5s ease-in-out infinite; }
+.interviewer-avatar__mouth { transform-box: fill-box; transform-origin: center; }
+.interviewer-avatar[data-state="speaking"] .interviewer-avatar__mouth { animation: interviewer-avatar-speak 280ms ease-in-out infinite; }
+.interviewer-avatar__sensor { transform-box: fill-box; transform-origin: center; }
+.interviewer-avatar[data-state="listening"] .interviewer-avatar__sensor { animation: interviewer-avatar-listen 850ms ease-in-out infinite; }
+.interviewer-avatar__thinking { opacity: 0; }
+.interviewer-avatar[data-state="thinking"] .interviewer-avatar__thinking { opacity: 1; }
+.interviewer-avatar[data-state="thinking"] .interviewer-avatar__thinking circle { animation: interviewer-avatar-think 1.2s ease-in-out infinite; }
+.interviewer-avatar[data-state="thinking"] .interviewer-avatar__thinking circle:nth-child(2) { animation-delay: 160ms; }
+.interviewer-avatar[data-state="thinking"] .interviewer-avatar__thinking circle:nth-child(3) { animation-delay: 320ms; }
+.interviewer-avatar__equalizer { opacity: 0; }
+.interviewer-avatar[data-state="speaking"] .interviewer-avatar__equalizer { opacity: 1; }
+.interviewer-avatar[data-state="speaking"] .interviewer-avatar__wave { transform-box: fill-box; transform-origin: center; animation: interviewer-avatar-wave 420ms ease-in-out infinite alternate; }
+.interviewer-avatar[data-state="speaking"] .interviewer-avatar__wave--two { animation-delay: 140ms; }
+.interviewer-avatar[data-state="speaking"] .interviewer-avatar__wave--three { animation-delay: 280ms; }
 .interview-welcome-curtain {
   transform-origin: top center;
   animation: interview-curtain-drop 720ms cubic-bezier(.22,.82,.25,1) both;
