@@ -49,7 +49,6 @@ import {
 } from "@/components/ui/tooltip";
 import { useInterviewAudio } from "@/hooks/useInterviewAudio";
 import type { InterviewEvent } from "@/types/interview";
-import { InterviewerAvatar } from "@/components/mock-interview/InterviewerAvatar";
 
 const GENERAL_INTERVIEW_ERROR =
   "We couldn't continue this interview because a service became unavailable. You can find this session in Interview History and try again later.";
@@ -381,9 +380,26 @@ export default function MockInterview() {
                 </div>
               </CardHeader>
               <CardContent className="space-y-5 p-5">
-                <div className="flex min-h-48 flex-col items-center justify-center rounded-xl border bg-muted/20 px-5 py-3 text-center">
-                  <div className="space-y-1">
-                    <InterviewerAvatar state={interviewerVisualState} />
+                <div className="flex min-h-28 items-center justify-center rounded-xl border bg-muted/20 px-5 text-center">
+                  <div className="space-y-2">
+                    <div
+                      className="flex items-center justify-center gap-1.5"
+                      aria-hidden="true"
+                    >
+                      {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((item) => (
+                        <span
+                          key={item}
+                          className={`agent-equalizer-bar w-2.5 rounded-full ${interviewerVisualState === "speaking" ? "agent-equalizer-bar-active bg-primary" : "bg-muted-foreground/40"}`}
+                          style={{
+                            height:
+                              interviewerVisualState === "speaking"
+                                ? `${14 + ((item * 11) % 24)}px`
+                                : "5px",
+                            animationDelay: `${item * 80}ms`,
+                          }}
+                        />
+                      ))}
+                    </div>
                     <p className="text-sm text-muted-foreground">
                       {interviewerVisualState === "speaking"
                         ? "Listen to the question"
