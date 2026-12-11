@@ -9,6 +9,7 @@ type ContextStore = {
   difficulty: string;
   duration: number;
   focusAreas: string;
+  githubUsername: string;
 
   setCompanyName: (companyName: string) => void;
   setResume: (resume: File | null) => void;
@@ -18,6 +19,7 @@ type ContextStore = {
   setDifficulty: (difficulty: string) => void;
   setDuration: (duration: number) => void;
   setFocusAreas: (focusAreas: string) => void;
+  setGitHubUsername: (githubUsername: string) => void;
 };
 
 export const useInterviewContextStore = create<ContextStore>()((set) => ({
@@ -29,6 +31,7 @@ export const useInterviewContextStore = create<ContextStore>()((set) => ({
   difficulty: "",
   duration: 10,
   focusAreas: "",
+  githubUsername: "",
   setCompanyName: (companyName: string) => set({ companyName }),
   setResume: (resume: File | null) => set({ resume }),
   setJd: (jd: string) => set({ jd }),
@@ -37,4 +40,5 @@ export const useInterviewContextStore = create<ContextStore>()((set) => ({
   setDifficulty: (difficulty: string) => set({ difficulty }),
   setDuration: (duration: number) => set({ duration }),
   setFocusAreas: (focusAreas: string) => set({ focusAreas }),
+  setGitHubUsername: (githubUsername: string) => set({ githubUsername }),
 }));
