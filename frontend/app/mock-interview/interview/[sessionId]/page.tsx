@@ -381,8 +381,8 @@ export default function MockInterview() {
                 </div>
               </CardHeader>
               <CardContent className="space-y-5 p-5">
-                <div className="flex min-h-48 flex-col items-center justify-center rounded-xl border bg-muted/20 px-5 py-3 text-center">
-                  <div className="space-y-1">
+                <div className="flex min-h-64 flex-col items-center justify-center rounded-xl border bg-muted/20 px-5 py-3 text-center sm:min-h-80 lg:min-h-[22rem]">
+                  <div className="flex w-full flex-col items-center gap-1">
                     <InterviewerAvatar state={interviewerVisualState} />
                     <p className="text-sm text-muted-foreground">
                       {interviewerVisualState === "speaking"
