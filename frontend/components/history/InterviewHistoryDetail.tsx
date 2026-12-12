@@ -5,10 +5,8 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import {
   ArrowLeft,
-  Award,
   Building2,
   CalendarDays,
-  Check,
   ClipboardCheck,
   Clock3,
   LoaderCircle,
@@ -33,6 +31,10 @@ import {
 } from "@/components/ui/card";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
+import {
+  InterviewEvaluationReport,
+  type InterviewEvaluation,
+} from "@/components/history/interview/InterviewEvaluationReport";
 
 type Turn = {
   idx: number;
@@ -40,24 +42,6 @@ type Turn = {
   text: string;
   wasInterrupted: boolean;
   createdAt: string;
-};
-type EvaluationQuestion = {
-  question: string;
-  questionType: string;
-  answered: boolean;
-  score: number | null;
-  feedback: string;
-  evidence?: string | null;
-};
-type InterviewEvaluation = {
-  status: "queued" | "processing" | "completed" | "failed";
-  overallScore: number | null;
-  performanceLevel: string | null;
-  executiveSummary: string | null;
-  assessmentCoverage: number | null;
-  dimensionScores?: Record<string, number | null> | null;
-  questionEvaluations?: EvaluationQuestion[] | null;
-  errorMessage?: string | null;
 };
 type InterviewDetails = {
   id: string;
@@ -89,10 +73,6 @@ function formatDate(value: string) {
 
 function statusLabel(status: string) {
   return status.replaceAll("_", " ").replace(/^\w/, (letter) => letter.toUpperCase());
-}
-
-function formatDimension(name: string) {
-  return name.replace(/([A-Z])/g, " $1").replace(/^\w/, (letter) => letter.toUpperCase());
 }
 
 function evaluationStatusVariant(status?: string) {
@@ -423,76 +403,7 @@ export function InterviewHistoryDetail() {
             </Alert>
           )}
           {evaluation?.status === "completed" && (
-            <div className="space-y-5">
-              <div className="grid gap-3 sm:grid-cols-3">
-                <div className="rounded-xl border bg-primary/[0.04] p-4">
-                  <p className="text-xs text-muted-foreground">Overall score</p>
-                  <p className="mt-1 text-3xl font-semibold">
-                    {evaluation.overallScore == null ? "—" : `${Math.round(evaluation.overallScore)}`}
-                    {evaluation.overallScore != null && <span className="text-base text-muted-foreground"> / 100</span>}
-                  </p>
-                </div>
-                <div className="rounded-xl border p-4">
-                  <p className="text-xs text-muted-foreground">Performance level</p>
-                  <p className="mt-2 inline-flex items-center gap-2 font-semibold capitalize">
-                    <Award className="size-4 text-primary" />
-                    {evaluation.performanceLevel?.replaceAll("_", " ") ?? "Insufficient data"}
-                  </p>
-                </div>
-                <div className="rounded-xl border p-4">
-                  <p className="text-xs text-muted-foreground">Assessment coverage</p>
-                  <p className="mt-2 text-xl font-semibold">
-                    {evaluation.assessmentCoverage == null ? "—" : `${Math.round(evaluation.assessmentCoverage)}%`}
-                  </p>
-                </div>
-              </div>
-
-              {evaluation.executiveSummary && (
-                <div className="rounded-xl border bg-muted/20 p-5">
-                  <h3 className="font-medium">Summary</h3>
-                  <p className="mt-2 text-sm leading-6 text-muted-foreground">{evaluation.executiveSummary}</p>
-                </div>
-              )}
-
-              {evaluation.dimensionScores && (
-                <div>
-                  <h3 className="mb-3 font-medium">Skill breakdown</h3>
-                  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                    {Object.entries(evaluation.dimensionScores).map(([name, score]) => (
-                      <div key={name} className="flex items-center justify-between rounded-lg border p-3">
-                        <span className="text-sm">{formatDimension(name)}</span>
-                        <span className="font-semibold">{score == null ? "—" : `${Math.round(score)}/100`}</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {!!evaluation.questionEvaluations?.length && (
-                <div className="space-y-3">
-                  <h3 className="font-medium">Question feedback</h3>
-                  {evaluation.questionEvaluations.map((item, index) => (
-                    <div key={`${item.question}-${index}`} className="rounded-xl border p-4">
-                      <div className="flex flex-wrap items-start justify-between gap-2">
-                        <div>
-                          <Badge variant="outline" className="mb-2 capitalize">{item.questionType.replaceAll("_", " ")}</Badge>
-                          <p className="font-medium">{item.question}</p>
-                        </div>
-                        <Badge variant={item.answered ? "secondary" : "outline"}>
-                          {item.score == null ? (item.answered ? "Not scored" : "Unanswered") : `${Math.round(item.score)}/100`}
-                        </Badge>
-                      </div>
-                      <p className="mt-3 text-sm leading-6 text-muted-foreground">{item.feedback}</p>
-                      {item.evidence && <p className="mt-2 border-l-2 pl-3 text-sm italic text-muted-foreground">“{item.evidence}”</p>}
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              <p className="flex items-center gap-2 text-xs text-muted-foreground">
-                <Check className="size-3.5 text-primary" /> Generated from the saved interview transcript.
-              </p>
-            </div>
+            <InterviewEvaluationReport evaluation={evaluation} />
           )}
         </CardContent>
       </Card>
