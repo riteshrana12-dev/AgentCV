@@ -1,0 +1,371 @@
+import {
+  Award,
+  BookOpenCheck,
+  BriefcaseBusiness,
+  Check,
+  MessageSquareText,
+  Mic2,
+  ShieldCheck,
+  Sparkles,
+  Target,
+  TrendingUp,
+} from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+
+type Score = number | null;
+type TurnReferences = number[];
+
+export type EvaluationQuestion = {
+  turnIndex?: number;
+  answerTurnIndex?: number | null;
+  question: string;
+  questionType: string;
+  answered: boolean;
+  score: Score;
+  evidence?: string | null;
+  feedback: string;
+  idealAnswerPoints: string[];
+};
+
+type CompetencyEvaluation = {
+  competency: string;
+  score: Score;
+  evidenceTurns: TurnReferences;
+  summary: string;
+};
+
+type CommunicationAnalysis = {
+  clarity: Score;
+  structure: Score;
+  conciseness: Score;
+  notes: string;
+};
+
+type Strength = { title: string; detail: string; evidenceTurns: TurnReferences };
+type Weakness = {
+  title: string;
+  detail: string;
+  evidenceTurns: TurnReferences;
+  severity: "low" | "medium" | "high";
+};
+
+type SpeechAnalytics = {
+  fillerWordCount: number | null;
+  averageAnswerWords: number | null;
+  hedgingInstances: number | null;
+  notes: string;
+};
+
+type JobAlignmentAnalysis = {
+  coverage: Score;
+  matchedRequirements: string[];
+  missingRequirements: string[];
+  notAssessed: string[];
+  summary: string;
+};
+
+type ResumeClaimEvaluation = {
+  claim: string;
+  status: string;
+  evidenceTurns: TurnReferences;
+  note: string;
+};
+
+type TypeSpecificAnalysis = {
+  behavioralAnalysis: Record<string, unknown> | null;
+  systemDesignAnalysis: Record<string, unknown> | null;
+};
+
+type Recommendation = { skill: string; priority: string; action: string };
+type Recommendations = {
+  roadmap: Recommendation[];
+  practiceQuestions: string[];
+  nextSteps: string[];
+};
+
+export type InterviewEvaluation = {
+  status: "queued" | "processing" | "completed" | "failed";
+  overallScore: Score;
+  performanceLevel: string | null;
+  executiveSummary: string | null;
+  assessmentCoverage: Score;
+  dimensionScores?: Record<string, Score> | null;
+  totalQuestions?: number | null;
+  answeredQuestions?: number | null;
+  questionEvaluations?: EvaluationQuestion[] | null;
+  competencyEvaluations?: CompetencyEvaluation[] | null;
+  communicationAnalysis?: CommunicationAnalysis | null;
+  strengths?: Strength[] | null;
+  weaknesses?: Weakness[] | null;
+  speechAnalytics?: SpeechAnalytics | null;
+  jobAlignmentScore?: Score;
+  jobAlignmentAnalysis?: JobAlignmentAnalysis | null;
+  resumeClaimEvaluations?: ResumeClaimEvaluation[] | null;
+  typeSpecificAnalysis?: TypeSpecificAnalysis | null;
+  recommendations?: Recommendations | null;
+  errorMessage?: string | null;
+};
+
+function formatLabel(value: string) {
+  return value
+    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+    .replace(/[_-]+/g, " ")
+    .replace(/^\w/, (letter) => letter.toUpperCase());
+}
+
+function ScoreValue({ value }: { value: Score }) {
+  return <span className="font-semibold tabular-nums">{value == null ? "Not scored" : `${Math.round(value)}/100`}</span>;
+}
+
+function ScoreGrid({ title, scores }: { title: string; scores: Record<string, Score> | null | undefined }) {
+  const entries = Object.entries(scores ?? {}).filter(([, value]) => value != null);
+  if (!entries.length) return null;
+  return (
+    <section>
+      {title && <h3 className="mb-3 font-medium">{title}</h3>}
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {entries.map(([name, value]) => (
+          <div key={name} className="flex items-center justify-between gap-3 rounded-lg border p-3">
+            <span className="text-sm">{formatLabel(name)}</span>
+            <ScoreValue value={value} />
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function TurnEvidence({ turns }: { turns: TurnReferences }) {
+  if (!turns?.length) return null;
+  return <p className="mt-2 text-xs text-muted-foreground">Evidence from answer turn{turns.length === 1 ? "" : "s"}: {turns.join(", ")}</p>;
+}
+
+function BulletList({ items, emptyLabel }: { items: string[]; emptyLabel: string }) {
+  if (!items?.length) return <p className="text-sm text-muted-foreground">{emptyLabel}</p>;
+  return <ul className="list-disc space-y-1.5 pl-5 text-sm leading-6">{items.map((item, index) => <li key={`${item}-${index}`}>{item}</li>)}</ul>;
+}
+
+function TypeAnalysisCard({ title, value }: { title: string; value: Record<string, unknown> | null | undefined }) {
+  if (!value) return null;
+  const scores = Object.fromEntries(
+    Object.entries(value).filter(([, item]) => typeof item === "number"),
+  ) as Record<string, number>;
+  const notes = typeof value.notes === "string" ? value.notes : "";
+  return (
+    <Card>
+      <CardHeader><CardTitle className="text-base">{title}</CardTitle></CardHeader>
+      <CardContent className="space-y-3">
+        {Object.keys(scores).length > 0 && <ScoreGrid title="" scores={scores} />}
+        {notes && <p className="text-sm leading-6 text-muted-foreground">{notes}</p>}
+      </CardContent>
+    </Card>
+  );
+}
+
+export function InterviewEvaluationReport({ evaluation }: { evaluation: InterviewEvaluation }) {
+  const communication = evaluation.communicationAnalysis;
+  const speech = evaluation.speechAnalytics;
+  const alignment = evaluation.jobAlignmentAnalysis;
+  const recommendations = evaluation.recommendations;
+  const typeAnalysis = evaluation.typeSpecificAnalysis;
+
+  return (
+    <div className="space-y-6">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="rounded-xl border bg-primary/[0.04] p-4">
+          <p className="text-xs text-muted-foreground">Overall score</p>
+          <p className="mt-1 text-3xl font-semibold">{evaluation.overallScore == null ? "—" : <>{Math.round(evaluation.overallScore)}<span className="text-base text-muted-foreground"> / 100</span></>}</p>
+        </div>
+        <div className="rounded-xl border p-4">
+          <p className="text-xs text-muted-foreground">Performance level</p>
+          <p className="mt-2 inline-flex items-center gap-2 font-semibold capitalize"><Award className="size-4 text-primary" />{evaluation.performanceLevel?.replaceAll("_", " ") ?? "Insufficient data"}</p>
+        </div>
+        <div className="rounded-xl border p-4">
+          <p className="text-xs text-muted-foreground">Assessment coverage</p>
+          <p className="mt-2 text-xl font-semibold">{evaluation.assessmentCoverage == null ? "—" : `${Math.round(evaluation.assessmentCoverage)}%`}</p>
+        </div>
+        <div className="rounded-xl border p-4">
+          <p className="text-xs text-muted-foreground">Questions answered</p>
+          <p className="mt-2 text-xl font-semibold">{evaluation.answeredQuestions ?? 0}<span className="text-sm font-normal text-muted-foreground"> / {evaluation.totalQuestions ?? 0}</span></p>
+        </div>
+      </div>
+
+      {evaluation.executiveSummary && (
+        <div className="rounded-xl border bg-muted/20 p-5">
+          <h3 className="font-medium">Executive summary</h3>
+          <p className="mt-2 text-sm leading-6 text-muted-foreground">{evaluation.executiveSummary}</p>
+        </div>
+      )}
+
+      <ScoreGrid title="Core skill breakdown" scores={evaluation.dimensionScores} />
+
+      {!!evaluation.questionEvaluations?.length && (
+        <section className="space-y-3">
+          <div className="flex items-center gap-2"><MessageSquareText className="size-4 text-primary" /><h3 className="font-medium">Question-by-question feedback</h3></div>
+          {evaluation.questionEvaluations.map((item, index) => (
+            <Card key={`${item.question}-${index}`}>
+              <CardHeader className="gap-3 sm:flex-row sm:items-start sm:justify-between">
+                <div>
+                  <Badge variant="outline" className="mb-2 capitalize">{formatLabel(item.questionType)}</Badge>
+                  <CardTitle className="text-base">{item.question}</CardTitle>
+                  {(item.turnIndex != null || item.answerTurnIndex != null) && (
+                    <CardDescription className="mt-1">
+                      {item.turnIndex != null ? `Question turn ${item.turnIndex}` : ""}
+                      {item.turnIndex != null && item.answerTurnIndex != null ? " · " : ""}
+                      {item.answerTurnIndex != null ? `Answer turn ${item.answerTurnIndex}` : ""}
+                    </CardDescription>
+                  )}
+                </div>
+                <Badge variant={item.answered ? "secondary" : "outline"}>
+                  {item.score == null ? (item.answered ? "Answered · not scored" : "Unanswered") : `${Math.round(item.score)}/100`}
+                </Badge>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <p className="text-sm leading-6 text-muted-foreground">{item.feedback}</p>
+                {item.evidence && <blockquote className="border-l-2 pl-3 text-sm italic text-muted-foreground">“{item.evidence}”</blockquote>}
+                {!!item.idealAnswerPoints?.length && (
+                  <div className="rounded-lg bg-muted/30 p-3">
+                    <p className="mb-1.5 text-sm font-medium">Points a strong answer could cover</p>
+                    <BulletList items={item.idealAnswerPoints} emptyLabel="No answer guidance provided." />
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          ))}
+        </section>
+      )}
+
+      {!!evaluation.competencyEvaluations?.length && (
+        <section>
+          <h3 className="mb-3 flex items-center gap-2 font-medium"><Target className="size-4 text-primary" />Competency assessment</h3>
+          <div className="grid gap-3 md:grid-cols-2">
+            {evaluation.competencyEvaluations.map((item, index) => (
+              <Card key={`${item.competency}-${index}`}>
+                <CardHeader className="flex-row items-center justify-between gap-3">
+                  <CardTitle className="text-base">{item.competency}</CardTitle><ScoreValue value={item.score} />
+                </CardHeader>
+                <CardContent><p className="text-sm leading-6 text-muted-foreground">{item.summary}</p><TurnEvidence turns={item.evidenceTurns} /></CardContent>
+              </Card>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {communication && (
+        <Card>
+          <CardHeader><CardTitle className="flex items-center gap-2 text-base"><MessageSquareText className="size-4 text-primary" />Communication analysis</CardTitle><CardDescription>Based on the saved transcript.</CardDescription></CardHeader>
+          <CardContent className="space-y-4">
+            <ScoreGrid title="" scores={{ clarity: communication.clarity, structure: communication.structure, conciseness: communication.conciseness }} />
+            <p className="text-sm leading-6 text-muted-foreground">{communication.notes}</p>
+          </CardContent>
+        </Card>
+      )}
+
+      {(!!evaluation.strengths?.length || !!evaluation.weaknesses?.length) && (
+        <div className="grid gap-4 lg:grid-cols-2">
+          <Card>
+            <CardHeader><CardTitle className="flex items-center gap-2 text-base"><ShieldCheck className="size-4 text-emerald-600" />Demonstrated strengths</CardTitle></CardHeader>
+            <CardContent className="space-y-3">
+              {evaluation.strengths?.length ? evaluation.strengths.map((item, index) => (
+                <div key={`${item.title}-${index}`} className="rounded-lg border p-3"><p className="font-medium">{item.title}</p><p className="mt-1 text-sm leading-6 text-muted-foreground">{item.detail}</p><TurnEvidence turns={item.evidenceTurns} /></div>
+              )) : <p className="text-sm text-muted-foreground">No strengths were identified.</p>}
+            </CardContent>
+          </Card>
+          <Card>
+            <CardHeader><CardTitle className="flex items-center gap-2 text-base"><TrendingUp className="size-4 text-amber-600" />Areas to improve</CardTitle></CardHeader>
+            <CardContent className="space-y-3">
+              {evaluation.weaknesses?.length ? evaluation.weaknesses.map((item, index) => (
+                <div key={`${item.title}-${index}`} className="rounded-lg border p-3"><div className="flex flex-wrap items-center justify-between gap-2"><p className="font-medium">{item.title}</p><Badge variant={item.severity === "high" ? "destructive" : "outline"}>{item.severity} priority</Badge></div><p className="mt-1 text-sm leading-6 text-muted-foreground">{item.detail}</p><TurnEvidence turns={item.evidenceTurns} /></div>
+              )) : <p className="text-sm text-muted-foreground">No improvement areas were identified.</p>}
+            </CardContent>
+          </Card>
+        </div>
+      )}
+
+      {speech && (
+        <Card>
+          <CardHeader><CardTitle className="flex items-center gap-2 text-base"><Mic2 className="size-4 text-primary" />Speech and delivery signals</CardTitle><CardDescription>Transcript-derived observations; this is not an acoustic voice-quality assessment.</CardDescription></CardHeader>
+          <CardContent className="space-y-4">
+            <div className="grid gap-3 sm:grid-cols-3">
+              <Metric label="Filler words" value={speech.fillerWordCount} />
+              <Metric label="Average words per answer" value={speech.averageAnswerWords} />
+              <Metric label="Hedging instances" value={speech.hedgingInstances} />
+            </div>
+            <p className="text-sm leading-6 text-muted-foreground">{speech.notes}</p>
+          </CardContent>
+        </Card>
+      )}
+
+      {(alignment || evaluation.jobAlignmentScore != null) && (
+        <Card>
+          <CardHeader><CardTitle className="flex items-center gap-2 text-base"><BriefcaseBusiness className="size-4 text-primary" />Job description alignment</CardTitle></CardHeader>
+          <CardContent className="space-y-4">
+            <div className="flex flex-wrap gap-2">
+              {evaluation.jobAlignmentScore != null && <Badge variant="secondary">Alignment score: {Math.round(evaluation.jobAlignmentScore)}/100</Badge>}
+              {alignment?.coverage != null && <Badge variant="outline">Requirements assessed: {Math.round(alignment.coverage)}%</Badge>}
+            </div>
+            {alignment?.summary && <p className="text-sm leading-6 text-muted-foreground">{alignment.summary}</p>}
+            {alignment && <div className="grid gap-4 md:grid-cols-3">
+              <RequirementList title="Matched requirements" items={alignment.matchedRequirements} tone="good" />
+              <RequirementList title="Gaps to strengthen" items={alignment.missingRequirements} tone="gap" />
+              <RequirementList title="Not assessed" items={alignment.notAssessed} tone="neutral" />
+            </div>}
+          </CardContent>
+        </Card>
+      )}
+
+      {!!evaluation.resumeClaimEvaluations?.length && (
+        <Card>
+          <CardHeader><CardTitle className="text-base">Resume claim checks</CardTitle><CardDescription>How statements from the resume were supported by interview answers.</CardDescription></CardHeader>
+          <CardContent className="space-y-3">
+            {evaluation.resumeClaimEvaluations.map((item, index) => (
+              <div key={`${item.claim}-${index}`} className="rounded-lg border p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2"><p className="font-medium">{item.claim}</p><Badge variant={item.status === "supported" ? "secondary" : item.status === "inconsistent" ? "destructive" : "outline"}>{formatLabel(item.status)}</Badge></div>
+                <p className="mt-1 text-sm leading-6 text-muted-foreground">{item.note}</p><TurnEvidence turns={item.evidenceTurns} />
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      )}
+
+      {typeAnalysis && (typeAnalysis.behavioralAnalysis || typeAnalysis.systemDesignAnalysis) && (
+        <section>
+          <h3 className="mb-3 flex items-center gap-2 font-medium"><BookOpenCheck className="size-4 text-primary" />Interview-type analysis</h3>
+          <div className="grid gap-4 lg:grid-cols-2">
+            <TypeAnalysisCard title="Behavioral response (STAR)" value={typeAnalysis.behavioralAnalysis} />
+            <TypeAnalysisCard title="System design" value={typeAnalysis.systemDesignAnalysis} />
+          </div>
+        </section>
+      )}
+
+      {recommendations && (
+        <Card>
+          <CardHeader><CardTitle className="flex items-center gap-2 text-base"><Sparkles className="size-4 text-primary" />Personalized next steps</CardTitle><CardDescription>Practice suggestions based on evidence from this interview.</CardDescription></CardHeader>
+          <CardContent className="grid gap-5 lg:grid-cols-3">
+            <div className="space-y-3"><h4 className="text-sm font-medium">Learning roadmap</h4>{recommendations.roadmap?.length ? recommendations.roadmap.map((item, index) => <div key={`${item.skill}-${index}`} className="rounded-lg border p-3"><div className="flex items-center justify-between gap-2"><p className="font-medium">{item.skill}</p><Badge variant={item.priority === "high" ? "destructive" : "outline"}>{item.priority}</Badge></div><p className="mt-1 text-sm leading-6 text-muted-foreground">{item.action}</p></div>) : <p className="text-sm text-muted-foreground">No roadmap items were suggested.</p>}</div>
+            <div className="space-y-3"><h4 className="text-sm font-medium">Practice questions</h4><BulletList items={recommendations.practiceQuestions ?? []} emptyLabel="No practice questions were suggested." /></div>
+            <div className="space-y-3"><h4 className="text-sm font-medium">Recommended next steps</h4><BulletList items={recommendations.nextSteps ?? []} emptyLabel="No next steps were suggested." /></div>
+          </CardContent>
+        </Card>
+      )}
+
+      <p className="flex items-center gap-2 text-xs text-muted-foreground"><Check className="size-3.5 text-primary" />Generated from the saved interview transcript.</p>
+    </div>
+  );
+}
+
+function Metric({ label, value }: { label: string; value: number | null }) {
+  return <div className="rounded-lg border p-3"><p className="text-xs text-muted-foreground">{label}</p><p className="mt-1 text-xl font-semibold">{value == null ? "Not available" : Number.isInteger(value) ? value : value.toFixed(1)}</p></div>;
+}
+
+function RequirementList({ title, items, tone }: { title: string; items: string[]; tone: "good" | "gap" | "neutral" }) {
+  const color = tone === "good" ? "text-emerald-700" : tone === "gap" ? "text-amber-700" : "text-muted-foreground";
+  return <div className="space-y-2"><h4 className={`text-sm font-medium ${color}`}>{title}</h4><BulletList items={items ?? []} emptyLabel="None listed." /></div>;
+}
