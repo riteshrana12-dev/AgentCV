@@ -10,7 +10,7 @@ export function InterviewerAvatar({ state }: InterviewerAvatarProps) {
 
   return (
     <svg
-      className="interviewer-avatar size-36 sm:size-40"
+      className="interviewer-avatar block size-56 shrink-0 sm:size-72 lg:size-80"
       data-state={state}
       viewBox="0 0 240 240"
       role="img"
