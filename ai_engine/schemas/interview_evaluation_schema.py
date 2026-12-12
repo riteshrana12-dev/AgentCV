@@ -24,7 +24,7 @@ class InterviewSession(StrictModel):
     id: str = Field(min_length=1)
     companyName: str | None = None
     position: str = Field(min_length=1)
-    difficulty: Literal["junior", "mid", "senior"]
+    difficulty: Literal["intern","junior", "mid", "senior"]
     jd: str = Field(min_length=1)
     resumeText: str | None = None
     interviewType: Literal["technical", "behavioral", "mixed"]
