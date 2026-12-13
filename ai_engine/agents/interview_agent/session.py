@@ -30,13 +30,16 @@ class LiveSession:
         self._silence_frame_count = 0
         self._triggered = False
         self._noise_rms = 0.002
+        self._speech_started = False
 
     def has_pending_speech(self) -> bool:
         return self._triggered
 
     def feed_audio(self, pcm_chunk: bytes) -> bool:
         """Returns True exactly once, when end-of-turn is detected."""
-        if self.state != SessionState.LISTENING:
+        # Keep running VAD while the interviewer is speaking so candidate
+        # speech can interrupt playback. THINKING remains a closed input state.
+        if self.state not in (SessionState.LISTENING, SessionState.SPEAKING):
             return False
 
         self._full_utterance += pcm_chunk
@@ -66,6 +69,8 @@ class LiveSession:
                 if self._speech_frame_count >= MIN_SPEECH_FRAMES:
                     speech_started = not self._triggered
                     self._triggered = True
+                    if speech_started and self.state == SessionState.SPEAKING:
+                        self.state = SessionState.LISTENING
             else:
                 if self._triggered and rms <= max(MIN_SILENCE_RMS, energy_threshold):
                     self._silence_frame_count += 1
@@ -80,6 +85,7 @@ class LiveSession:
         self._byte_carry = data[offset:]
 
         if speech_started:
+            self._speech_started = True
             logger.info("Session %s: candidate speech detected by VAD", self.session_id)
         if end_of_turn:
             logger.info("Session %s: candidate turn ended after VAD silence", self.session_id)
@@ -89,6 +95,12 @@ class LiveSession:
             del self._full_utterance[:-PREROLL_BYTES]
 
         return end_of_turn
+
+    def consume_speech_started(self) -> bool:
+        """Return and clear the speech-start edge for interruption handling."""
+        speech_started = self._speech_started
+        self._speech_started = False
+        return speech_started
 
     def get_and_reset_utterance_audio(self) -> bytes:
         audio = bytes(self._full_utterance)
@@ -104,6 +116,7 @@ class LiveSession:
         self._speech_frame_count = 0
         self._silence_frame_count = 0
         self._triggered = False
+        self._speech_started = False
         self._noise_rms = 0.002
         self._byte_carry = b""
         self._full_utterance = bytearray()
