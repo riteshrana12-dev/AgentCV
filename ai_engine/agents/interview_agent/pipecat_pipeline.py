@@ -38,6 +38,7 @@ from pipecat.services.google.llm import GoogleLLMService
 from pipecat.services.groq.stt import GroqSTTService
 from pipecat.services.groq.tts import GroqTTSService
 from pipecat.audio.vad.silero import SileroVADAnalyzer
+from pipecat.audio.vad.vad_analyzer import VADParams
 from pipecat.turns.user_start import VADUserTurnStartStrategy
 from pipecat.turns.user_stop import SpeechTimeoutUserTurnStopStrategy
 from pipecat.turns.user_turn_strategies import UserTurnStrategies
@@ -150,6 +151,11 @@ class InterviewFrameObserver(FrameProcessor):
         if isinstance(frame, InterruptionFrame):
             # Pipecat's user turn controller emits this on VAD speech start. It
             # cancels in-flight LLM/TTS work upstream; this event clears browser audio.
+            logger.info(
+                "Pipecat confirmed candidate interruption (tts_active=%s, pending_contexts=%d)",
+                self._audio_started,
+                len(set(self._pending_text) | set(self._pending_audio)),
+            )
             await self._send_event(type="barge_in")
             await self._send_event(type="state_change", state="listening")
             self._on_user_speech()
@@ -167,6 +173,10 @@ class InterviewFrameObserver(FrameProcessor):
             self._audio_started = False
 
         elif isinstance(frame, UserStartedSpeakingFrame):
+            logger.info(
+                "Pipecat VAD detected candidate speech start (tts_active=%s)",
+                self._audio_started,
+            )
             self._on_user_speech()
             await self._send_event(type="state_change", state="listening")
 
@@ -244,10 +254,21 @@ to one or two short spoken sentences. Do not output analysis, labels, or markdow
 """
 
     llm_context = LLMContext()
+    # Require a sustained, confident speech signal before starting a user turn.
+    # The mic remains live during TTS for barge-in, so this filters brief echo/noise
+    # spikes without disabling interruption detection.
+    vad_analyzer = SileroVADAnalyzer(
+        params=VADParams(
+            confidence=0.8,
+            start_secs=0.35,
+            stop_secs=0.2,
+            min_volume=0.6,
+        )
+    )
     user_aggregator, assistant_aggregator = LLMContextAggregatorPair(
         llm_context,
         user_params=LLMUserAggregatorParams(
-            vad_analyzer=SileroVADAnalyzer(),
+            vad_analyzer=vad_analyzer,
             user_turn_strategies=UserTurnStrategies(
                 start=[VADUserTurnStartStrategy(enable_interruptions=True)],
                 # Let the candidate pause or think without splitting their answer
