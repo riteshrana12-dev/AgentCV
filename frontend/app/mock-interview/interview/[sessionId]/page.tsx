@@ -509,24 +509,6 @@ export default function MockInterview() {
               </CardContent>
             </Card>
 
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-base">Audio privacy</CardTitle>
-                <CardDescription>
-                  Mic capture follows the interview turn.
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-3 text-sm text-muted-foreground">
-                <p className="flex gap-2">
-                  <Mic className="mt-0.5 size-4 shrink-0 text-primary" />{" "}
-                  Enabled when it’s your turn to answer.
-                </p>
-                <p className="flex gap-2">
-                  <MicOff className="mt-0.5 size-4 shrink-0" /> Muted while the
-                  agent is speaking or thinking.
-                </p>
-              </CardContent>
-            </Card>
           </div>
 
           <Card className="min-h-[640px] overflow-hidden">
