@@ -11,7 +11,7 @@ from .schema import InterviewContext
 VAD_MODEL_PATH = os.path.join(os.path.dirname(__file__), "models", "silero_vad.onnx")
 INIT_TIMEOUT_SECONDS = 10
 INTERIM_TRANSCRIBE_INTERVAL_SECONDS = 1.5
-NO_RESPONSE_TIMEOUT_SECONDS = 4.5
+NO_RESPONSE_TIMEOUT_SECONDS = 6.0
 MIN_INTERIM_AUDIO_BYTES = 32_000  # 1 second of 16 kHz mono PCM16
 INTERIM_AUDIO_STEP_BYTES = 32_000  # refresh after each additional second
 
