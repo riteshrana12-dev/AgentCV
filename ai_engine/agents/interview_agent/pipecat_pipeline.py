@@ -1,0 +1,325 @@
+"""Pipecat pipeline adapters for the existing Node/WebRTC interview bridge.
+
+The Node service remains the WebRTC peer and sends decoded/framed browser media
+through its private WebSocket to this process. This module feeds those PCM frames
+into Pipecat and serializes Pipecat events/audio back onto the existing protocol.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import os
+import struct
+from collections.abc import Awaitable, Callable
+
+from pipecat.frames.frames import (
+    InterruptionFrame,
+    LLMFullResponseEndFrame,
+    LLMFullResponseStartFrame,
+    OutputAudioRawFrame,
+    TTSAudioRawFrame,
+    TTSTextFrame,
+    TTSStoppedFrame,
+    TranscriptionFrame,
+    UserStartedSpeakingFrame,
+)
+from pipecat.pipeline.pipeline import Pipeline
+from pipecat.pipeline.worker import PipelineParams, PipelineWorker
+from pipecat.processors.aggregators.llm_context import (
+    LLMContext,
+)
+from pipecat.processors.aggregators.llm_response_universal import (
+    LLMContextAggregatorPair,
+    LLMUserAggregatorParams,
+)
+from pipecat.processors.frame_processor import FrameDirection, FrameProcessor
+from pipecat.services.google.llm import GoogleLLMService
+from pipecat.services.groq.stt import GroqSTTService
+from pipecat.services.groq.tts import GroqTTSService
+from pipecat.audio.vad.silero import SileroVADAnalyzer
+from pipecat.turns.user_start import VADUserTurnStartStrategy
+from pipecat.turns.user_stop import SpeechTimeoutUserTurnStopStrategy
+from pipecat.turns.user_turn_strategies import UserTurnStrategies
+
+from .brain import MODEL_NAME, _build_interview_prompt
+from .runtime_config import STT_PROMPT
+from .schema import InterviewContext, pack_audio_out
+
+logger = logging.getLogger(__name__)
+
+EventSender = Callable[..., Awaitable[None]]
+TurnRecorder = Callable[[str, str], Awaitable[None]]
+
+
+def _pcm_wav(audio: bytes, sample_rate: int, channels: int) -> bytes:
+    """Wrap a Pipecat PCM frame in WAV so the existing browser can decode it."""
+    channels = max(1, channels)
+    bits_per_sample = 16
+    byte_rate = sample_rate * channels * bits_per_sample // 8
+    block_align = channels * bits_per_sample // 8
+    header = b"RIFF" + struct.pack("<I", 36 + len(audio)) + b"WAVE"
+    header += b"fmt " + struct.pack(
+        "<IHHIIHH", 16, 1, channels, sample_rate, byte_rate, block_align, bits_per_sample
+    )
+    header += b"data" + struct.pack("<I", len(audio))
+    return header + audio
+
+
+class InterviewFrameObserver(FrameProcessor):
+    """Forward audio/events while adapting Pipecat turn frames to the app protocol."""
+
+    def __init__(
+        self,
+        *,
+        send_event: EventSender,
+        send_audio: Callable[[bytes], Awaitable[None]],
+        record_turn: TurnRecorder,
+        on_user_speech: Callable[[], None],
+    ):
+        super().__init__()
+        self._send_event = send_event
+        self._send_audio = send_audio
+        self._record_turn = record_turn
+        self._on_user_speech = on_user_speech
+        self._assistant_parts: list[str] = []
+        # Groq TTS reports text only after synthesis, while audio frames for the
+        # same context may arrive first. Hold both until TTSStoppedFrame so the
+        # browser receives the transcript before the audio it describes.
+        self._pending_text: dict[str, list[str]] = {}
+        self._pending_audio: dict[str, list[tuple[bytes, int, int]]] = {}
+        self._audio_final_sent = False
+        self._audio_started = False
+        self._interrupted = False
+
+    @staticmethod
+    def _context_id(frame) -> str:
+        return str(getattr(frame, "context_id", None) or "__default__")
+
+    async def _flush_tts_context(self, context_id: str) -> None:
+        text = "".join(self._pending_text.pop(context_id, [])).strip()
+        audio_frames = self._pending_audio.pop(context_id, [])
+
+        if self._interrupted:
+            return
+        logger.debug(
+            "Flushing TTS context %s: text_chars=%d audio_frames=%d audio_bytes=%d",
+            context_id,
+            len(text),
+            len(audio_frames),
+            sum(len(audio) for audio, _, _ in audio_frames),
+        )
+        if text:
+            self._assistant_parts.append(text)
+
+        if text and not self._audio_started:
+            self._audio_started = True
+            await self._send_event(type="state_change", state="speaking")
+
+        if text and audio_frames:
+            # The frontend gates audio on agent_text. Always deliver the matching
+            # text first, then the complete ordered audio context.
+            await self._send_event(type="agent_text", text=text)
+        elif text:
+            # Keep the interview moving if the TTS provider returned no audio.
+            logger.warning("TTS context %s had text but no audio; using browser speech fallback", context_id)
+            await self._send_event(type="agent_audio_fallback", text=text)
+        elif audio_frames:
+            # Do not play unlabelled speech: it would make the transcript and voice
+            # diverge. This also makes a missing Pipecat text frame visible in logs.
+            logger.warning("TTS context %s had audio but no spoken-text frame; dropping it", context_id)
+            return
+
+        for audio, sample_rate, channels in audio_frames:
+            await self._send_audio(pack_audio_out(_pcm_wav(audio, sample_rate, channels)))
+
+    async def _flush_pending_contexts(self) -> None:
+        context_ids = list(dict.fromkeys([*self._pending_text, *self._pending_audio]))
+        for context_id in context_ids:
+            await self._flush_tts_context(context_id)
+
+    async def _commit_assistant_turn(self) -> None:
+        text = " ".join(part.strip() for part in self._assistant_parts if part.strip()).strip()
+        self._assistant_parts.clear()
+        if text:
+            await self._record_turn("agent", text)
+
+    async def process_frame(self, frame, direction: FrameDirection):
+        await super().process_frame(frame, direction)
+
+        if isinstance(frame, InterruptionFrame):
+            # Pipecat's user turn controller emits this on VAD speech start. It
+            # cancels in-flight LLM/TTS work upstream; this event clears browser audio.
+            await self._send_event(type="barge_in")
+            await self._send_event(type="state_change", state="listening")
+            self._on_user_speech()
+            self._interrupted = True
+            # A context interrupted before its stop frame was not fully synthesized;
+            # discard its unplayed text/audio instead of persisting or exposing it.
+            self._pending_text.clear()
+            self._pending_audio.clear()
+            self._audio_started = False
+            await self._commit_assistant_turn()
+
+        elif isinstance(frame, LLMFullResponseStartFrame):
+            self._interrupted = False
+            self._audio_final_sent = False
+            self._audio_started = False
+
+        elif isinstance(frame, UserStartedSpeakingFrame):
+            self._on_user_speech()
+            await self._send_event(type="state_change", state="listening")
+
+        elif isinstance(frame, TTSTextFrame):
+            text = frame.text
+            if text.strip() and getattr(frame, "will_be_spoken", True):
+                context_id = self._context_id(frame)
+                self._pending_text.setdefault(context_id, []).append(text)
+
+        elif isinstance(frame, (TTSAudioRawFrame, OutputAudioRawFrame)):
+            audio = getattr(frame, "audio", b"")
+            if audio:
+                sample_rate = int(getattr(frame, "sample_rate", 24000) or 24000)
+                channels = int(getattr(frame, "num_channels", 1) or 1)
+                context_id = self._context_id(frame)
+                self._pending_audio.setdefault(context_id, []).append((audio, sample_rate, channels))
+
+        elif isinstance(frame, TTSStoppedFrame):
+            await self._flush_tts_context(self._context_id(frame))
+
+        elif isinstance(frame, LLMFullResponseEndFrame):
+            # TTSService queues this frame behind all of the turn's audio contexts.
+            # It is the whole LLM/TTS response boundary; TTSStoppedFrame is only a
+            # sentence/context boundary and must not end browser playback.
+            await self._flush_pending_contexts()
+            await self._commit_assistant_turn()
+            if not self._interrupted and not self._audio_final_sent:
+                self._audio_final_sent = True
+                await self._send_event(type="agent_audio_final")
+
+        await self.push_frame(frame, direction)
+
+
+class InterviewTranscriptObserver(FrameProcessor):
+    """Persist final Whisper transcripts before the context aggregator consumes them."""
+
+    def __init__(self, *, send_event: EventSender, record_turn: TurnRecorder):
+        super().__init__()
+        self._send_event = send_event
+        self._record_turn = record_turn
+
+    async def process_frame(self, frame, direction: FrameDirection):
+        await super().process_frame(frame, direction)
+        if isinstance(frame, TranscriptionFrame):
+            text = frame.text.strip()
+            if text:
+                await self._send_event(type="state_change", state="thinking")
+                await self._send_event(type="transcript", text=text, is_final=True)
+                await self._record_turn("user", text)
+        await self.push_frame(frame, direction)
+
+
+def create_interview_pipeline(
+    context: InterviewContext,
+    *,
+    send_event: EventSender,
+    send_audio: Callable[[bytes], Awaitable[None]],
+    record_turn: TurnRecorder,
+    on_user_speech: Callable[[], None],
+) -> tuple[PipelineWorker, InterviewFrameObserver, FrameProcessor]:
+    """Build the STT -> turn manager -> streaming LLM -> interruptible TTS flow."""
+    groq_api_key = os.environ.get("GROQ_API_KEY")
+    gemini_api_key = os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
+    if not groq_api_key:
+        raise RuntimeError("GROQ_API_KEY is required for interview transcription and speech.")
+    if not gemini_api_key:
+        raise RuntimeError("GEMINI_API_KEY is required for interview question generation.")
+
+    system_prompt = _build_interview_prompt(context) + """
+
+This is a live spoken interview. On the first model run, welcome the candidate briefly
+and ask one concise opening question. On each later run, respond to the candidate's latest
+answer and ask exactly one adaptive follow-up or next interview question. Keep every turn
+to one or two short spoken sentences. Do not output analysis, labels, or markdown.
+"""
+
+    llm_context = LLMContext()
+    user_aggregator, assistant_aggregator = LLMContextAggregatorPair(
+        llm_context,
+        user_params=LLMUserAggregatorParams(
+            vad_analyzer=SileroVADAnalyzer(),
+            user_turn_strategies=UserTurnStrategies(
+                start=[VADUserTurnStartStrategy(enable_interruptions=True)],
+                # Let the candidate pause or think without splitting their answer
+                # into several STT turns. Once speech has stopped for six seconds,
+                # finalize the answer and let the interviewer continue.
+                stop=[SpeechTimeoutUserTurnStopStrategy(user_speech_timeout=6.0)],
+            ),
+            user_turn_stop_timeout=12.0,
+        ),
+    )
+
+    stt = GroqSTTService(
+        api_key=groq_api_key,
+        settings=GroqSTTService.Settings(
+            model=os.environ.get("GROQ_STT_MODEL", "whisper-large-v3-turbo"),
+            language="en",
+            prompt=STT_PROMPT,
+            temperature=0.0,
+        ),
+    )
+    llm = GoogleLLMService(
+        api_key=gemini_api_key,
+        settings=GoogleLLMService.Settings(
+            model=os.environ.get("INTERVIEW_LLM_MODEL", MODEL_NAME),
+            system_instruction=system_prompt,
+            temperature=0.5,
+            max_tokens=512,
+        ),
+    )
+    tts = GroqTTSService(
+        api_key=groq_api_key,
+        settings=GroqTTSService.Settings(
+            model=os.environ.get("GROQ_TTS_MODEL", "canopylabs/orpheus-v1-english"),
+            voice=os.environ.get("GROQ_TTS_VOICE", "troy"),
+            language="en",
+        ),
+        output_format="wav",
+    )
+
+    transcript_observer = InterviewTranscriptObserver(
+        send_event=send_event,
+        record_turn=record_turn,
+    )
+    output_observer = InterviewFrameObserver(
+        send_event=send_event,
+        send_audio=send_audio,
+        record_turn=record_turn,
+        on_user_speech=on_user_speech,
+    )
+
+    pipeline = Pipeline(
+        [
+            stt,
+            transcript_observer,
+            user_aggregator,
+            llm,
+            tts,
+            output_observer,
+            assistant_aggregator,
+        ]
+    )
+    worker = PipelineWorker(
+        pipeline,
+        params=PipelineParams(
+            audio_in_sample_rate=16000,
+            audio_out_sample_rate=24000,
+            enable_metrics=True,
+        ),
+        idle_timeout_secs=None,
+        cancel_on_idle_timeout=False,
+        enable_rtvi=False,
+        enable_turn_tracking=True,
+    )
+    return worker, output_observer, user_aggregator
+
