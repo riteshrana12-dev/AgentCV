@@ -8,6 +8,7 @@ export class AudioPlayerService {
   private playbackWaiters = new Set<() => void>();
   private playbackStateListeners = new Set<(playing: boolean) => void>();
   private playbackActive = false;
+  private decodeQueue: Promise<void> = Promise.resolve();
 
   isPlaying(): boolean {
     return this.pendingChunks > 0 || this.activeSources.size > 0;
@@ -19,7 +20,7 @@ export class AudioPlayerService {
     return () => this.playbackStateListeners.delete(listener);
   }
 
-  async playChunk(mp3Bytes: Uint8Array): Promise<void> {
+  async playChunk(mp3Bytes: Uint8Array, onPlaybackStart?: () => void): Promise<void> {
     if (!this.context) {
       this.context = new AudioContext();
       this.nextPlaybackTime = this.context.currentTime;
@@ -34,38 +35,50 @@ export class AudioPlayerService {
 
     const generation = this.playbackGeneration;
     this.pendingChunks++;
-    let audioBuffer: AudioBuffer;
-    try {
-      audioBuffer = await ctx.decodeAudioData(arrayBuffer);
-    } catch (error) {
-      this.pendingChunks--;
-      this.resolvePlaybackWaitersIfIdle();
-      throw error;
-    }
-    if (generation !== this.playbackGeneration) {
-      this.pendingChunks--;
-      this.resolvePlaybackWaitersIfIdle();
-      return;
-    }
+    const scheduleChunk = async () => {
+      let audioBuffer: AudioBuffer;
+      try {
+        audioBuffer = await ctx.decodeAudioData(arrayBuffer);
+      } catch (error) {
+        this.pendingChunks--;
+        this.resolvePlaybackWaitersIfIdle();
+        throw error;
+      }
+      if (generation !== this.playbackGeneration) {
+        this.pendingChunks--;
+        this.resolvePlaybackWaitersIfIdle();
+        return;
+      }
 
-    const source = ctx.createBufferSource();
-    this.activeSources.add(source);
-    this.pendingChunks--;
-    source.onended = () => {
-      this.activeSources.delete(source);
-      this.updatePlaybackState(this.activeSources.size > 0);
-      this.resolvePlaybackWaitersIfIdle();
+      const source = ctx.createBufferSource();
+      this.activeSources.add(source);
+      this.pendingChunks--;
+      source.onended = () => {
+        this.activeSources.delete(source);
+        this.updatePlaybackState(this.activeSources.size > 0);
+        this.resolvePlaybackWaitersIfIdle();
+      };
+
+      source.buffer = audioBuffer;
+      source.connect(ctx.destination);
+
+      const startAt = Math.max(this.nextPlaybackTime, ctx.currentTime);
+      source.start(startAt);
+      if (onPlaybackStart) {
+        const delayMs = Math.max(0, (startAt - ctx.currentTime) * 1000);
+        window.setTimeout(() => {
+          if (generation === this.playbackGeneration && this.activeSources.has(source)) {
+            onPlaybackStart();
+          }
+        }, delayMs);
+      }
+      this.updatePlaybackState(true);
+      this.nextPlaybackTime = startAt + audioBuffer.duration;
     };
 
-    source.buffer = audioBuffer;
-    source.connect(ctx.destination);
-
-    const startAt = Math.max(this.nextPlaybackTime, ctx.currentTime);
-
-    source.start(startAt);
-    this.updatePlaybackState(true);
-
-    this.nextPlaybackTime = startAt + audioBuffer.duration;
+    const scheduled = this.decodeQueue.then(scheduleChunk);
+    this.decodeQueue = scheduled.catch(() => undefined);
+    await scheduled;
   }
 
   stopPlayback() {
