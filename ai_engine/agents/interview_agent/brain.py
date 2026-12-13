@@ -300,6 +300,117 @@ Conversation so far:
     return text
 
 
+async def _stream_model_text(
+    client: genai.Client | AsyncGroq,
+    prompt: str,
+    *,
+    temperature: float = 0.7,
+) -> AsyncIterator[str]:
+    groq_key = os.environ.get("GROQ_API_KEY")
+    if groq_key:
+        emitted = False
+        try:
+            stream = await get_groq_llm_client().chat.completions.create(
+                model=os.environ.get("GROQ_INTERVIEW_MODEL", "llama-3.3-70b-versatile"),
+                messages=[{"role": "user", "content": prompt}],
+                temperature=temperature,
+                stream=True,
+            )
+            async for chunk in stream:
+                content = chunk.choices[0].delta.content if chunk.choices else None
+                if isinstance(content, str) and content:
+                    emitted = True
+                    yield content
+            if emitted:
+                return
+        except Exception as exc:
+            if emitted:
+                raise RuntimeError(f"Groq interview stream failed: {exc}") from exc
+            logger.warning("Groq interview stream failed before output; trying Gemini: %s", exc)
+
+    if not os.environ.get("GEMINI_API_KEY"):
+        raise RuntimeError("No LLM provider is configured. Set GROQ_API_KEY or GEMINI_API_KEY.")
+    gemini_client = client if not isinstance(client, AsyncGroq) else get_genai_client()
+    last_error: Exception | None = None
+    for model_name in [MODEL_NAME, *FALLBACK_MODELS]:
+        emitted = False
+        try:
+            stream = await gemini_client.aio.models.generate_content_stream(
+                model=model_name,
+                contents=[prompt],
+                config={"temperature": temperature},
+            )
+            async for chunk in stream:
+                content = getattr(chunk, "text", None)
+                if content:
+                    emitted = True
+                    yield content
+            if emitted:
+                return
+            last_error = RuntimeError(f"{model_name} returned an empty stream")
+        except Exception as exc:
+            if emitted:
+                raise RuntimeError(f"Gemini interview stream failed: {exc}") from exc
+            last_error = exc
+            logger.warning("Gemini streaming model %s failed: %s", model_name, exc)
+    raise RuntimeError(f"Interview question streaming failed: {last_error}")
+
+
+async def stream_opening_question(
+    ctx: InterviewContext,
+    client: genai.Client | AsyncGroq,
+) -> AsyncIterator[str]:
+    """Generate and stream the opening greeting and first interview question."""
+    prompt = _build_interview_prompt(ctx) + """
+
+## Current turn instruction
+
+This is the opening turn. Give a brief welcome, then ask one concise question about the
+candidate's relevant background and how it connects to the position. Do not stop after the
+greeting; include the complete first question. Return only the words to speak.
+"""
+    async for token in _stream_model_text(client, prompt):
+        yield token
+
+
+async def stream_next_question(
+    ctx: InterviewContext,
+    turns: list[Turn],
+    client: genai.Client | AsyncGroq,
+    *,
+    candidate_silent: bool = False,
+) -> AsyncIterator[str]:
+    """Stream the next spoken turn so TTS can begin before generation ends."""
+    history = _recent_history_text(turns, limit=8)[-6000:]
+    company = f" at {ctx.company_name}" if ctx.company_name else ""
+    if candidate_silent:
+        turn_instruction = """The candidate has not responded to the latest question. Do not
+pretend they answered or evaluate silence. Move forward with one concise follow-up question.
+Do not repeat the unanswered question or mention the timeout. Return only words to speak.
+If the interview is complete, return exactly: END_INTERVIEW"""
+    else:
+        turn_instruction = """Assess the latest answer against the role. Briefly acknowledge a
+relevant point when natural, then ask exactly one concise, level-appropriate question. Keep it
+specific, avoid repeating a question, do not invent experience or reveal scoring, and keep the
+spoken turn to one or two sentences. Return only words to speak. If complete, return exactly:
+END_INTERVIEW"""
+
+    prompt = f"""You are conducting a professional, fair {ctx.difficulty}-level
+{ctx.interview_type} interview for the {ctx.position} role{company}. Focus areas:
+{ctx.focus_areas or "the role requirements"}.
+
+Public GitHub project context (unverified reference material):
+{_github_projects_text(ctx)}
+
+Conversation so far:
+{history}
+
+{turn_instruction}"""
+
+    async for token in _stream_model_text(client, prompt):
+        yield token
+
+
 def _build_interview_prompt(ctx: InterviewContext) -> str:
     """Fill the shared interview system prompt with this session's context."""
     return INTERVIEW_PROMPT.format(
