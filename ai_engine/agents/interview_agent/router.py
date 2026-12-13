@@ -1,41 +1,24 @@
-"""AI interview session carried over the internal Node-to-Python WebSocket."""
+"""FastAPI WebSocket entrypoint for the Pipecat-backed interview session."""
 
 import asyncio
 import json
 import logging
-import os
-import time
 
 from fastapi import APIRouter, WebSocket
+from pipecat.frames.frames import InputAudioRawFrame, LLMMessagesAppendFrame
+from pipecat.workers.runner import WorkerRunner
 
 from ai_engine.tools.github_tool import fetch_github_user_repos
-from .brain import (
-    generate_next_question,
-    generate_opening_question,
-    get_genai_client,
-    get_groq_llm_client,
-)
+from .pipecat_pipeline import create_interview_pipeline
+from .runtime_config import NO_RESPONSE_TIMEOUT_SECONDS, receive_init
 from .schema import (
     FrameType,
-    InterviewPlan,
     GitHubProjectContext,
     ServerEvent,
-    SessionState,
     unpack_binary_frame,
     unpack_opus_audio_frame,
 )
-from .session import LiveSession
-from .speech import OpusPcmDecoder, get_groq_client
-from .playback import InterviewSpeaker
-from .runtime_config import (
-    MIN_STOP_BYTES,
-    MIN_TURN_BYTES,
-    NO_RESPONSE_TIMEOUT_SECONDS,
-    VAD_MODEL_PATH,
-    process_rss_mb,
-    receive_init,
-)
-from .transcription import InterviewTranscriber
+from .speech import OpusPcmDecoder
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -43,25 +26,50 @@ router = APIRouter()
 
 @router.websocket("/interview/ws/{session_id}")
 async def interview_ws(websocket: WebSocket, session_id: str):
-    # Node already authenticated the user and loaded the session.
+    """Bridge existing Node/WebRTC messages into a per-session Pipecat worker."""
     await websocket.accept()
-
     context = await receive_init(websocket)
     if context is None:
-        logger.warning("Session %s: missing or invalid init message", session_id)
+        logger.warning("Session %s: missing or invalid interview init message", session_id)
         await websocket.close(code=4400)
         return
 
     outgoing_lock = asyncio.Lock()
+    ended = asyncio.Event()
+    state = {"turn_index": 0, "no_response_deadline": None}
 
-    async def send_event(**kwargs):
+    async def send_event(**event_fields):
+        event = ServerEvent(**event_fields).model_dump(exclude_none=True)
         async with outgoing_lock:
-            await websocket.send_json(ServerEvent(**kwargs).model_dump(exclude_none=True))
+            await websocket.send_json(event)
 
-    await send_event(type="state_change", state=SessionState.PREPARING)
+    async def send_audio(payload: bytes):
+        async with outgoing_lock:
+            await websocket.send_bytes(payload)
+
+    async def record_turn(role: str, text: str):
+        text = text.strip()
+        if not text:
+            return
+        async with outgoing_lock:
+            await websocket.send_json(
+                {
+                    "type": "persist_turn",
+                    "idx": state["turn_index"],
+                    "role": role,
+                    "text": text,
+                }
+            )
+            state["turn_index"] += 1
+
+    def on_user_speech():
+        state["no_response_deadline"] = None
+
+    await send_event(type="state_change", state="preparing")
+
     if context.githubUsername.strip():
         try:
-            github_projects = await asyncio.wait_for(
+            projects = await asyncio.wait_for(
                 fetch_github_user_repos(
                     context.githubUsername,
                     max_repos=3,
@@ -72,226 +80,131 @@ async def interview_ws(websocket: WebSocket, session_id: str):
             context = context.model_copy(
                 update={
                     "github_projects": [
-                        GitHubProjectContext.model_validate(project)
-                        for project in github_projects
+                        GitHubProjectContext.model_validate(project) for project in projects
                     ]
                 }
             )
             logger.info(
-                "Session %s: fetched %d public GitHub project contexts",
+                "Session %s: loaded %d GitHub project context(s) for Pipecat",
                 session_id,
-                len(github_projects),
+                len(projects),
             )
         except Exception as exc:
-            logger.warning(
-                "Session %s: GitHub project lookup failed; continuing without it: %s",
-                session_id,
-                exc,
-            )
+            logger.warning("Session %s: GitHub lookup failed: %s", session_id, exc)
 
     try:
-        if os.environ.get("GROQ_API_KEY"):
-            llm_client = get_groq_llm_client()
-        else:
-            llm_client = get_genai_client()
-        groq_client = get_groq_client()
-    except RuntimeError as e:
-        logger.error("Session %s: could not prepare interview: %s", session_id, e)
-        await send_event(type="error", detail="Could not prepare the interview. Please try again.")
+        worker, _output_observer, user_aggregator = create_interview_pipeline(
+            context,
+            send_event=send_event,
+            send_audio=send_audio,
+            record_turn=record_turn,
+            on_user_speech=on_user_speech,
+        )
+    except Exception as exc:
+        logger.exception("Session %s: could not initialize Pipecat interview pipeline", session_id)
+        await send_event(
+            type="error",
+            detail="The interviewer could not start. Please try again in a moment.",
+        )
         await websocket.close(code=4500)
         return
 
-    opus_decoder = OpusPcmDecoder()
-    await send_event(
-        type="audio_processing",
-        server_denoising=opus_decoder.denoising_enabled,
-    )
+    pipeline_started = asyncio.Event()
 
-    rss_before_vad = process_rss_mb()
-    logger.info(
-        "Session %s: initializing interview VAD (process_rss_mb=%s)",
-        session_id,
-        rss_before_vad if rss_before_vad is not None else "unavailable",
-    )
-    live = LiveSession(
-        session_id,
-        InterviewPlan(
-            role="dynamic-interview-agent",
-            difficulty=context.difficulty,
-            estimated_minutes=context.duration_minutes,
-            questions=[],
-            opening_line="",
-            closing_line="",
-        ),
-        VAD_MODEL_PATH,
-    )
-    rss_after_vad = process_rss_mb()
-    logger.info(
-        "Session %s: interview VAD initialized (process_rss_mb=%s)",
-        session_id,
-        rss_after_vad if rss_after_vad is not None else "unavailable",
-    )
+    @worker.event_handler("on_pipeline_started")
+    async def on_pipeline_started(_worker, _frame):
+        pipeline_started.set()
+        logger.info("Session %s: Pipecat interview pipeline is ready", session_id)
+
+    @worker.event_handler("on_pipeline_error")
+    async def on_pipeline_error(_worker, frame):
+        logger.error("Session %s: Pipecat processor error: %s", session_id, frame.error)
+        await send_event(
+            type="error",
+            detail="The interview service hit a temporary issue. Please end this session and try again.",
+        )
+
+    runner = WorkerRunner(handle_sigint=False)
+    await runner.add_workers(worker)
+    runner_task = asyncio.create_task(runner.run(), name=f"pipecat-interview-{session_id}")
+    decoder = None
     duration_seconds = context.duration_minutes * 60
-    duration_deadline = asyncio.get_running_loop().time() + duration_seconds
-    duration_expired = asyncio.Event()
+    deadline = asyncio.get_running_loop().time() + duration_seconds
+    last_timer_value = -1
+    last_audio_processing_state = False
 
-    async def interview_duration_timer():
-        while live.state != SessionState.ENDED:
-            remaining = max(
-                0,
-                int(duration_deadline - asyncio.get_running_loop().time() + 0.999),
-            )
-            await send_event(
-                type="timer",
-                remaining_seconds=remaining,
-                duration_seconds=duration_seconds,
-            )
-            if remaining == 0:
-                duration_expired.set()
-                live.state = SessionState.ENDED
-                await send_event(type="ended", reason="duration_elapsed")
-                try:
-                    await websocket.close()
-                except Exception:
-                    pass
-                return
-            await asyncio.sleep(min(1, remaining))
-
-    duration_task = asyncio.create_task(interview_duration_timer())
-
-    async def record(role: str, text: str):
-        live.add_turn(role, text)
-        async with outgoing_lock:
-            await websocket.send_json(
-                {"type": "persist_turn", "idx": len(live.turns) - 1, "role": role, "text": text}
-            )
-
-    no_response_deadline: float | None = None
-
-    async def back_to_listening():
-        nonlocal no_response_deadline
-        live.reset_for_next_turn()
-        no_response_deadline = asyncio.get_running_loop().time() + NO_RESPONSE_TIMEOUT_SECONDS
-        await send_event(type="state_change", state=SessionState.LISTENING)
-
-    queued_messages: asyncio.Queue[dict] = asyncio.Queue()
-
-    async def next_message():
-        if not queued_messages.empty():
-            return await queued_messages.get()
-        return await websocket.receive()
-
-    transcriber = InterviewTranscriber(session_id, live, groq_client, send_event)
-    speaker = InterviewSpeaker(
-        session_id,
-        websocket,
-        live,
-        outgoing_lock,
-        duration_expired,
-        send_event,
-        record,
-    )
-
-    async def finish_on_stop():
-        live.state = SessionState.THINKING
-        await transcriber.cancel_partial_request()
-        pending = live.has_pending_speech()
-        utterance = live.get_and_reset_utterance_audio()
-        if pending and len(utterance) >= MIN_STOP_BYTES:
-            try:
-                text = await transcriber.transcribe(utterance)
-            except RuntimeError:
-                text = ""
-                await send_event(type="error", detail="Could not transcribe the final audio.")
-            if text:
-                await record("user", text)
-                await send_event(type="transcript", text=text, is_final=True)
-
-        live.state = SessionState.ENDED
-        await send_event(type="ended")
-
-    async def advance_after_no_response() -> str:
-        nonlocal no_response_deadline
-        no_response_deadline = None
-        live.state = SessionState.THINKING
-        await send_event(type="state_change", state=SessionState.THINKING)
-        logger.info(
-            "Session %s: no candidate speech for %.1f seconds; generating follow-up",
-            session_id,
-            NO_RESPONSE_TIMEOUT_SECONDS,
-        )
-
-        started_at = time.perf_counter()
-        next_question = await generate_next_question(
-            context,
-            live.turns,
-            llm_client,
-            candidate_silent=True,
-        )
-        logger.info(
-            "Session %s: no-response follow-up generation completed in %.0f ms",
-            session_id,
-            (time.perf_counter() - started_at) * 1000,
-        )
-        if duration_expired.is_set():
-            return "stop"
-        if not next_question or next_question.strip() == "END_INTERVIEW":
-            live.state = SessionState.ENDED
-            await send_event(type="ended")
-            return "ended"
-        return await speaker.speak(next_question)
-
-    async def resume_after_no_response() -> bool:
-        result = await advance_after_no_response()
-        if result == "stop":
-            if not duration_expired.is_set():
-                await finish_on_stop()
-            return False
-        return result not in ("disconnect", "ended")
-
-    partial_task = asyncio.create_task(transcriber.partial_transcription_loop())
     try:
-        opening_question = await generate_opening_question(context, llm_client)
-        if duration_expired.is_set():
-            return
-        opening_result = await speaker.speak(opening_question)
-        if opening_result == "stop":
-            await finish_on_stop()
-            return
-        if opening_result == "disconnect":
-            return
+        await asyncio.wait_for(pipeline_started.wait(), timeout=30.0)
+        decoder = OpusPcmDecoder()
+        last_audio_processing_state = decoder.denoising_enabled
+        await send_event(
+            type="audio_processing",
+            server_denoising=decoder.denoising_enabled,
+        )
+        await send_event(type="state_change", state="thinking")
+        await user_aggregator.queue_frame(
+            LLMMessagesAppendFrame(
+                [
+                    {
+                        "role": "user",
+                        "content": (
+                            "Start the interview now. Briefly welcome the candidate, then ask "
+                            "one concise opening question. The candidate has not answered yet."
+                        ),
+                    }
+                ],
+                run_llm=True,
+            )
+        )
 
-        while True:
-            message = None
-            if (
-                live.state == SessionState.LISTENING
-                and not live.has_pending_speech()
-                and no_response_deadline is not None
-            ):
-                remaining = no_response_deadline - asyncio.get_running_loop().time()
-                try:
-                    # Keep waiting for mic packets, but also fire the no-response
-                    # timeout if the browser/network sends no packets during silence.
-                    message = await asyncio.wait_for(
-                        next_message(), timeout=max(remaining, 0.05)
-                    )
-                except asyncio.TimeoutError:
-                    message = None
-            else:
-                message = await next_message()
+        while not ended.is_set():
+            remaining = max(0, int(deadline - asyncio.get_running_loop().time() + 0.999))
+            if remaining == 0:
+                await send_event(type="ended", reason="duration_elapsed")
+                ended.set()
+                break
+            if remaining != last_timer_value:
+                await send_event(
+                    type="timer",
+                    remaining_seconds=remaining,
+                    duration_seconds=duration_seconds,
+                )
+                last_timer_value = remaining
+
+            timeout = min(1.0, remaining)
+            try:
+                message = await asyncio.wait_for(websocket.receive(), timeout=timeout)
+            except asyncio.TimeoutError:
+                message = None
 
             if message is None:
+                no_response_deadline = state["no_response_deadline"]
                 if (
-                    live.state == SessionState.LISTENING
-                    and not live.has_pending_speech()
-                    and no_response_deadline is not None
+                    no_response_deadline is not None
                     and asyncio.get_running_loop().time() >= no_response_deadline
                 ):
-                    if not await resume_after_no_response():
-                        break
+                    state["no_response_deadline"] = None
+                    await send_event(type="state_change", state="thinking")
+                    await user_aggregator.queue_frame(
+                        LLMMessagesAppendFrame(
+                            [
+                                {
+                                    "role": "user",
+                                    "content": (
+                                        "The candidate did not answer the last question. Do not "
+                                        "pretend they answered or mention the silence. Ask one "
+                                        "brief, relevant follow-up question and continue."
+                                    ),
+                                }
+                            ],
+                            run_llm=True,
+                        )
+                    )
                 continue
 
             if message["type"] == "websocket.disconnect":
+                logger.info("Session %s: bridge disconnected", session_id)
+                ended.set()
                 break
 
             if message.get("text") is not None:
@@ -299,162 +212,83 @@ async def interview_ws(websocket: WebSocket, session_id: str):
                     control = json.loads(message["text"])
                 except json.JSONDecodeError:
                     continue
-                if isinstance(control, dict):
-                    if control.get("type") == "stop":
-                        await finish_on_stop()
-                        break
-                    if (
-                        control.get("type") == "agent_playback_complete"
-                        and speaker.awaiting_playback_complete
-                        and live.state == SessionState.SPEAKING
-                    ):
-                        speaker.awaiting_playback_complete = False
-                        await back_to_listening()
+                if not isinstance(control, dict):
+                    continue
+
+                if control.get("type") == "stop":
+                    await send_event(type="ended", reason="user_stopped")
+                    ended.set()
+                    break
+                if control.get("type") == "agent_playback_complete":
+                    await send_event(type="state_change", state="listening")
+                    state["no_response_deadline"] = (
+                        asyncio.get_running_loop().time() + NO_RESPONSE_TIMEOUT_SECONDS
+                    )
                 continue
 
             raw = message.get("bytes")
-            if raw is None:
+            if raw is None or decoder is None:
                 continue
             try:
                 frame_type, payload = unpack_binary_frame(raw)
             except ValueError:
-                logger.warning("Session %s: invalid binary frame received from browser", session_id)
+                logger.warning("Session %s: ignored invalid incoming binary frame", session_id)
                 continue
 
-            denoising_was_enabled = opus_decoder.denoising_enabled
-            if frame_type == FrameType.AUDIO_IN:
-                pcm_chunks = opus_decoder.denoise_pcm(payload)
-            elif frame_type == FrameType.OPUS_AUDIO_IN:
+            if frame_type == FrameType.OPUS_AUDIO_IN:
                 try:
                     sequence, timestamp, opus_payload = unpack_opus_audio_frame(payload)
-                    pcm_chunks = opus_decoder.decode(opus_payload, sequence, timestamp)
+                    pcm_chunks = decoder.decode(opus_payload, sequence, timestamp)
                 except Exception:
-                    logger.exception("Session %s: failed to decode a WebRTC Opus packet", session_id)
+                    logger.exception("Session %s: Opus packet decode failed", session_id)
                     continue
+            elif frame_type == FrameType.AUDIO_IN:
+                pcm_chunks = decoder.denoise_pcm(payload)
             else:
                 continue
 
-            if denoising_was_enabled and not opus_decoder.denoising_enabled:
+            if last_audio_processing_state and not decoder.denoising_enabled:
                 await send_event(type="audio_processing", server_denoising=False)
+                last_audio_processing_state = False
 
-            logger.info(
-                "Session %s: received browser audio packet bytes=%d",
-                session_id,
-                len(payload),
-            )
+            for pcm in pcm_chunks:
+                if pcm:
+                    await worker.queue_frame(
+                        InputAudioRawFrame(audio=pcm, sample_rate=16000, num_channels=1)
+                    )
 
-            turn_ended = False
-            for pcm_chunk in pcm_chunks:
-                if live.feed_audio(pcm_chunk):
-                    turn_ended = True
-                    break
-
-            if live.has_pending_speech():
-                no_response_deadline = None
-
-            if not turn_ended:
-                if (
-                    live.state == SessionState.LISTENING
-                    and no_response_deadline is not None
-                    and asyncio.get_running_loop().time() >= no_response_deadline
-                ):
-                    if not await resume_after_no_response():
-                        break
-                continue
-
-            await transcriber.cancel_partial_request()
-            await send_event(type="state_change", state=SessionState.THINKING)
-            utterance = live.get_and_reset_utterance_audio()
-
-            if len(utterance) < MIN_TURN_BYTES:
-                logger.info(
-                    "Session %s: ignored short candidate turn (%d bytes; need %d)",
-                    session_id,
-                    len(utterance),
-                    MIN_TURN_BYTES,
-                )
-                await send_event(type="error", detail="That answer was too short to transcribe. Please answer again.")
-                retry_result = await speaker.speak("I didn't catch enough of that answer. Could you please repeat it?")
-                if retry_result == "stop":
-                    await finish_on_stop()
-                    break
-                if retry_result == "disconnect":
-                    break
-                continue
-
-            try:
-                user_text = await transcriber.transcribe(utterance)
-            except RuntimeError:
-                logger.exception("Session %s: candidate transcription request failed", session_id)
-                await send_event(type="error", detail="Speech transcription failed. Please try your answer again.")
-                retry_result = await speaker.speak(
-                    "I had trouble transcribing that answer. Could you please repeat it?"
-                )
-                if retry_result == "stop":
-                    await finish_on_stop()
-                    break
-                if retry_result == "disconnect":
-                    break
-                continue
-
-            if duration_expired.is_set():
-                break
-
-            if not user_text:
-                logger.info("Session %s: transcription returned no text", session_id)
-                await send_event(type="error", detail="I couldn't make out that answer. Please repeat it, a little closer to the microphone if possible.")
-                retry_result = await speaker.speak(
-                    "I couldn't make out your answer. Could you repeat it, a little closer to the microphone?"
-                )
-                if retry_result == "stop":
-                    await finish_on_stop()
-                    break
-                if retry_result == "disconnect":
-                    break
-                continue
-
-            logger.info("Session %s: transcribed user speech: %s", session_id, user_text)
-            await record("user", user_text)
-            await send_event(type="transcript", text=user_text, is_final=True)
-
-            llm_started_at = time.perf_counter()
-            next_question = await generate_next_question(context, live.turns, llm_client)
-            if duration_expired.is_set():
-                break
-            logger.info(
-                "Session %s: next-question generation completed in %.0f ms",
-                session_id,
-                (time.perf_counter() - llm_started_at) * 1000,
-            )
-            if not next_question or next_question.strip() == "END_INTERVIEW":
-                live.state = SessionState.ENDED
-                await send_event(type="ended")
-                break
-
-            speech_result = await speaker.speak(next_question)
-            if speech_result == "stop":
-                await finish_on_stop()
-                break
-            if speech_result == "disconnect":
-                break
-
+    except asyncio.TimeoutError:
+        logger.error("Session %s: Pipecat pipeline did not start before timeout", session_id)
+        await send_event(
+            type="error",
+            detail="The interview service took too long to start. Please try again.",
+        )
     except Exception:
-        if not duration_expired.is_set():
-            logger.exception("Live session %s crashed", session_id)
-            try:
-                await send_event(type="error", detail="Internal error, ending session.")
-            except Exception:
-                pass
+        logger.exception("Session %s: Pipecat interview session failed", session_id)
+        try:
+            await send_event(
+                type="error",
+                detail="The interview connection ended unexpectedly. Please try again.",
+            )
+        except Exception:
+            pass
     finally:
-        opus_decoder.close()
-        if not duration_task.done():
-            duration_task.cancel()
-        if partial_task and not partial_task.done():
-            partial_task.cancel()
-        await transcriber.cancel_partial_request()
-        if partial_task:
-            await asyncio.gather(partial_task, return_exceptions=True)
-        await asyncio.gather(duration_task, return_exceptions=True)
+        ended.set()
+        if decoder is not None:
+            decoder.close()
+        if not worker.has_finished():
+            try:
+                await worker.cancel(reason="interview session ended")
+            except Exception:
+                logger.debug("Session %s: worker cancellation cleanup failed", session_id, exc_info=True)
+        if not runner_task.done():
+            try:
+                await asyncio.wait_for(runner_task, timeout=10.0)
+            except asyncio.TimeoutError:
+                runner_task.cancel()
+                await asyncio.gather(runner_task, return_exceptions=True)
+            except Exception:
+                logger.debug("Session %s: worker runner ended with an error", session_id, exc_info=True)
         try:
             await websocket.close()
         except Exception:
