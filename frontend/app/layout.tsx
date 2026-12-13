@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import Image from "next/image";
 import { Geist } from "next/font/google";
-import { ExternalLink } from "lucide-react";
+import { ExternalLink, FileUser } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { SiteNav } from "@/components/navigation/SiteNav";
 import { Toaster } from "@/components/ui/sonner";
@@ -14,11 +13,6 @@ const geist = Geist({ subsets: ["latin"], variable: "--font-sans" });
 export const metadata: Metadata = {
   title: "AgentCV | Career tools",
   description: "Tailor your resume and practice interviews with AgentCV.",
-  icons: {
-    icon: "/agentcv-mark.svg",
-    shortcut: "/agentcv-mark.svg",
-    apple: "/agentcv-mark.svg",
-  },
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
@@ -30,9 +24,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             <header className="sticky top-0 z-40 border-b bg-background/90 backdrop-blur-xl">
               <nav className="mx-auto flex h-16 w-full max-w-7xl items-center justify-between gap-4 px-4 sm:px-6">
                 <div className="group relative">
-                  <Link href="/" aria-label="AgentCV home" className="flex items-center gap-2.5 font-semibold tracking-tight">
-                    <Image src="/agentcv-mark.svg" alt="" width={36} height={36} priority />
-                    <span className="text-lg">Agent<span className="text-primary">CV</span></span>
+                  <Link href="/" className="flex items-center gap-2.5 font-semibold tracking-tight">
+                    <span className="flex size-9 items-center justify-center rounded-xl bg-primary text-primary-foreground">
+                      <FileUser className="size-5" />
+                    </span>
+                    <span>AgentCV</span>
                   </Link>
                   <div className="absolute left-1/2 top-full z-50 hidden -translate-x-1/2 pt-2 group-hover:block group-focus-within:block">
                     <div className="animate-in fade-in-0 zoom-in-95 flex items-center gap-2 rounded-full border bg-background/95 p-1.5 shadow-lg backdrop-blur duration-200">
