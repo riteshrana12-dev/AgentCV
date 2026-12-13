@@ -1,5 +1,11 @@
 export type InterviewEvent =
   | {
+      type: "barge_in";
+    }
+  | {
+      type: "agent_audio_final";
+    }
+  | {
       type: "audio_processing";
       echoCancellation?: boolean | null;
       noiseSuppression?: boolean | null;
