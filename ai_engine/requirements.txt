@@ -44,13 +44,11 @@ filetype==1.2.0
 flatbuffers==25.12.19
 frozenlist==1.8.0
 fsspec==2026.9.0
-google-ai-generativelanguage==0.6.15
 google-api-core==2.33.0
 google-api-python-client==2.200.0
 google-auth==2.57.0
 google-auth-httplib2==0.4.2
 google-genai==3.6.1
-google-generativeai==0.8.6
 googleapis-common-protos==1.75.0
 greenlet==3.5.5
 groq==1.7.0
@@ -127,7 +125,7 @@ postgrest==2.31.0
 preshed==3.0.13
 propcache==0.5.2
 proto-plus==1.28.2
-protobuf==5.29.6
+protobuf==6.33.6
 psutil==7.2.2
 pyasn1==0.6.4
 pyasn1_modules==0.4.2
