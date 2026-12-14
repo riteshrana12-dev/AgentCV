@@ -49,8 +49,6 @@ google-api-core==2.33.0
 google-api-python-client==2.200.0
 google-auth==2.57.0
 google-auth-httplib2==0.4.2
-google-cloud-speech==2.41.0
-google-cloud-texttospeech==2.38.0
 google-genai==3.6.1
 google-generativeai==0.8.6
 googleapis-common-protos==1.75.0
@@ -129,11 +127,10 @@ postgrest==2.31.0
 preshed==3.0.13
 propcache==0.5.2
 proto-plus==1.28.2
-protobuf==6.33.6
+protobuf==5.29.6
 psutil==7.2.2
 pyasn1==0.6.4
 pyasn1_modules==0.4.2
-PyAudio==0.2.14
 pycparser==3.0
 pydantic==2.13.4
 pydantic-extra-types==2.11.1
