@@ -31,7 +31,7 @@ export default function SignUp() {
   async function handleSubmit(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (new TextEncoder().encode(password).byteLength > 72) {
-      setError("Password must be no more than 72 UTF-8 bytes.");
+      setError("That password is too long. Please use a shorter password.");
       return;
     }
     setLoading(true);
@@ -97,7 +97,7 @@ export default function SignUp() {
                 required
               />
               <p id="signup-password-hint" className="text-xs text-muted-foreground">
-                Use at least 8 characters. Passwords are limited to 72 UTF-8 bytes.
+                Use at least 8 characters and choose a password you can remember.
               </p>
             </div>
             {error && (
