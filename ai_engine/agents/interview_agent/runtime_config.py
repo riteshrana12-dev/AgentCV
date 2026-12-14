@@ -21,7 +21,6 @@ INTERIM_AUDIO_STEP_BYTES = 32_000  # refresh after each additional second
 SAMPLE_RATE = 16000
 MIN_TURN_BYTES = int(SAMPLE_RATE * 2 * 0.6)  # ignore turns shorter than 0.6s
 MIN_STOP_BYTES = int(SAMPLE_RATE * 2 * 0.3)  # ignore a final clip shorter than 0.3s
-STT_PROMPT = "Job interview. Technical terms: Node.js, FastAPI, WebSocket, React, Redis, Postgres, Docker."
 
 
 def process_rss_mb() -> float | None:
