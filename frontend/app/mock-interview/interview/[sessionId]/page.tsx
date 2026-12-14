@@ -77,7 +77,7 @@ function getUserFacingInterviewError(detail: string) {
 function statusLabel(status: string) {
   if (status === "preparing") return "Getting ready";
   if (status === "listening") return "Your turn";
-  if (status === "thinking") return "Preparing the next question";
+  if (status === "thinking") return "Preparing question";
   if (status === "speaking") return "Interviewer speaking";
   if (status === "Interview ended") return status;
   return status;
@@ -113,8 +113,7 @@ export default function MockInterview() {
   const [capturing, setCapturing] = useState(false);
   const [candidateTranscript, setCandidateTranscript] = useState<string[]>([]);
   const [candidateDraft, setCandidateDraft] = useState("");
-  const pendingCandidateTextRef = useRef("");
-  const candidateTranscriptTimerRef = useRef<number | null>(null);
+  const candidateDraftRef = useRef("");
   const [agentTranscript, setAgentTranscript] = useState<string[]>([]);
   const [agentAudioPlaying, setAgentAudioPlaying] = useState(false);
   const [audioProcessing, setAudioProcessing] = useState<{
@@ -138,43 +137,13 @@ export default function MockInterview() {
   const params = useParams();
   const sessionId = params.sessionId as string;
 
-  const flushPendingCandidateTranscript = useCallback(() => {
-    if (candidateTranscriptTimerRef.current !== null) {
-      window.clearTimeout(candidateTranscriptTimerRef.current);
-      candidateTranscriptTimerRef.current = null;
-    }
-
-    const text = pendingCandidateTextRef.current.trim();
-    pendingCandidateTextRef.current = "";
+  const commitCandidateTurn = useCallback((text: string) => {
+    const completedText = text.trim();
+    candidateDraftRef.current = "";
     setCandidateDraft("");
-    if (text) setCandidateTranscript((current) => [...current, text]);
-  }, []);
-
-  const queueCandidateTranscriptFragment = useCallback(
-    (text: string) => {
-      pendingCandidateTextRef.current = joinTranscriptFragments(
-        pendingCandidateTextRef.current,
-        text,
-      );
-      setCandidateDraft(pendingCandidateTextRef.current);
-
-      if (candidateTranscriptTimerRef.current !== null) {
-        window.clearTimeout(candidateTranscriptTimerRef.current);
-      }
-      candidateTranscriptTimerRef.current = window.setTimeout(
-        flushPendingCandidateTranscript,
-        4000,
-      );
-    },
-    [flushPendingCandidateTranscript],
-  );
-
-  useEffect(() => {
-    return () => {
-      if (candidateTranscriptTimerRef.current !== null) {
-        window.clearTimeout(candidateTranscriptTimerRef.current);
-      }
-    };
+    if (completedText) {
+      setCandidateTranscript((current) => [...current, completedText]);
+    }
   }, []);
 
   useEffect(() => {
@@ -206,64 +175,71 @@ export default function MockInterview() {
     };
   }, [sessionId]);
 
-  const handleEvent = useCallback((event: InterviewEvent) => {
-    if (event.type === "audio_processing") {
-      setAudioProcessing((current) => ({
-        echoCancellation:
-          event.echoCancellation !== undefined
-            ? event.echoCancellation
-            : current.echoCancellation,
-        noiseSuppression:
-          event.noiseSuppression !== undefined
-            ? event.noiseSuppression
-            : current.noiseSuppression,
-        autoGainControl:
-          event.autoGainControl !== undefined
-            ? event.autoGainControl
-            : current.autoGainControl,
-        server_denoising:
-          event.server_denoising !== undefined
-            ? event.server_denoising
-            : current.server_denoising,
-      }));
-    } else if (event.type === "agent_audio_activity") {
-      setAgentAudioPlaying(event.playing);
-    } else if (event.type === "transcript") {
-      if (event.is_final) {
-        queueCandidateTranscriptFragment(event.text);
-      } else {
-        setCandidateDraft(event.text);
-      }
-    } else if (event.type === "agent_text") {
-      flushPendingCandidateTranscript();
-      setError("");
-      setAgentTranscript((current) => [...current, event.text]);
-    } else if (event.type === "error") {
-      flushPendingCandidateTranscript();
-      setStatus("Interview issue");
-      setError(getUserFacingInterviewError(event.detail));
-    } else if (event.type === "transport_error") {
-      setError(GENERAL_INTERVIEW_ERROR);
-      setCapturing(false);
-      setStatus("Disconnected");
-    } else if (event.type === "ended") {
-      flushPendingCandidateTranscript();
-      setCapturing(false);
-      setAgentAudioPlaying(false);
-      setEndReason(event.reason ?? "completed");
-      setStatus("Interview ended");
-    } else if (event.type === "timer") {
-      setRemainingSeconds(event.remaining_seconds);
-      setDurationSeconds(event.duration_seconds);
-    } else if (event.type === "state_change") {
-      setStatus(event.state);
-      if (event.state === "ended") {
+  const handleEvent = useCallback(
+    (event: InterviewEvent) => {
+      if (event.type === "audio_processing") {
+        setAudioProcessing((current) => ({
+          echoCancellation:
+            event.echoCancellation !== undefined
+              ? event.echoCancellation
+              : current.echoCancellation,
+          noiseSuppression:
+            event.noiseSuppression !== undefined
+              ? event.noiseSuppression
+              : current.noiseSuppression,
+          autoGainControl:
+            event.autoGainControl !== undefined
+              ? event.autoGainControl
+              : current.autoGainControl,
+          server_denoising:
+            event.server_denoising !== undefined
+              ? event.server_denoising
+              : current.server_denoising,
+        }));
+      } else if (event.type === "agent_audio_activity") {
+        setAgentAudioPlaying(event.playing);
+      } else if (event.type === "transcript") {
+        if (event.is_final) {
+          // The backend sends a final event once Pipecat has closed the entire
+          // candidate turn, not once per Whisper segment.
+          commitCandidateTurn(event.text);
+        } else {
+          candidateDraftRef.current = joinTranscriptFragments(
+            candidateDraftRef.current,
+            event.text,
+          );
+          setCandidateDraft(candidateDraftRef.current);
+        }
+      } else if (event.type === "agent_text") {
+        setError("");
+        setAgentTranscript((current) => [...current, event.text]);
+      } else if (event.type === "error") {
+        setStatus("Interview issue");
+        setError(getUserFacingInterviewError(event.detail));
+      } else if (event.type === "transport_error") {
+        setError(GENERAL_INTERVIEW_ERROR);
+        setCapturing(false);
+        setStatus("Disconnected");
+      } else if (event.type === "ended") {
+        commitCandidateTurn(candidateDraftRef.current);
         setCapturing(false);
         setAgentAudioPlaying(false);
+        setEndReason(event.reason ?? "completed");
         setStatus("Interview ended");
+      } else if (event.type === "timer") {
+        setRemainingSeconds(event.remaining_seconds);
+        setDurationSeconds(event.duration_seconds);
+      } else if (event.type === "state_change") {
+        setStatus(event.state);
+        if (event.state === "ended") {
+          setCapturing(false);
+          setAgentAudioPlaying(false);
+          setStatus("Interview ended");
+        }
       }
-    }
-  }, [flushPendingCandidateTranscript, queueCandidateTranscriptFragment]);
+    },
+    [commitCandidateTurn],
+  );
 
   const interview = useInterviewAudio(handleEvent);
   const displayedStatus = agentAudioPlaying
@@ -271,13 +247,14 @@ export default function MockInterview() {
     : status === "speaking"
       ? "thinking"
       : status;
-  const interviewerVisualState = displayedStatus === "speaking"
-    ? "speaking"
-    : displayedStatus === "listening"
-      ? "listening"
-      : displayedStatus === "thinking" || displayedStatus === "preparing"
-        ? "thinking"
-        : "idle";
+  const interviewerVisualState =
+    displayedStatus === "speaking"
+      ? "speaking"
+      : displayedStatus === "listening"
+        ? "listening"
+        : displayedStatus === "thinking" || displayedStatus === "preparing"
+          ? "thinking"
+          : "idle";
 
   async function startInterview() {
     setConnecting(true);
@@ -285,11 +262,7 @@ export default function MockInterview() {
     setStatus("Connecting");
     setCandidateTranscript([]);
     setCandidateDraft("");
-    pendingCandidateTextRef.current = "";
-    if (candidateTranscriptTimerRef.current !== null) {
-      window.clearTimeout(candidateTranscriptTimerRef.current);
-      candidateTranscriptTimerRef.current = null;
-    }
+    candidateDraftRef.current = "";
     setAgentTranscript([]);
     setAgentAudioPlaying(false);
     setAudioProcessing({
@@ -416,8 +389,8 @@ export default function MockInterview() {
               Mock interview room
             </h1>
             <p className="text-sm text-muted-foreground">
-              Speak naturally. The microphone is muted while the interviewer
-              speaks.
+              Speak naturally. Your microphone stays active, so you can jump in
+              whenever you have something to add.
             </p>
           </div>
           <Badge
@@ -449,7 +422,9 @@ export default function MockInterview() {
                   </div>
                   <div>
                     <CardTitle className="text-lg">AI interviewer</CardTitle>
-                    <CardDescription>{statusLabel(displayedStatus)}</CardDescription>
+                    <CardDescription>
+                      {statusLabel(displayedStatus)}
+                    </CardDescription>
                   </div>
                 </div>
               </CardHeader>
@@ -581,7 +556,6 @@ export default function MockInterview() {
                 )}
               </CardContent>
             </Card>
-
           </div>
 
           <Card className="min-h-[640px] overflow-hidden">
