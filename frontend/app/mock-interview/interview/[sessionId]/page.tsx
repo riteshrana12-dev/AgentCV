@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { toast } from "sonner";
@@ -83,11 +83,38 @@ function statusLabel(status: string) {
   return status;
 }
 
+function joinTranscriptFragments(current: string, fragment: string) {
+  const incoming = fragment.trim();
+  if (!incoming) return current;
+  if (!current.trim()) return incoming;
+
+  const previousWords = current.trim().split(/\s+/);
+  const nextWords = incoming.split(/\s+/);
+  const maxOverlap = Math.min(12, previousWords.length, nextWords.length);
+  let overlap = 0;
+
+  for (let size = maxOverlap; size > 0; size--) {
+    const previousTail = previousWords.slice(-size).join(" ").toLowerCase();
+    const nextHead = nextWords.slice(0, size).join(" ").toLowerCase();
+    if (previousTail === nextHead) {
+      overlap = size;
+      break;
+    }
+  }
+
+  return [...previousWords, ...nextWords.slice(overlap)]
+    .join(" ")
+    .replace(/\s+([,.;?!:])/g, "$1")
+    .trim();
+}
+
 export default function MockInterview() {
   const [connecting, setConnecting] = useState(false);
   const [capturing, setCapturing] = useState(false);
   const [candidateTranscript, setCandidateTranscript] = useState<string[]>([]);
   const [candidateDraft, setCandidateDraft] = useState("");
+  const pendingCandidateTextRef = useRef("");
+  const candidateTranscriptTimerRef = useRef<number | null>(null);
   const [agentTranscript, setAgentTranscript] = useState<string[]>([]);
   const [agentAudioPlaying, setAgentAudioPlaying] = useState(false);
   const [audioProcessing, setAudioProcessing] = useState<{
@@ -110,6 +137,45 @@ export default function MockInterview() {
   const [welcomeCurtainClosing, setWelcomeCurtainClosing] = useState(false);
   const params = useParams();
   const sessionId = params.sessionId as string;
+
+  const flushPendingCandidateTranscript = useCallback(() => {
+    if (candidateTranscriptTimerRef.current !== null) {
+      window.clearTimeout(candidateTranscriptTimerRef.current);
+      candidateTranscriptTimerRef.current = null;
+    }
+
+    const text = pendingCandidateTextRef.current.trim();
+    pendingCandidateTextRef.current = "";
+    setCandidateDraft("");
+    if (text) setCandidateTranscript((current) => [...current, text]);
+  }, []);
+
+  const queueCandidateTranscriptFragment = useCallback(
+    (text: string) => {
+      pendingCandidateTextRef.current = joinTranscriptFragments(
+        pendingCandidateTextRef.current,
+        text,
+      );
+      setCandidateDraft(pendingCandidateTextRef.current);
+
+      if (candidateTranscriptTimerRef.current !== null) {
+        window.clearTimeout(candidateTranscriptTimerRef.current);
+      }
+      candidateTranscriptTimerRef.current = window.setTimeout(
+        flushPendingCandidateTranscript,
+        4000,
+      );
+    },
+    [flushPendingCandidateTranscript],
+  );
+
+  useEffect(() => {
+    return () => {
+      if (candidateTranscriptTimerRef.current !== null) {
+        window.clearTimeout(candidateTranscriptTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     const readySessionId = sessionStorage.getItem(
@@ -164,22 +230,24 @@ export default function MockInterview() {
       setAgentAudioPlaying(event.playing);
     } else if (event.type === "transcript") {
       if (event.is_final) {
-        setCandidateTranscript((current) => [...current, event.text]);
-        setCandidateDraft("");
+        queueCandidateTranscriptFragment(event.text);
       } else {
         setCandidateDraft(event.text);
       }
     } else if (event.type === "agent_text") {
+      flushPendingCandidateTranscript();
+      setError("");
       setAgentTranscript((current) => [...current, event.text]);
     } else if (event.type === "error") {
-      setCandidateDraft("");
+      flushPendingCandidateTranscript();
+      setStatus("Interview issue");
       setError(getUserFacingInterviewError(event.detail));
     } else if (event.type === "transport_error") {
       setError(GENERAL_INTERVIEW_ERROR);
       setCapturing(false);
       setStatus("Disconnected");
     } else if (event.type === "ended") {
-      setCandidateDraft("");
+      flushPendingCandidateTranscript();
       setCapturing(false);
       setAgentAudioPlaying(false);
       setEndReason(event.reason ?? "completed");
@@ -195,7 +263,7 @@ export default function MockInterview() {
         setStatus("Interview ended");
       }
     }
-  }, []);
+  }, [flushPendingCandidateTranscript, queueCandidateTranscriptFragment]);
 
   const interview = useInterviewAudio(handleEvent);
   const displayedStatus = agentAudioPlaying
@@ -217,6 +285,11 @@ export default function MockInterview() {
     setStatus("Connecting");
     setCandidateTranscript([]);
     setCandidateDraft("");
+    pendingCandidateTextRef.current = "";
+    if (candidateTranscriptTimerRef.current !== null) {
+      window.clearTimeout(candidateTranscriptTimerRef.current);
+      candidateTranscriptTimerRef.current = null;
+    }
     setAgentTranscript([]);
     setAgentAudioPlaying(false);
     setAudioProcessing({
