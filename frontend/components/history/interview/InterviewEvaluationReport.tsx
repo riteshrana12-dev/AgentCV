@@ -91,7 +91,7 @@ type Recommendations = {
 };
 
 export type InterviewEvaluation = {
-  status: "queued" | "processing" | "completed" | "failed";
+  status: "queued" | "processing" | "completed" | "failed" | "cancelled";
   overallScore: Score;
   performanceLevel: string | null;
   executiveSummary: string | null;
