@@ -117,11 +117,25 @@ def get_interview_evaluation_job_status(job_id: str, request: Request):
 
     try:
         job = Job.fetch(job_id, connection=redis_conn)
+    except NoSuchJobError:
+        # RQ removes expired jobs from Redis. Return a terminal state so Node
+        # can close its SSE stream instead of polling a permanent 404.
+        logger.info("Interview evaluation job is no longer in Redis | job_id=%s", job_id)
+        return {
+            "status": "missing",
+            "message": "The evaluation job is no longer available. You can retry the evaluation.",
+        }
+    except RedisError as error:
+        logger.exception("Could not read interview evaluation job from Redis | job_id=%s", job_id)
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="The evaluation queue is temporarily unavailable.",
+        ) from error
     except Exception as error:
         logger.exception("Could not read interview evaluation job | job_id=%s", job_id)
         raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="The interview evaluation job is no longer available.",
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Could not read interview evaluation status.",
         ) from error
 
     if job.origin != queue_interview_evaluation.name:
