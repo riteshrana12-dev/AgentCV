@@ -3,10 +3,14 @@
 import logging
 import os
 import hmac
+import time
 from urllib.parse import urlsplit
 
 from fastapi import APIRouter, HTTPException, Request, status
 from rq.job import Job
+from rq.command import send_stop_job_command
+from rq.exceptions import InvalidJobOperation, NoSuchJobError
+from redis.exceptions import RedisError
 
 from ai_engine.queues.worker import (
     enqueue_interview_evaluation_task,
@@ -173,4 +177,87 @@ def get_interview_evaluation_job_status(job_id: str, request: Request):
             "message": "The worker finished, but the evaluation report was not saved.",
         }
 
+    return {"status": job_status}
+
+
+@router.post("/evaluation-cancel")
+def cancel_interview_evaluation(req: dict, request: Request):
+    """Remove a queued evaluation or ask its worker to stop a running one."""
+    worker_secret = os.getenv("WORKER_SECRET", "")
+    supplied_secret = request.headers.get("x-worker-secret", "")
+    if not worker_secret or not hmac.compare_digest(supplied_secret, worker_secret):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Unauthorized interview evaluation cancellation request.",
+        )
+
+    session_id = req.get("interviewSessionId") if isinstance(req, dict) else None
+    job_id = req.get("jobId") if isinstance(req, dict) else None
+    if not isinstance(session_id, str) or not session_id or not isinstance(job_id, str) or not job_id:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Interview session id and job id are required.",
+        )
+
+    try:
+        job = Job.fetch(job_id, connection=redis_conn)
+    except NoSuchJobError:
+        logger.info("Interview evaluation job already absent | session_id=%s | job_id=%s", session_id, job_id)
+        return {"status": "missing"}
+    except RedisError as error:
+        logger.info("Interview evaluation job missing during cancel | session_id=%s | job_id=%s", session_id, job_id)
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="The evaluation queue is temporarily unavailable.",
+        ) from error
+
+    if job.origin != queue_interview_evaluation.name:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Interview evaluation job was not found.")
+    job_data = job.args[0] if job.args else {}
+    if not isinstance(job_data, dict) or job_data.get("id") != session_id:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Interview evaluation job was not found.")
+
+    raw_status = job.get_status(refresh=True)
+    job_status = getattr(raw_status, "value", str(raw_status))
+    if job_status == "queued":
+        try:
+            job.cancel()
+        except InvalidJobOperation:
+            # The worker may have dequeued it between our status check and cancel.
+            pass
+        latest = Job.fetch(job_id, connection=redis_conn)
+        latest_status_raw = latest.get_status(refresh=True)
+        latest_status = getattr(latest_status_raw, "value", str(latest_status_raw))
+        if latest_status == "started":
+            job_status = "started"
+        elif latest_status in {"canceled", "cancelled", "stopped"}:
+            logger.info("Queued interview evaluation cancelled | session_id=%s | job_id=%s", session_id, job_id)
+            return {"status": "cancelled"}
+        else:
+            return {"status": latest_status}
+
+    if job_status == "started":
+        # RQ can briefly publish `started` before recording the worker name.
+        # Retry that tiny race so an immediate cancel click is not rejected.
+        for attempt in range(10):
+            try:
+                send_stop_job_command(redis_conn, job_id)
+                logger.info("Stop requested for running interview evaluation | session_id=%s | job_id=%s", session_id, job_id)
+                return {"status": "cancellation_requested"}
+            except InvalidJobOperation:
+                latest = Job.fetch(job_id, connection=redis_conn)
+                latest_status_raw = latest.get_status(refresh=True)
+                latest_status = getattr(latest_status_raw, "value", str(latest_status_raw))
+                if latest_status != "started":
+                    if latest_status in {"canceled", "cancelled", "stopped"}:
+                        return {"status": "cancelled"}
+                    return {"status": latest_status}
+                if attempt < 9:
+                    time.sleep(0.1)
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="The worker has not registered this evaluation yet. Please retry shortly.",
+        )
+    if job_status in {"canceled", "cancelled", "stopped"}:
+        return {"status": "cancelled"}
     return {"status": job_status}
