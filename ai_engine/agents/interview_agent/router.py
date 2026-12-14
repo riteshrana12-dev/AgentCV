@@ -10,7 +10,11 @@ from pipecat.workers.runner import WorkerRunner
 
 from ai_engine.tools.github_tool import fetch_github_user_repos
 from .pipecat_pipeline import create_interview_pipeline
-from .runtime_config import NO_RESPONSE_TIMEOUT_SECONDS, receive_init
+from .runtime_config import (
+    NO_RESPONSE_TIMEOUT_GRACE_SECONDS,
+    NO_RESPONSE_TIMEOUT_SECONDS,
+    receive_init,
+)
 from .schema import (
     FrameType,
     GitHubProjectContext,
@@ -63,6 +67,8 @@ async def interview_ws(websocket: WebSocket, session_id: str):
             state["turn_index"] += 1
 
     def on_user_speech():
+        if state["no_response_deadline"] is not None:
+            logger.info("Session %s: candidate speech detected; cancelling silence follow-up", session_id)
         state["no_response_deadline"] = None
 
     await send_event(type="state_change", state="preparing")
@@ -118,6 +124,18 @@ async def interview_ws(websocket: WebSocket, session_id: str):
 
     @worker.event_handler("on_pipeline_error")
     async def on_pipeline_error(_worker, frame):
+        processor_name = type(frame.processor).__name__ if frame.processor else "unknown"
+        if "TTS" in processor_name:
+            # TTS failures are recoverable: the response observer falls back to
+            # browser speech using the text captured before the TTS processor.
+            # Avoid showing a scary error when that fallback can keep the turn alive.
+            logger.warning(
+                "Session %s: TTS processor error (%s); browser speech fallback will be attempted: %s",
+                session_id,
+                processor_name,
+                frame.error,
+            )
+            return
         logger.error("Session %s: Pipecat processor error: %s", session_id, frame.error)
         await send_event(
             type="error",
@@ -158,11 +176,45 @@ async def interview_ws(websocket: WebSocket, session_id: str):
         )
 
         while not ended.is_set():
+            loop = asyncio.get_running_loop()
             remaining = max(0, int(deadline - asyncio.get_running_loop().time() + 0.999))
             if remaining == 0:
                 await send_event(type="ended", reason="duration_elapsed")
                 ended.set()
                 break
+
+            # Check on every loop pass, not only on receive timeout. The browser
+            # continuously sends silent mic packets for VAD/barge-in, so receive()
+            # normally stays active even when the candidate is not speaking.
+            no_response_deadline = state["no_response_deadline"]
+            if (
+                no_response_deadline is not None
+                and loop.time() >= no_response_deadline + NO_RESPONSE_TIMEOUT_GRACE_SECONDS
+            ):
+                state["no_response_deadline"] = None
+                logger.info(
+                    "Session %s: candidate silent for %.1f seconds; queueing next question",
+                    session_id,
+                    NO_RESPONSE_TIMEOUT_SECONDS,
+                )
+                await send_event(type="state_change", state="thinking")
+                await user_aggregator.queue_frame(
+                    LLMMessagesAppendFrame(
+                        [
+                            {
+                                "role": "user",
+                                "content": (
+                                    "The candidate did not answer the last question. Do not "
+                                    "pretend they answered or mention the silence. Ask one "
+                                    "brief, relevant follow-up question and continue."
+                                ),
+                            }
+                        ],
+                        run_llm=True,
+                    )
+                )
+                continue
+
             if remaining != last_timer_value:
                 await send_event(
                     type="timer",
@@ -175,31 +227,6 @@ async def interview_ws(websocket: WebSocket, session_id: str):
             try:
                 message = await asyncio.wait_for(websocket.receive(), timeout=timeout)
             except asyncio.TimeoutError:
-                message = None
-
-            if message is None:
-                no_response_deadline = state["no_response_deadline"]
-                if (
-                    no_response_deadline is not None
-                    and asyncio.get_running_loop().time() >= no_response_deadline
-                ):
-                    state["no_response_deadline"] = None
-                    await send_event(type="state_change", state="thinking")
-                    await user_aggregator.queue_frame(
-                        LLMMessagesAppendFrame(
-                            [
-                                {
-                                    "role": "user",
-                                    "content": (
-                                        "The candidate did not answer the last question. Do not "
-                                        "pretend they answered or mention the silence. Ask one "
-                                        "brief, relevant follow-up question and continue."
-                                    ),
-                                }
-                            ],
-                            run_llm=True,
-                        )
-                    )
                 continue
 
             if message["type"] == "websocket.disconnect":
@@ -220,6 +247,11 @@ async def interview_ws(websocket: WebSocket, session_id: str):
                     ended.set()
                     break
                 if control.get("type") == "agent_playback_complete":
+                    logger.info(
+                        "Session %s: agent playback completed; starting %.1f-second silence timer",
+                        session_id,
+                        NO_RESPONSE_TIMEOUT_SECONDS,
+                    )
                     await send_event(type="state_change", state="listening")
                     state["no_response_deadline"] = (
                         asyncio.get_running_loop().time() + NO_RESPONSE_TIMEOUT_SECONDS
