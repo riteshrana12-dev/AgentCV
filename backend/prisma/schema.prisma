@@ -42,6 +42,7 @@ enum InterviewEvaluationStatus {
   processing
   completed
   failed
+  cancelled
 }
 
 enum InterviewPerformanceLevel {
