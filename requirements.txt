@@ -1,6 +1,7 @@
 agent-detector==1.1.0
+aiofiles==25.1.0
 aiohappyeyeballs==2.7.1
-aiohttp==3.14.3
+aiohttp==3.14.5
 aiosignal==1.4.0
 annotated-doc==0.0.5
 annotated-types==0.8.0
@@ -28,6 +29,8 @@ deprecation==2.1.0
 detect-installer==0.1.0
 distro==1.9.0
 dnspython==2.8.0
+docopt==0.6.2
+docstring_parser==0.18.0
 docx2txt==0.9
 edge-tts==7.2.8
 email-validator==2.3.0
@@ -46,13 +49,15 @@ google-api-core==2.33.0
 google-api-python-client==2.200.0
 google-auth==2.57.0
 google-auth-httplib2==0.4.2
+google-cloud-speech==2.41.0
+google-cloud-texttospeech==2.38.0
 google-genai==3.6.1
 google-generativeai==0.8.6
 googleapis-common-protos==1.75.0
 greenlet==3.5.5
 groq==1.7.0
-grpcio==1.84.0
-grpcio-status==1.71.2
+grpcio==1.86.0
+grpcio-status==1.86.0
 h11==0.16.0
 h2==4.4.1
 hpack==4.2.0
@@ -84,7 +89,10 @@ langgraph-checkpoint==4.3.2
 langgraph-prebuilt==1.1.3
 langgraph-sdk==0.4.14
 langsmith==0.16.5
+loguru==0.7.3
+loudness==0.2.0
 lxml==6.1.2
+Markdown==3.11.4
 markdown-it-py==4.2.0
 MarkupSafe==3.0.3
 mdurl==0.1.2
@@ -92,6 +100,7 @@ mpmath==1.3.0
 multidict==6.7.1
 murmurhash==1.0.15
 networkx==3.7
+num2words==0.5.14
 numpy==2.5.2
 nvidia-cublas==13.4.1.3
 nvidia-cuda-cccl==13.3.5.0.6
@@ -113,13 +122,15 @@ openai==3.62.2
 orjson==3.12.0
 ormsgpack==1.12.2
 packaging==26.3
-pipecat-ai[google,groq,silero]==1.18.0
 pillow==12.3.0
+pipecat-ai==1.18.0
+pipecat-resampler==0.2.0
 postgrest==2.31.0
 preshed==3.0.13
 propcache==0.5.2
 proto-plus==1.28.2
 protobuf==5.29.6
+psutil==7.2.2
 pyasn1==0.6.4
 pyasn1_modules==0.4.2
 pycparser==3.0
@@ -130,6 +141,9 @@ pydantic_core==2.46.4
 pygame==2.6.1
 Pygments==2.21.0
 PyJWT==2.13.0
+pymupdf==2.2
+pymupdf4llm==2.2
+pymupdf_layout==2.2
 pyparsing==3.3.3
 pypdf==6.16.1
 python-dateutil==2.9.0.post0
@@ -137,10 +151,6 @@ python-docx==1.2.0
 python-dotenv==1.2.3
 python-multipart==0.0.32
 PyYAML==6.0.3
-psutil==7.2.2 
-pymupdf==2.2 
-pymupdf-layout==2.2 
-pymupdf4llm==2.2
 RapidFuzz==3.14.5
 realtime==2.31.0
 redis==8.1.0
@@ -152,6 +162,7 @@ rich==15.0.0
 rich-toolkit==0.20.3
 rignore==0.8.1
 rq==2.12.0
+sentencex==1.0.37
 sentry-sdk==2.68.1
 setuptools==84.0.0
 shellingham==1.5.4
@@ -159,6 +170,7 @@ silero-vad==6.2.3
 six==1.17.0
 smart_open==8.0.1
 sniffio==1.3.1
+soundfile==0.13.1
 soupsieve==2.9.2
 spacy==3.8.16
 spacy-legacy==3.0.12
@@ -194,5 +206,5 @@ weasel==1.0.0
 websockets==15.0.1
 wrapt==2.3.0
 xxhash==4.0.1
-yarl==1.24.5
+yarl==1.25.1
 zstandard==0.25.0
