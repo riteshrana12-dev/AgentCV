@@ -31,7 +31,7 @@ export default function SignIn() {
   async function handleSubmit(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (new TextEncoder().encode(password).byteLength > 72) {
-      setError("Password must be no more than 72 UTF-8 bytes.");
+      setError("That password is too long. Please use a shorter password.");
       return;
     }
     setLoading(true);
