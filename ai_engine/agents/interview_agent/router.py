@@ -126,11 +126,10 @@ async def interview_ws(websocket: WebSocket, session_id: str):
     async def on_pipeline_error(_worker, frame):
         processor_name = type(frame.processor).__name__ if frame.processor else "unknown"
         if "TTS" in processor_name:
-            # TTS failures are recoverable: the response observer falls back to
-            # browser speech using the text captured before the TTS processor.
-            # Avoid showing a scary error when that fallback can keep the turn alive.
+            # The response observer sends a user-facing audio error and lets the
+            # interview turn finish cleanly when Kokoro cannot synthesize.
             logger.warning(
-                "Session %s: TTS processor error (%s); browser speech fallback will be attempted: %s",
+                "Session %s: TTS processor error (%s): %s",
                 session_id,
                 processor_name,
                 frame.error,
