@@ -95,9 +95,6 @@ export function useInterviewAudio(onEvent: EventHandler) {
   const onEventRef = useRef(onEvent);
   const acceptAgentAudioRef = useRef(false);
   const sessionActiveRef = useRef(false);
-  const fallbackDoneRef = useRef<Promise<void>>(Promise.resolve());
-  const finishFallbackRef = useRef<(resumeMic: boolean) => void>(() => undefined);
-  const fallbackResolveRef = useRef<() => void>(() => undefined);
   const micEnabledRef = useRef(false);
   const candidateListeningRef = useRef(false);
   const captureActiveRef = useRef(false);
@@ -106,7 +103,6 @@ export function useInterviewAudio(onEvent: EventHandler) {
   const agentPlaybackActiveRef = useRef(false);
   const suppressPlaybackCompleteRef = useRef(false);
   const agentAudioFinalRef = useRef(false);
-  const fallbackPlaybackActiveRef = useRef(false);
 
   const publishPendingAgentText = useCallback(() => {
     const text = pendingAgentTextRef.current;
@@ -133,7 +129,6 @@ export function useInterviewAudio(onEvent: EventHandler) {
   const resumeListeningAfterPlayback = useCallback(async () => {
     micEnabledRef.current = true;
     await playerRef.current.waitForPlaybackEnd();
-    await fallbackDoneRef.current;
     agentSpeakingRef.current = false;
     candidateListeningRef.current = true;
     if (micEnabledRef.current && !captureActiveRef.current) {
@@ -141,60 +136,6 @@ export function useInterviewAudio(onEvent: EventHandler) {
       socketRef.current.setMicrophoneEnabled(true);
     }
   }, []);
-
-  const speakTextFallback = useCallback(async (text: string) => {
-    if (typeof window === "undefined" || !("speechSynthesis" in window)) {
-      return;
-    }
-
-    if (!text?.trim() || !sessionActiveRef.current) {
-      return;
-    }
-
-    agentSpeakingRef.current = true;
-    candidateListeningRef.current = false;
-    fallbackPlaybackActiveRef.current = true;
-    fallbackDoneRef.current = new Promise((resolve) => {
-      fallbackResolveRef.current = resolve;
-    });
-    window.speechSynthesis.cancel();
-    let finished = false;
-    const finish = (resumeMic: boolean) => {
-      if (finished) return;
-      finished = true;
-      fallbackPlaybackActiveRef.current = false;
-      fallbackResolveRef.current();
-      fallbackResolveRef.current = () => undefined;
-      if (resumeMic && agentAudioFinalRef.current && sessionActiveRef.current) {
-        agentSpeakingRef.current = false;
-        agentAudioFinalRef.current = false;
-        notifyAgentPlaybackComplete();
-      }
-      onEventRef.current({ type: "agent_audio_activity", playing: false });
-    };
-    finishFallbackRef.current = (resumeMic) => finish(resumeMic);
-
-    // Mark fallback active before waiting so agent_audio_final cannot tell the
-    // server playback is complete while the browser is still speaking the tail.
-    // A barge-in resolves this wait and cancels the pending fallback.
-    await playerRef.current.waitForPlaybackEnd();
-    if (!sessionActiveRef.current || candidateListeningRef.current) {
-      finish(false);
-      return;
-    }
-
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.lang = "en-US";
-    utterance.rate = 1;
-    utterance.pitch = 1;
-    utterance.onstart = () => {
-      publishPendingAgentText();
-      onEventRef.current({ type: "agent_audio_activity", playing: true });
-    };
-    utterance.onend = () => finish(true);
-    utterance.onerror = () => finish(true);
-    window.speechSynthesis.speak(utterance);
-  }, [notifyAgentPlaybackComplete, publishPendingAgentText]);
 
   useEffect(() => {
     onEventRef.current = onEvent;
@@ -209,10 +150,7 @@ export function useInterviewAudio(onEvent: EventHandler) {
         agentPlaybackActiveRef.current = false;
         if (suppressPlaybackCompleteRef.current) {
           suppressPlaybackCompleteRef.current = false;
-        } else if (
-          agentAudioFinalRef.current &&
-          !fallbackPlaybackActiveRef.current
-        ) {
+        } else if (agentAudioFinalRef.current) {
           agentAudioFinalRef.current = false;
           notifyAgentPlaybackComplete();
         }
@@ -224,12 +162,8 @@ export function useInterviewAudio(onEvent: EventHandler) {
     if (event.type === "transport_error") {
       sessionActiveRef.current = false;
       micEnabledRef.current = false;
-      finishFallbackRef.current(false);
       playerRef.current.stopPlayback();
       void stopMicCapture();
-      if (typeof window !== "undefined" && "speechSynthesis" in window) {
-        window.speechSynthesis.cancel();
-      }
     }
     onEventRef.current(event);
   }, [stopMicCapture]);
@@ -270,18 +204,13 @@ export function useInterviewAudio(onEvent: EventHandler) {
           candidateListeningRef.current = true;
           agentAudioFinalRef.current = false;
           pendingAgentTextRef.current = null;
-          finishFallbackRef.current(false);
           clearAudioChunkAssemblies(audioChunkAssembliesRef.current);
           playerRef.current.stopPlayback();
-          if (typeof window !== "undefined" && "speechSynthesis" in window) {
-            window.speechSynthesis.cancel();
-          }
         }
 
         if (parsed.type === "agent_audio_final") {
           agentAudioFinalRef.current = true;
           acceptAgentAudioRef.current = false;
-          if (fallbackPlaybackActiveRef.current) return;
           if (!playerRef.current.isPlaying()) {
             agentAudioFinalRef.current = false;
             notifyAgentPlaybackComplete();
@@ -295,7 +224,6 @@ export function useInterviewAudio(onEvent: EventHandler) {
           candidateListeningRef.current = false;
           agentSpeakingRef.current = false;
           pendingAgentTextRef.current = null;
-          finishFallbackRef.current(false);
           clearAudioChunkAssemblies(audioChunkAssembliesRef.current);
           await stopMicCapture();
           playerRef.current.stopPlayback();
@@ -307,25 +235,6 @@ export function useInterviewAudio(onEvent: EventHandler) {
           pendingAgentTextRef.current = parsed.text;
           agentSpeakingRef.current = true;
           candidateListeningRef.current = false;
-          finishFallbackRef.current(false);
-          fallbackDoneRef.current = new Promise((resolve) => {
-            fallbackResolveRef.current = resolve;
-          });
-          finishFallbackRef.current = () => fallbackResolveRef.current();
-        }
-
-        if (parsed.type === "agent_audio_fallback") {
-          pendingAgentTextRef.current = parsed.text;
-          agentSpeakingRef.current = true;
-          candidateListeningRef.current = false;
-          if (typeof window !== "undefined" && "speechSynthesis" in window) {
-            void speakTextFallback(parsed.text);
-          } else {
-            publishPendingAgentText();
-            finishFallbackRef.current(false);
-            notifyAgentPlaybackComplete();
-          }
-          return;
         }
 
         if (parsed.type === "agent_text") {
@@ -359,8 +268,6 @@ export function useInterviewAudio(onEvent: EventHandler) {
     if (frameType === FRAME_TYPE_AUDIO_OUT) {
       if (!acceptAgentAudioRef.current) return;
       agentSpeakingRef.current = true;
-      window.speechSynthesis?.cancel();
-      finishFallbackRef.current(false);
       const audioText = pendingAgentTextRef.current;
       pendingAgentTextRef.current = null;
       try {
@@ -370,21 +277,14 @@ export function useInterviewAudio(onEvent: EventHandler) {
       } catch {
         onEventRef.current({
           type: "error",
-          detail: "Could not play the interview question audio; using browser speech instead.",
+          detail: "Could not play the question audio. You can still read the question and respond.",
         });
-        const text = audioText ?? pendingAgentTextRef.current;
-        if (text && typeof window !== "undefined" && "speechSynthesis" in window) {
-          pendingAgentTextRef.current = text;
-          void speakTextFallback(text);
-        } else {
-          publishPendingAgentText();
-          notifyAgentPlaybackComplete();
-        }
+        if (audioText) onEventRef.current({ type: "agent_text", text: audioText });
+        notifyAgentPlaybackComplete();
       }
     }
   }, [
     resumeListeningAfterPlayback,
-    speakTextFallback,
     stopMicCapture,
     publishPendingAgentText,
     notifyAgentPlaybackComplete,
@@ -422,12 +322,8 @@ export function useInterviewAudio(onEvent: EventHandler) {
     sessionActiveRef.current = false;
     micEnabledRef.current = false;
     candidateListeningRef.current = false;
-    finishFallbackRef.current(false);
     clearAudioChunkAssemblies(audioChunkAssembliesRef.current);
     playerRef.current.stopPlayback();
-    if (typeof window !== "undefined" && "speechSynthesis" in window) {
-      window.speechSynthesis.cancel();
-    }
     await stopMicCapture();
     // Give the final WebRTC media packets time to reach Node before the stop
     // command travels over the separate data channel.
@@ -442,10 +338,6 @@ export function useInterviewAudio(onEvent: EventHandler) {
     agentSpeakingRef.current = false;
     await stopMicCapture();
 
-    if (typeof window !== "undefined" && "speechSynthesis" in window) {
-      window.speechSynthesis.cancel();
-    }
-    finishFallbackRef.current(false);
     clearAudioChunkAssemblies(audioChunkAssembliesRef.current);
 
     await playerRef.current.destroy();
