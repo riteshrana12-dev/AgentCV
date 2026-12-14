@@ -1,4 +1,4 @@
-"""Speech in (Groq Whisper) and speech out (edge-tts). Everything in memory."""
+"""Interview audio decoding, Groq Whisper transcription, and Kokoro synthesis."""
 
 import logging
 import os
@@ -7,9 +7,11 @@ from fractions import Fraction
 from functools import lru_cache
 
 import av
-import edge_tts
 import numpy as np
 from groq import AsyncGroq
+from pipecat.frames.frames import ErrorFrame, TTSAudioRawFrame
+from pipecat.services.kokoro.tts import KokoroTTSService
+from pipecat.transcriptions.language import Language
 
 logger = logging.getLogger(__name__)
 
@@ -116,7 +118,7 @@ class OpusPcmDecoder:
 
 
 async def transcribe_audio(
-    audio_bytes: bytes, client: AsyncGroq, language: str = "en", prompt: str | None = None
+    audio_bytes: bytes, client: AsyncGroq, language: str = "en"
 ) -> str:
     """Returns the transcript ("" if no speech). Raises RuntimeError if STT fails."""
     if not audio_bytes:
@@ -129,9 +131,6 @@ async def transcribe_audio(
         "language": language,
         "temperature": 0.0,
     }
-    if prompt:
-        kwargs["prompt"] = prompt
-
     try:
         response = await client.audio.transcriptions.create(**kwargs)
     except Exception as e:
@@ -159,63 +158,38 @@ async def transcribe_audio(
     return filtered_text or response.text.strip()
 
 
+@lru_cache(maxsize=4)
+def _get_kokoro_service(voice: str) -> KokoroTTSService:
+    """Reuse the local Kokoro model for the legacy sentence playback adapter."""
+    return KokoroTTSService(
+        settings=KokoroTTSService.Settings(
+            voice=voice,
+            language=Language.EN_US,
+            speed=1.0,
+        )
+    )
+
+
 async def synthesize(text: str, voice: str | None = None) -> bytes:
-    """Text -> WAV bytes using Groq, falling back to Edge TTS in memory."""
+    """Return Kokoro-generated mono PCM audio in a WAV container."""
     if not text.strip():
         raise ValueError("text is empty")
 
-    if os.environ.get("GROQ_API_KEY"):
-        try:
-            groq_voice = voice or os.environ.get("GROQ_TTS_VOICE", "troy")
-            response = await get_groq_client().audio.speech.create(
-                model=os.environ.get("GROQ_TTS_MODEL", "canopylabs/orpheus-v1-english"),
-                voice=groq_voice,
-                input=text,
-                response_format="wav",
-            )
-            audio = await response.read()
-            if audio:
-                return audio
-            raise RuntimeError("Groq TTS returned an empty audio response")
-        except Exception as e:
-            logger.warning("Groq TTS failed; falling back to Edge TTS: %s", e)
+    selected_voice = voice or os.getenv("KOKORO_TTS_VOICE") or "am_michael"
+    service = _get_kokoro_service(selected_voice)
+    pcm_chunks: list[bytes] = []
+    sample_rate = 24000
+    async for frame in service.run_tts(text, context_id="legacy-interview-playback"):
+        if isinstance(frame, ErrorFrame):
+            raise RuntimeError(f"Kokoro TTS failed: {frame.error}")
+        if isinstance(frame, TTSAudioRawFrame):
+            pcm_chunks.append(frame.audio)
+            sample_rate = int(frame.sample_rate or sample_rate)
 
-    preferred_voices = []
-    if voice:
-        preferred_voices.append(voice)
-    preferred_voices.extend(
-        [
-            os.environ.get("TTS_DEFAULT_VOICE"),
-            "en-US-JennyNeural",
-            "en-US-GuyNeural",
-            "en-US-AriaNeural",
-            "en-GB-SoniaNeural",
-            "en-US-AndrewNeural",
-        ]
-    )
-    seen = set()
-    candidate_voices = []
-    for candidate in preferred_voices:
-        if candidate and candidate not in seen:
-            seen.add(candidate)
-            candidate_voices.append(candidate)
-
-    last_error: Exception | None = None
-    for candidate in candidate_voices:
-        audio = bytearray()
-        try:
-            async for chunk in edge_tts.Communicate(text, candidate).stream():
-                if chunk["type"] == "audio":
-                    audio += chunk["data"]
-            if audio:
-                return bytes(audio)
-        except Exception as e:
-            last_error = e
-            logger.warning("edge-tts synthesis failed for voice %s: %s", candidate, e)
-
-    if last_error is not None:
-        raise RuntimeError(f"TTS synthesis failed for all configured voices: {last_error}") from last_error
-    raise RuntimeError("TTS produced no audio bytes")
+    pcm_audio = b"".join(pcm_chunks)
+    if not pcm_audio:
+        raise RuntimeError("Kokoro TTS returned no audio")
+    return pcm16_to_wav(pcm_audio, sample_rate=sample_rate)
 
 
 def pcm16_to_wav(pcm: bytes, sample_rate: int = 16000) -> bytes:
