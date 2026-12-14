@@ -1,4 +1,5 @@
 import { Prisma } from "@prisma/client";
+import axios from "axios";
 import { Request, Response } from "express";
 import { z } from "zod";
 import client from "../config/prismaClient";
@@ -259,7 +260,11 @@ export const interviewEvaluationEventStream = async (
               evaluation,
             })}\n\n`);
           }
-          if (evaluation.status === "completed" || evaluation.status === "failed") {
+          if (
+            evaluation.status === "completed" ||
+            evaluation.status === "failed" ||
+            evaluation.status === "cancelled"
+          ) {
             closeStream();
             return;
           }
@@ -474,6 +479,103 @@ export const requestInterviewEvaluation = async (req: Request, res: Response) =>
   }
 };
 
+export const cancelInterviewEvaluation = async (req: Request, res: Response) => {
+  try {
+    const sessionId = String(req.params.id);
+    const evaluation = await client.interviewEvaluation.findFirst({
+      where: { sessionId, session: { userId: req.userId! } },
+    });
+
+    if (!evaluation) {
+      return res.status(404).json({ message: "No interview evaluation was found." });
+    }
+    if (evaluation.status === "cancelled") {
+      return res.status(200).json({ status: "cancelled", data: evaluation });
+    }
+    if (evaluation.status === "completed" || evaluation.status === "failed") {
+      return res.status(409).json({
+        message: "This evaluation has already finished and can no longer be cancelled.",
+        status: evaluation.status,
+      });
+    }
+    if (!evaluation.jobId) {
+      return res.status(409).json({
+        message: "The evaluation job is still being submitted. Please try again shortly.",
+      });
+    }
+
+    const workerSecret = process.env.WORKER_SECRET;
+    if (!workerSecret) {
+      return res.status(503).json({ message: "Evaluation cancellation is not configured." });
+    }
+
+    let workerStatus: string;
+    try {
+      const response = await api.post(
+        "interview/evaluation-cancel",
+        { interviewSessionId: sessionId, jobId: evaluation.jobId },
+        { headers: { "x-worker-secret": workerSecret } },
+      );
+      workerStatus = response.data?.status;
+    } catch (workerError) {
+      if (axios.isAxiosError(workerError)) {
+        console.error("AI service rejected interview evaluation cancellation:", {
+          sessionId,
+          jobId: evaluation.jobId,
+          status: workerError.response?.status,
+          detail: workerError.response?.data?.detail,
+          code: workerError.code,
+          message: workerError.message,
+        });
+        return res.status(502).json({
+          message:
+            "The evaluation service could not stop this job. It may still be running; refresh and try again.",
+        });
+      }
+      throw workerError;
+    }
+
+    if (workerStatus === "finished" || workerStatus === "failed") {
+      return res.status(409).json({
+        message: "The evaluation finished before cancellation was processed. Refresh the report.",
+        status: workerStatus,
+      });
+    }
+    if (!["cancelled", "cancellation_requested", "missing", "canceled", "stopped"].includes(workerStatus)) {
+      return res.status(409).json({
+        message: "The evaluation is no longer cancellable. Refresh its status and try again if needed.",
+      });
+    }
+
+    const updated = await client.interviewEvaluation.updateMany({
+      where: {
+        sessionId,
+        jobId: evaluation.jobId,
+        status: { in: ["queued", "processing"] },
+      },
+      data: {
+        status: "cancelled",
+        errorMessage: "Cancelled by you.",
+      },
+    });
+
+    const latest = await client.interviewEvaluation.findUnique({ where: { sessionId } });
+    if (updated.count === 0 && latest?.status !== "cancelled") {
+      return res.status(409).json({
+        message: "The evaluation finished before cancellation was processed. Refresh the report.",
+        status: latest?.status,
+      });
+    }
+
+    return res.status(200).json({ status: "cancelled", data: latest });
+  } catch (error) {
+    console.error("Could not cancel interview evaluation:", error);
+    return res.status(503).json({
+      message: "Could not update the evaluation status. Refresh the page and try again.",
+    });
+  }
+};
+
 export const receiveInterviewEvaluationCallback = async (
   req: Request,
   res: Response,
@@ -510,17 +612,25 @@ export const receiveInterviewEvaluationCallback = async (
       return res.status(404).json({ message: "Interview session was not found." });
     }
 
+    const currentEvaluation = await client.interviewEvaluation.findUnique({
+      where: { sessionId },
+      select: { status: true, jobId: true },
+    });
+    if (currentEvaluation?.status === "cancelled") {
+      return res.status(200).json({ status: "cancelled", received: true });
+    }
+    if (
+      currentEvaluation?.jobId &&
+      callback.jobId &&
+      currentEvaluation.jobId !== callback.jobId
+    ) {
+      return res.status(200).json({ status: "ignored", received: true });
+    }
+
     if (callback.status === "failed") {
-      await client.interviewEvaluation.upsert({
-        where: { sessionId },
-        create: {
-          sessionId,
-          status: "failed",
-          jobId: callback.jobId ?? null,
-          errorMessage: callback.errorMessage ?? "Interview evaluation failed.",
-          schemaVersion: callback.schemaVersion ?? "1",
-        },
-        update: {
+      await client.interviewEvaluation.updateMany({
+        where: { sessionId, status: { in: ["queued", "processing"] } },
+        data: {
           status: "failed",
           jobId: callback.jobId ?? null,
           errorMessage: callback.errorMessage ?? "Interview evaluation failed.",
@@ -558,10 +668,9 @@ export const receiveInterviewEvaluationCallback = async (
       completedAt,
     };
 
-    await client.interviewEvaluation.upsert({
-      where: { sessionId },
-      create: { sessionId, ...evaluationData },
-      update: evaluationData,
+    await client.interviewEvaluation.updateMany({
+      where: { sessionId, status: { in: ["queued", "processing"] } },
+      data: evaluationData,
     });
 
     return res
