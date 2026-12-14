@@ -15,6 +15,7 @@ from collections.abc import Awaitable, Callable
 
 from pipecat.frames.frames import (
     InterruptionFrame,
+    LLMTextFrame,
     LLMFullResponseEndFrame,
     LLMFullResponseStartFrame,
     OutputAudioRawFrame,
@@ -67,6 +68,24 @@ def _pcm_wav(audio: bytes, sample_rate: int, channels: int) -> bytes:
     return header + audio
 
 
+class InterviewLLMTextObserver(FrameProcessor):
+    """Keep generated words available when TTS fails or is rate limited."""
+
+    def __init__(self, response_text: list[str]):
+        super().__init__()
+        self._response_text = response_text
+
+    async def process_frame(self, frame, direction: FrameDirection):
+        await super().process_frame(frame, direction)
+        if isinstance(frame, LLMFullResponseStartFrame):
+            self._response_text.clear()
+        elif isinstance(frame, LLMTextFrame) and frame.text:
+            self._response_text.append(frame.text)
+        elif isinstance(frame, InterruptionFrame):
+            self._response_text.clear()
+        await self.push_frame(frame, direction)
+
+
 class InterviewFrameObserver(FrameProcessor):
     """Forward audio/events while adapting Pipecat turn frames to the app protocol."""
 
@@ -77,12 +96,14 @@ class InterviewFrameObserver(FrameProcessor):
         send_audio: Callable[[bytes], Awaitable[None]],
         record_turn: TurnRecorder,
         on_user_speech: Callable[[], None],
+        llm_response_text: list[str],
     ):
         super().__init__()
         self._send_event = send_event
         self._send_audio = send_audio
         self._record_turn = record_turn
         self._on_user_speech = on_user_speech
+        self._llm_response_text = llm_response_text
         self._assistant_parts: list[str] = []
         # Groq TTS reports text only after synthesis, while audio frames for the
         # same context may arrive first. Hold both until TTSStoppedFrame so the
@@ -92,6 +113,7 @@ class InterviewFrameObserver(FrameProcessor):
         self._audio_final_sent = False
         self._audio_started = False
         self._interrupted = False
+        self._response_had_output = False
 
     @staticmethod
     def _context_id(frame) -> str:
@@ -120,9 +142,11 @@ class InterviewFrameObserver(FrameProcessor):
         if text and audio_frames:
             # The frontend gates audio on agent_text. Always deliver the matching
             # text first, then the complete ordered audio context.
+            self._response_had_output = True
             await self._send_event(type="agent_text", text=text)
         elif text:
             # Keep the interview moving if the TTS provider returned no audio.
+            self._response_had_output = True
             logger.warning("TTS context %s had text but no audio; using browser speech fallback", context_id)
             await self._send_event(type="agent_audio_fallback", text=text)
         elif audio_frames:
@@ -168,9 +192,11 @@ class InterviewFrameObserver(FrameProcessor):
             await self._commit_assistant_turn()
 
         elif isinstance(frame, LLMFullResponseStartFrame):
+            logger.info("Pipecat started an interviewer response")
             self._interrupted = False
             self._audio_final_sent = False
             self._audio_started = False
+            self._response_had_output = False
 
         elif isinstance(frame, UserStartedSpeakingFrame):
             logger.info(
@@ -202,8 +228,49 @@ class InterviewFrameObserver(FrameProcessor):
             # It is the whole LLM/TTS response boundary; TTSStoppedFrame is only a
             # sentence/context boundary and must not end browser playback.
             await self._flush_pending_contexts()
+            if not self._interrupted and not self._response_had_output:
+                fallback_text = "".join(self._llm_response_text).strip()
+                if fallback_text:
+                    logger.warning(
+                        "No TTS output for interviewer response; falling back to browser speech (%d chars)",
+                        len(fallback_text),
+                    )
+                    self._assistant_parts.append(fallback_text)
+                    self._response_had_output = True
+                    await self._send_event(type="state_change", state="speaking")
+                    await self._send_event(
+                        type="agent_audio_fallback",
+                        text=fallback_text,
+                    )
+                else:
+                    logger.error("Pipecat completed an interviewer response without speakable output")
+                    await self._send_event(
+                        type="error",
+                        detail="The interviewer could not prepare its next question. Please try again.",
+                    )
+            elif not self._interrupted:
+                # TTS may fail after speaking only an acknowledgement or part of
+                # a response. Use browser speech for the unspoken tail so a quota
+                # error cannot leave the actual question unheard.
+                llm_text = "".join(self._llm_response_text).strip()
+                spoken_text = " ".join(part.strip() for part in self._assistant_parts).strip()
+                if llm_text and spoken_text:
+                    spoken_end = llm_text.lower().find(spoken_text.lower())
+                    if spoken_end >= 0:
+                        remaining_text = llm_text[spoken_end + len(spoken_text):].strip()
+                        if remaining_text:
+                            logger.warning(
+                                "TTS produced a partial response; browser speech will cover the %d-character remainder",
+                                len(remaining_text),
+                            )
+                            self._assistant_parts.append(remaining_text)
+                            await self._send_event(
+                                type="agent_audio_fallback",
+                                text=remaining_text,
+                            )
             await self._commit_assistant_turn()
-            if not self._interrupted and not self._audio_final_sent:
+            if not self._interrupted and self._response_had_output and not self._audio_final_sent:
+                logger.info("Pipecat completed an interviewer response with playable output")
                 self._audio_final_sent = True
                 await self._send_event(type="agent_audio_final")
 
@@ -272,9 +339,9 @@ to one or two short spoken sentences. Do not output analysis, labels, or markdow
             user_turn_strategies=UserTurnStrategies(
                 start=[VADUserTurnStartStrategy(enable_interruptions=True)],
                 # Let the candidate pause or think without splitting their answer
-                # into several STT turns. Once speech has stopped for six seconds,
+                # into several STT turns. Once speech has stopped for four seconds,
                 # finalize the answer and let the interviewer continue.
-                stop=[SpeechTimeoutUserTurnStopStrategy(user_speech_timeout=6.0)],
+                stop=[SpeechTimeoutUserTurnStopStrategy(user_speech_timeout=4.0)],
             ),
             user_turn_stop_timeout=12.0,
         ),
@@ -312,11 +379,14 @@ to one or two short spoken sentences. Do not output analysis, labels, or markdow
         send_event=send_event,
         record_turn=record_turn,
     )
+    llm_response_text: list[str] = []
+    llm_text_observer = InterviewLLMTextObserver(llm_response_text)
     output_observer = InterviewFrameObserver(
         send_event=send_event,
         send_audio=send_audio,
         record_turn=record_turn,
         on_user_speech=on_user_speech,
+        llm_response_text=llm_response_text,
     )
 
     pipeline = Pipeline(
@@ -325,6 +395,7 @@ to one or two short spoken sentences. Do not output analysis, labels, or markdow
             transcript_observer,
             user_aggregator,
             llm,
+            llm_text_observer,
             tts,
             output_observer,
             assistant_aggregator,
