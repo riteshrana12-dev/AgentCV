@@ -204,6 +204,23 @@ export const interviewEvaluationEventStream = async (
                 ? "The interview evaluation worker did not report a result in time. Check the worker logs, then retry."
                 : null;
           if (stuckMessage) {
+            if (evaluation.jobId && process.env.WORKER_SECRET) {
+              try {
+                await api.post(
+                  "interview/evaluation-cancel",
+                  { interviewSessionId: sessionId, jobId: evaluation.jobId },
+                  {
+                    headers: { "x-worker-secret": process.env.WORKER_SECRET },
+                    timeout: 5_000,
+                  },
+                );
+              } catch (cancelError) {
+                console.warn(
+                  "Could not stop stale interview evaluation job:",
+                  cancelError instanceof Error ? cancelError.message : cancelError,
+                );
+              }
+            }
             evaluation = await client.interviewEvaluation.update({
               where: { sessionId },
               data: { status: "failed", errorMessage: stuckMessage },
@@ -224,14 +241,20 @@ export const interviewEvaluationEventStream = async (
                   timeout: 5_000,
                 },
               );
-              if (workerStatus.data?.status === "failed" || workerStatus.data?.status === "finished") {
+              if (
+                workerStatus.data?.status === "failed" ||
+                workerStatus.data?.status === "finished" ||
+                workerStatus.data?.status === "missing"
+              ) {
                 evaluation = await client.interviewEvaluation.update({
                   where: { sessionId },
                   data: {
                     status: "failed",
                     errorMessage:
                       workerStatus.data?.message ||
-                      "The background worker could not finish this evaluation. You can retry it.",
+                      (workerStatus.data?.status === "missing"
+                        ? "The evaluation job is no longer available. You can retry the evaluation."
+                        : "The background worker could not finish this evaluation. You can retry it."),
                   },
                 });
               } else if (
@@ -244,7 +267,37 @@ export const interviewEvaluationEventStream = async (
                 });
               }
             } catch (statusError) {
-              // Keep the stream open for transient FastAPI or Redis availability issues.
+              // Keep polling on service/Redis outages. A missing RQ job is
+              // returned as HTTP 200 with status=missing and handled above.
+              if (
+                evaluation.jobId &&
+                axios.isAxiosError(statusError) &&
+                statusError.response?.status === 404
+              ) {
+                try {
+                  await api.post(
+                    "interview/evaluation-cancel",
+                    { interviewSessionId: sessionId, jobId: evaluation.jobId },
+                    {
+                      headers: { "x-worker-secret": process.env.WORKER_SECRET },
+                      timeout: 5_000,
+                    },
+                  );
+                } catch (cancelError) {
+                  console.warn(
+                    "Could not stop evaluation after worker status returned 404:",
+                    cancelError instanceof Error ? cancelError.message : cancelError,
+                  );
+                }
+                evaluation = await client.interviewEvaluation.update({
+                  where: { sessionId },
+                  data: {
+                    status: "failed",
+                    errorMessage:
+                      "The evaluation job is no longer available. You can retry the evaluation.",
+                  },
+                });
+              }
               console.warn(
                 "Could not read interview evaluation worker status:",
                 statusError instanceof Error ? statusError.message : statusError,
@@ -435,6 +488,7 @@ export const requestInterviewEvaluation = async (req: Request, res: Response) =>
     });
 
     const callbackUrl = `${callbackHost}/api/v1/interview/history/${interviewSession.id}/evaluation-callback`;
+    let submittedJobId: string | null = null;
     try {
       const response = await api.post(
         "interview/evaluate",
@@ -447,6 +501,7 @@ export const requestInterviewEvaluation = async (req: Request, res: Response) =>
       );
       const jobId = response.data?.jobId;
       if (typeof jobId === "string") {
+        submittedJobId = jobId;
         await client.interviewEvaluation.update({
           where: { sessionId: interviewSession.id },
           data: { jobId },
@@ -460,10 +515,27 @@ export const requestInterviewEvaluation = async (req: Request, res: Response) =>
       });
     } catch (queueError) {
       console.error("Could not queue interview evaluation:", queueError);
+      // The queue request may have succeeded before a later response/database
+      // step failed. Stop that job when its id is available to avoid orphan work.
+      if (submittedJobId) {
+        try {
+          await api.post(
+            "interview/evaluation-cancel",
+            { interviewSessionId: interviewSession.id, jobId: submittedJobId },
+            { headers: { "x-worker-secret": workerSecret }, timeout: 5_000 },
+          );
+        } catch (cancelError) {
+          console.warn(
+            "Could not stop interview evaluation after request failure:",
+            cancelError instanceof Error ? cancelError.message : cancelError,
+          );
+        }
+      }
       await client.interviewEvaluation.update({
         where: { sessionId: interviewSession.id },
         data: {
           status: "failed",
+          jobId: submittedJobId,
           errorMessage: "Interview evaluation could not be queued. Please try again.",
         },
       });
