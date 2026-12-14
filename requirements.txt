@@ -49,8 +49,6 @@ google-api-core==2.33.0
 google-api-python-client==2.200.0
 google-auth==2.57.0
 google-auth-httplib2==0.4.2
-google-cloud-speech==2.41.0
-google-cloud-texttospeech==2.38.0
 google-genai==3.6.1
 google-generativeai==0.8.6
 googleapis-common-protos==1.75.0
