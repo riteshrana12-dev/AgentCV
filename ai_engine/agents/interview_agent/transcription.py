@@ -12,7 +12,6 @@ from .runtime_config import (
     INTERIM_AUDIO_STEP_BYTES,
     INTERIM_TRANSCRIBE_INTERVAL_SECONDS,
     MIN_INTERIM_AUDIO_BYTES,
-    STT_PROMPT,
 )
 
 logger = logging.getLogger(__name__)
@@ -32,7 +31,7 @@ class InterviewTranscriber:
     async def transcribe(self, pcm: bytes) -> str:
         started_at = time.perf_counter()
         text = await transcribe_audio(
-            pcm16_to_wav(pcm), self.groq_client, language="en", prompt=STT_PROMPT
+            pcm16_to_wav(pcm), self.groq_client, language="en"
         )
         logger.info(
             "Session %s: speech transcription completed in %.0f ms",
