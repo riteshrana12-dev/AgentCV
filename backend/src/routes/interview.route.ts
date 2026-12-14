@@ -10,6 +10,7 @@ import {
 } from "../controllers/interviewWebRTC.controller";
 import {
   deleteInterviewHistoryItem,
+  cancelInterviewEvaluation,
   getInterviewHistoryItem,
   interviewEvaluationEventStream,
   listInterviewHistory,
@@ -47,6 +48,11 @@ interviewRouter.post(
   "/history/:id/evaluate",
   authMiddleware,
   requestInterviewEvaluation,
+);
+interviewRouter.post(
+  "/history/:id/evaluation-cancel",
+  authMiddleware,
+  cancelInterviewEvaluation,
 );
 interviewRouter.post(
   "/history/:id/evaluation-callback",
