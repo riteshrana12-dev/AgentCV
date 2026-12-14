@@ -30,10 +30,6 @@ export type InterviewEvent =
       text: string;
     }
   | {
-      type: "agent_audio_fallback";
-      text: string;
-    }
-  | {
       type: "error";
       detail: string;
     }
