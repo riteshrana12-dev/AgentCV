@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import {
   ArrowLeft,
+  Ban,
   Building2,
   CalendarDays,
   ClipboardCheck,
@@ -88,6 +89,7 @@ export function InterviewHistoryDetail() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [requestingEvaluation, setRequestingEvaluation] = useState(false);
+  const [cancellingEvaluation, setCancellingEvaluation] = useState(false);
   const [evaluationStreamError, setEvaluationStreamError] = useState("");
   const [streamRetry, setStreamRetry] = useState(0);
 
@@ -188,7 +190,7 @@ export function InterviewHistoryDetail() {
               if (event.status === "failed" && !event.evaluation) {
                 throw new Error(event.message || "Evaluation updates disconnected.");
               }
-              if (event.status === "completed" || event.status === "failed") {
+              if (["completed", "failed", "cancelled"].includes(event.status ?? "")) {
                 finished = true;
                 controller.abort();
                 break;
@@ -244,6 +246,30 @@ export function InterviewHistoryDetail() {
     }
   }
 
+  async function cancelEvaluation() {
+    if (!interview) return;
+    setCancellingEvaluation(true);
+    try {
+      const response = await api.post(
+        `/interview/history/${encodeURIComponent(interview.id)}/evaluation-cancel`,
+      );
+      if (response.data?.data) {
+        setInterview((current) =>
+          current ? { ...current, evaluation: response.data.data } : current,
+        );
+      } else {
+        await loadInterview();
+      }
+      toast.success("Interview evaluation cancelled.");
+    } catch (cause) {
+      const message = (cause as ApiError).response?.data?.message;
+      toast.error(message ?? "Could not cancel this evaluation.");
+      await loadInterview().catch(() => undefined);
+    } finally {
+      setCancellingEvaluation(false);
+    }
+  }
+
   if (loading) {
     return (
       <div className="mx-auto max-w-5xl space-y-4">
@@ -273,7 +299,7 @@ export function InterviewHistoryDetail() {
   const evaluation = interview.evaluation;
   const canRequestEvaluation = ["completed", "abandoned"].includes(interview.status);
   const evaluationPending = evaluation?.status === "queued" || evaluation?.status === "processing";
-  const canRetryEvaluation = evaluation?.status === "failed";
+  const canRetryEvaluation = evaluation?.status === "failed" || evaluation?.status === "cancelled";
 
   return (
     <div className="mx-auto max-w-5xl space-y-6">
@@ -370,11 +396,23 @@ export function InterviewHistoryDetail() {
           {evaluationPending && (
             <div className="flex items-start gap-3 rounded-xl border bg-muted/20 p-5">
               <LoaderCircle className="mt-0.5 size-5 animate-spin text-primary" />
-              <div>
-                <p className="font-medium">Evaluation {evaluation.status === "queued" ? "queued" : "in progress"}</p>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  The worker is reviewing your saved answers. This section refreshes automatically.
-                </p>
+              <div className="flex flex-1 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <p className="font-medium">Evaluation {evaluation.status === "queued" ? "queued" : "in progress"}</p>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    The worker is reviewing your saved answers. This section refreshes automatically.
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={cancelEvaluation}
+                  disabled={cancellingEvaluation}
+                >
+                  {cancellingEvaluation ? <LoaderCircle className="animate-spin" /> : <Ban />}
+                  {cancellingEvaluation ? "Cancelling..." : "Cancel evaluation"}
+                </Button>
               </div>
             </div>
           )}
@@ -399,6 +437,14 @@ export function InterviewHistoryDetail() {
               <AlertTitle>Evaluation could not be completed</AlertTitle>
               <AlertDescription>
                 {evaluation.errorMessage || "Try requesting the evaluation again."}
+              </AlertDescription>
+            </Alert>
+          )}
+          {evaluation?.status === "cancelled" && (
+            <Alert>
+              <AlertTitle>Evaluation cancelled</AlertTitle>
+              <AlertDescription>
+                You cancelled this evaluation. You can start it again whenever you are ready.
               </AlertDescription>
             </Alert>
           )}
