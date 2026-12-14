@@ -18,6 +18,7 @@ from pipecat.frames.frames import (
     LLMTextFrame,
     LLMFullResponseEndFrame,
     LLMFullResponseStartFrame,
+    LLMContextUserTurnFrame,
     OutputAudioRawFrame,
     TTSAudioRawFrame,
     TTSTextFrame,
@@ -37,15 +38,15 @@ from pipecat.processors.aggregators.llm_response_universal import (
 from pipecat.processors.frame_processor import FrameDirection, FrameProcessor
 from pipecat.services.google.llm import GoogleLLMService
 from pipecat.services.groq.stt import GroqSTTService
-from pipecat.services.groq.tts import GroqTTSService
+from pipecat.services.kokoro.tts import KokoroTTSService
 from pipecat.audio.vad.silero import SileroVADAnalyzer
 from pipecat.audio.vad.vad_analyzer import VADParams
+from pipecat.transcriptions.language import Language
 from pipecat.turns.user_start import VADUserTurnStartStrategy
 from pipecat.turns.user_stop import SpeechTimeoutUserTurnStopStrategy
 from pipecat.turns.user_turn_strategies import UserTurnStrategies
 
 from .brain import MODEL_NAME, _build_interview_prompt
-from .runtime_config import STT_PROMPT
 from .schema import InterviewContext, pack_audio_out
 
 logger = logging.getLogger(__name__)
@@ -105,8 +106,8 @@ class InterviewFrameObserver(FrameProcessor):
         self._on_user_speech = on_user_speech
         self._llm_response_text = llm_response_text
         self._assistant_parts: list[str] = []
-        # Groq TTS reports text only after synthesis, while audio frames for the
-        # same context may arrive first. Hold both until TTSStoppedFrame so the
+        # TTS can emit text and audio in either order. Hold both until
+        # TTSStoppedFrame so the
         # browser receives the transcript before the audio it describes.
         self._pending_text: dict[str, list[str]] = {}
         self._pending_audio: dict[str, list[tuple[bytes, int, int]]] = {}
@@ -145,10 +146,13 @@ class InterviewFrameObserver(FrameProcessor):
             self._response_had_output = True
             await self._send_event(type="agent_text", text=text)
         elif text:
-            # Keep the interview moving if the TTS provider returned no audio.
+            # Do not switch to a different voice in the browser if Edge fails.
             self._response_had_output = True
-            logger.warning("TTS context %s had text but no audio; using browser speech fallback", context_id)
-            await self._send_event(type="agent_audio_fallback", text=text)
+            logger.error("Kokoro TTS context %s had text but no audio", context_id)
+            await self._send_event(
+                type="error",
+                detail="The interviewer could not generate audio for that question. Please try again.",
+            )
         elif audio_frames:
             # Do not play unlabelled speech: it would make the transcript and voice
             # diverge. This also makes a missing Pipecat text frame visible in logs.
@@ -232,15 +236,14 @@ class InterviewFrameObserver(FrameProcessor):
                 fallback_text = "".join(self._llm_response_text).strip()
                 if fallback_text:
                     logger.warning(
-                        "No TTS output for interviewer response; falling back to browser speech (%d chars)",
+                        "No Kokoro TTS output for interviewer response (%d chars)",
                         len(fallback_text),
                     )
                     self._assistant_parts.append(fallback_text)
                     self._response_had_output = True
-                    await self._send_event(type="state_change", state="speaking")
                     await self._send_event(
-                        type="agent_audio_fallback",
-                        text=fallback_text,
+                        type="error",
+                        detail="The interviewer could not generate audio for that question. Please try again.",
                     )
                 else:
                     logger.error("Pipecat completed an interviewer response without speakable output")
@@ -249,9 +252,8 @@ class InterviewFrameObserver(FrameProcessor):
                         detail="The interviewer could not prepare its next question. Please try again.",
                     )
             elif not self._interrupted:
-                # TTS may fail after speaking only an acknowledgement or part of
-                # a response. Use browser speech for the unspoken tail so a quota
-                # error cannot leave the actual question unheard.
+                # Kokoro is the only speech voice. Report an incomplete spoken
+                # response instead of switching to browser speech for its tail.
                 llm_text = "".join(self._llm_response_text).strip()
                 spoken_text = " ".join(part.strip() for part in self._assistant_parts).strip()
                 if llm_text and spoken_text:
@@ -260,13 +262,12 @@ class InterviewFrameObserver(FrameProcessor):
                         remaining_text = llm_text[spoken_end + len(spoken_text):].strip()
                         if remaining_text:
                             logger.warning(
-                                "TTS produced a partial response; browser speech will cover the %d-character remainder",
+                                "Kokoro TTS produced a partial response; %d characters remain unspoken",
                                 len(remaining_text),
                             )
-                            self._assistant_parts.append(remaining_text)
                             await self._send_event(
-                                type="agent_audio_fallback",
-                                text=remaining_text,
+                                type="error",
+                                detail="The interviewer audio stopped before the question finished. Please try again.",
                             )
             await self._commit_assistant_turn()
             if not self._interrupted and self._response_had_output and not self._audio_final_sent:
@@ -278,7 +279,25 @@ class InterviewFrameObserver(FrameProcessor):
 
 
 class InterviewTranscriptObserver(FrameProcessor):
-    """Persist final Whisper transcripts before the context aggregator consumes them."""
+    """Send Whisper results as live fragments; turns are finalized downstream."""
+
+    def __init__(self, *, send_event: EventSender):
+        super().__init__()
+        self._send_event = send_event
+
+    async def process_frame(self, frame, direction: FrameDirection):
+        await super().process_frame(frame, direction)
+        if isinstance(frame, TranscriptionFrame):
+            text = frame.text.strip()
+            if text:
+                # A Whisper result is only a fragment. Keep it live in the UI;
+                # the aggregator decides when the complete answer has ended.
+                await self._send_event(type="transcript", text=text, is_final=False)
+        await self.push_frame(frame, direction)
+
+
+class InterviewUserTurnObserver(FrameProcessor):
+    """Publish and persist one complete candidate answer per Pipecat turn."""
 
     def __init__(self, *, send_event: EventSender, record_turn: TurnRecorder):
         super().__init__()
@@ -287,9 +306,12 @@ class InterviewTranscriptObserver(FrameProcessor):
 
     async def process_frame(self, frame, direction: FrameDirection):
         await super().process_frame(frame, direction)
-        if isinstance(frame, TranscriptionFrame):
+        if isinstance(frame, LLMContextUserTurnFrame):
             text = frame.text.strip()
             if text:
+                # This frame is broadcast when Pipecat closes the user turn,
+                # after the configured four-second speech-silence window and
+                # before the next LLM response starts.
                 await self._send_event(type="state_change", state="thinking")
                 await self._send_event(type="transcript", text=text, is_final=True)
                 await self._record_turn("user", text)
@@ -308,7 +330,7 @@ def create_interview_pipeline(
     groq_api_key = os.environ.get("GROQ_API_KEY")
     gemini_api_key = os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
     if not groq_api_key:
-        raise RuntimeError("GROQ_API_KEY is required for interview transcription and speech.")
+        raise RuntimeError("GROQ_API_KEY is required for interview transcription.")
     if not gemini_api_key:
         raise RuntimeError("GEMINI_API_KEY is required for interview question generation.")
 
@@ -352,7 +374,6 @@ to one or two short spoken sentences. Do not output analysis, labels, or markdow
         settings=GroqSTTService.Settings(
             model=os.environ.get("GROQ_STT_MODEL", "whisper-large-v3-turbo"),
             language="en",
-            prompt=STT_PROMPT,
             temperature=0.0,
         ),
     )
@@ -365,17 +386,18 @@ to one or two short spoken sentences. Do not output analysis, labels, or markdow
             max_tokens=512,
         ),
     )
-    tts = GroqTTSService(
-        api_key=groq_api_key,
-        settings=GroqTTSService.Settings(
-            model=os.environ.get("GROQ_TTS_MODEL", "canopylabs/orpheus-v1-english"),
-            voice=os.environ.get("GROQ_TTS_VOICE", "troy"),
-            language="en",
+    tts = KokoroTTSService(
+        settings=KokoroTTSService.Settings(
+            voice=os.environ.get("KOKORO_TTS_VOICE") or "am_michael",
+            language=Language.EN_US,
+            speed=1.0,
         ),
-        output_format="wav",
     )
 
     transcript_observer = InterviewTranscriptObserver(
+        send_event=send_event,
+    )
+    user_turn_observer = InterviewUserTurnObserver(
         send_event=send_event,
         record_turn=record_turn,
     )
@@ -394,6 +416,7 @@ to one or two short spoken sentences. Do not output analysis, labels, or markdow
             stt,
             transcript_observer,
             user_aggregator,
+            user_turn_observer,
             llm,
             llm_text_observer,
             tts,
