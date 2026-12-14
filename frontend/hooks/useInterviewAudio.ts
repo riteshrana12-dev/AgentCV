@@ -142,7 +142,7 @@ export function useInterviewAudio(onEvent: EventHandler) {
     }
   }, []);
 
-  const speakTextFallback = useCallback((text: string) => {
+  const speakTextFallback = useCallback(async (text: string) => {
     if (typeof window === "undefined" || !("speechSynthesis" in window)) {
       return;
     }
@@ -174,6 +174,15 @@ export function useInterviewAudio(onEvent: EventHandler) {
     };
     finishFallbackRef.current = (resumeMic) => finish(resumeMic);
 
+    // Mark fallback active before waiting so agent_audio_final cannot tell the
+    // server playback is complete while the browser is still speaking the tail.
+    // A barge-in resolves this wait and cancels the pending fallback.
+    await playerRef.current.waitForPlaybackEnd();
+    if (!sessionActiveRef.current || candidateListeningRef.current) {
+      finish(false);
+      return;
+    }
+
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.lang = "en-US";
     utterance.rate = 1;
@@ -200,7 +209,10 @@ export function useInterviewAudio(onEvent: EventHandler) {
         agentPlaybackActiveRef.current = false;
         if (suppressPlaybackCompleteRef.current) {
           suppressPlaybackCompleteRef.current = false;
-        } else if (agentAudioFinalRef.current) {
+        } else if (
+          agentAudioFinalRef.current &&
+          !fallbackPlaybackActiveRef.current
+        ) {
           agentAudioFinalRef.current = false;
           notifyAgentPlaybackComplete();
         }
@@ -307,7 +319,7 @@ export function useInterviewAudio(onEvent: EventHandler) {
           agentSpeakingRef.current = true;
           candidateListeningRef.current = false;
           if (typeof window !== "undefined" && "speechSynthesis" in window) {
-            speakTextFallback(parsed.text);
+            void speakTextFallback(parsed.text);
           } else {
             publishPendingAgentText();
             finishFallbackRef.current(false);
@@ -363,7 +375,7 @@ export function useInterviewAudio(onEvent: EventHandler) {
         const text = audioText ?? pendingAgentTextRef.current;
         if (text && typeof window !== "undefined" && "speechSynthesis" in window) {
           pendingAgentTextRef.current = text;
-          speakTextFallback(text);
+          void speakTextFallback(text);
         } else {
           publishPendingAgentText();
           notifyAgentPlaybackComplete();
