@@ -21,6 +21,9 @@ class OpusPcmDecoder:
         self.codec.layout = "stereo"
         self.codec.sample_rate = OPUS_CLOCK_RATE
         self.codec.open()
+        self.denoise_resampler = av.AudioResampler(
+            format="s16", layout="mono", rate=OPUS_CLOCK_RATE
+        )
         self.resampler = av.AudioResampler(
             format="s16", layout="mono", rate=TARGET_SAMPLE_RATE
         )
@@ -29,7 +32,7 @@ class OpusPcmDecoder:
         try:
             from pyrnnoise import RNNoise
 
-            self.noise_suppressor = RNNoise(sample_rate=TARGET_SAMPLE_RATE)
+            self.noise_suppressor = RNNoise(sample_rate=OPUS_CLOCK_RATE)
             self.denoising_enabled = True
             logger.info("RNNoise suppression enabled for interview audio")
         except Exception as exc:
@@ -53,20 +56,33 @@ class OpusPcmDecoder:
 
         pcm_chunks: list[bytes] = []
         for decoded_frame in self.codec.decode(packet):
-            for pcm_frame in self.resampler.resample(decoded_frame):
-                pcm = pcm_frame.to_ndarray().reshape(-1).astype(np.int16, copy=False).tobytes()
-                pcm_chunks.extend(self.denoise_pcm(pcm))
+            for mono_frame in self.denoise_resampler.resample(decoded_frame):
+                pcm_48khz = mono_frame.to_ndarray().reshape(-1).astype(np.int16, copy=False)
+                for denoised_pcm in self.denoise_pcm(pcm_48khz.tobytes()):
+                    denoised_samples = np.frombuffer(denoised_pcm, dtype=np.int16)
+                    if not denoised_samples.size:
+                        continue
+                    denoised_frame = av.AudioFrame.from_ndarray(
+                        denoised_samples.reshape(1, -1),
+                        format="s16",
+                        layout="mono",
+                    )
+                    denoised_frame.sample_rate = OPUS_CLOCK_RATE
+                    for pcm_frame in self.resampler.resample(denoised_frame):
+                        pcm = pcm_frame.to_ndarray().reshape(-1).astype(np.int16, copy=False).tobytes()
+                        if pcm:
+                            pcm_chunks.append(pcm)
         return pcm_chunks
 
     def denoise_pcm(self, pcm: bytes) -> list[bytes]:
-        """Apply RNNoise to mono PCM16 audio at 16 kHz, preserving streaming state."""
+        """Apply RNNoise to mono PCM16 audio at 48 kHz, preserving streaming state."""
         if not pcm:
             return []
         if self.noise_suppressor is None:
             return [pcm]
 
         filtered_frames: list[bytes] = []
-        samples = np.frombuffer(pcm, dtype=np.int16)
+        samples = np.frombuffer(pcm, dtype=np.int16).reshape(1, -1)
         try:
             for _, filtered in self.noise_suppressor.denoise_chunk(samples):
                 output = np.asarray(filtered)

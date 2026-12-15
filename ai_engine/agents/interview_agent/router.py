@@ -283,7 +283,9 @@ async def interview_ws(websocket: WebSocket, session_id: str):
                     logger.exception("Session %s: Opus packet decode failed", session_id)
                     continue
             elif frame_type == FrameType.AUDIO_IN:
-                pcm_chunks = decoder.denoise_pcm(payload)
+                # Legacy AUDIO_IN payloads are already 16 kHz mono PCM. RNNoise
+                # requires 48 kHz, so leave this fallback on browser processing.
+                pcm_chunks = [payload] if payload else []
             else:
                 continue
 
