@@ -196,6 +196,20 @@ export const interviewEvaluationEventStream = async (
 
         let evaluation = session.evaluation;
         if (evaluation) {
+          const failEvaluationIfActive = async (errorMessage: string) => {
+            await client.interviewEvaluation.updateMany({
+              where: {
+                sessionId,
+                status: { in: ["queued", "processing"] },
+              },
+              data: { status: "failed", errorMessage },
+            });
+            const latest = await client.interviewEvaluation.findUnique({
+              where: { sessionId },
+            });
+            if (latest) evaluation = latest;
+          };
+
           const evaluationAgeMs = Date.now() - evaluation.updatedAt.getTime();
           const stuckMessage =
             evaluation.status === "queued" && evaluationAgeMs > 10 * 60_000
@@ -221,10 +235,7 @@ export const interviewEvaluationEventStream = async (
                 );
               }
             }
-            evaluation = await client.interviewEvaluation.update({
-              where: { sessionId },
-              data: { status: "failed", errorMessage: stuckMessage },
-            });
+            await failEvaluationIfActive(stuckMessage);
           }
 
           if (
@@ -246,25 +257,24 @@ export const interviewEvaluationEventStream = async (
                 workerStatus.data?.status === "finished" ||
                 workerStatus.data?.status === "missing"
               ) {
-                evaluation = await client.interviewEvaluation.update({
-                  where: { sessionId },
-                  data: {
-                    status: "failed",
-                    errorMessage:
-                      workerStatus.data?.message ||
-                      (workerStatus.data?.status === "missing"
-                        ? "The evaluation job is no longer available. You can retry the evaluation."
-                        : "The background worker could not finish this evaluation. You can retry it."),
-                  },
-                });
+                await failEvaluationIfActive(
+                  workerStatus.data?.message ||
+                    (workerStatus.data?.status === "missing"
+                      ? "The evaluation job is no longer available. You can retry the evaluation."
+                      : "The background worker could not finish this evaluation. You can retry it."),
+                );
               } else if (
                 workerStatus.data?.status === "started" &&
                 evaluation.status === "queued"
               ) {
-                evaluation = await client.interviewEvaluation.update({
-                  where: { sessionId },
+                await client.interviewEvaluation.updateMany({
+                  where: { sessionId, status: "queued" },
                   data: { status: "processing" },
                 });
+                const latest = await client.interviewEvaluation.findUnique({
+                  where: { sessionId },
+                });
+                if (latest) evaluation = latest;
               }
             } catch (statusError) {
               // Keep polling on service/Redis outages. A missing RQ job is
@@ -289,14 +299,9 @@ export const interviewEvaluationEventStream = async (
                     cancelError instanceof Error ? cancelError.message : cancelError,
                   );
                 }
-                evaluation = await client.interviewEvaluation.update({
-                  where: { sessionId },
-                  data: {
-                    status: "failed",
-                    errorMessage:
-                      "The evaluation job is no longer available. You can retry the evaluation.",
-                  },
-                });
+                await failEvaluationIfActive(
+                  "The evaluation job is no longer available. You can retry the evaluation.",
+                );
               }
               console.warn(
                 "Could not read interview evaluation worker status:",

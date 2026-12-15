@@ -117,9 +117,14 @@ def get_interview_evaluation_job_status(job_id: str, request: Request):
 
     try:
         job = Job.fetch(job_id, connection=redis_conn)
+        if job.origin != queue_interview_evaluation.name:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="The interview evaluation job was not found.",
+            )
+        raw_status = job.get_status(refresh=True)
     except NoSuchJobError:
-        # RQ removes expired jobs from Redis. Return a terminal state so Node
-        # can close its SSE stream instead of polling a permanent 404.
+        # The worker may expire or remove the job between fetch and status read.
         logger.info("Interview evaluation job is no longer in Redis | job_id=%s", job_id)
         return {
             "status": "missing",
@@ -131,6 +136,8 @@ def get_interview_evaluation_job_status(job_id: str, request: Request):
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="The evaluation queue is temporarily unavailable.",
         ) from error
+    except HTTPException:
+        raise
     except Exception as error:
         logger.exception("Could not read interview evaluation job | job_id=%s", job_id)
         raise HTTPException(
@@ -138,13 +145,6 @@ def get_interview_evaluation_job_status(job_id: str, request: Request):
             detail="Could not read interview evaluation status.",
         ) from error
 
-    if job.origin != queue_interview_evaluation.name:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="The interview evaluation job was not found.",
-        )
-
-    raw_status = job.get_status(refresh=True)
     job_status = getattr(raw_status, "value", str(raw_status))
     if job_status in {"failed", "stopped", "canceled"}:
         exception_text = job.exc_info or ""
@@ -215,23 +215,30 @@ def cancel_interview_evaluation(req: dict, request: Request):
 
     try:
         job = Job.fetch(job_id, connection=redis_conn)
+        if job.origin != queue_interview_evaluation.name:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Interview evaluation job was not found.")
+        job_data = job.args[0] if job.args else {}
+        if not isinstance(job_data, dict) or job_data.get("id") != session_id:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Interview evaluation job was not found.")
+        raw_status = job.get_status(refresh=True)
     except NoSuchJobError:
         logger.info("Interview evaluation job already absent | session_id=%s | job_id=%s", session_id, job_id)
         return {"status": "missing"}
     except RedisError as error:
-        logger.info("Interview evaluation job missing during cancel | session_id=%s | job_id=%s", session_id, job_id)
+        logger.exception("Redis error while reading interview job for cancellation | session_id=%s | job_id=%s", session_id, job_id)
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="The evaluation queue is temporarily unavailable.",
         ) from error
+    except HTTPException:
+        raise
+    except Exception as error:
+        logger.exception("Could not inspect interview job for cancellation | session_id=%s | job_id=%s", session_id, job_id)
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Could not access the evaluation queue. Please retry shortly.",
+        ) from error
 
-    if job.origin != queue_interview_evaluation.name:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Interview evaluation job was not found.")
-    job_data = job.args[0] if job.args else {}
-    if not isinstance(job_data, dict) or job_data.get("id") != session_id:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Interview evaluation job was not found.")
-
-    raw_status = job.get_status(refresh=True)
     job_status = getattr(raw_status, "value", str(raw_status))
     if job_status == "queued":
         try:
@@ -239,8 +246,27 @@ def cancel_interview_evaluation(req: dict, request: Request):
         except InvalidJobOperation:
             # The worker may have dequeued it between our status check and cancel.
             pass
-        latest = Job.fetch(job_id, connection=redis_conn)
-        latest_status_raw = latest.get_status(refresh=True)
+        except NoSuchJobError:
+            logger.info("Interview job disappeared while cancelling | session_id=%s | job_id=%s", session_id, job_id)
+            return {"status": "missing"}
+        except RedisError as error:
+            logger.exception("Redis error while cancelling queued interview job | session_id=%s | job_id=%s", session_id, job_id)
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="The evaluation queue is temporarily unavailable.",
+            ) from error
+        try:
+            latest = Job.fetch(job_id, connection=redis_conn)
+            latest_status_raw = latest.get_status(refresh=True)
+        except NoSuchJobError:
+            logger.info("Interview job disappeared after cancellation | session_id=%s | job_id=%s", session_id, job_id)
+            return {"status": "missing"}
+        except RedisError as error:
+            logger.exception("Redis error verifying interview cancellation | session_id=%s | job_id=%s", session_id, job_id)
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="The evaluation queue is temporarily unavailable.",
+            ) from error
         latest_status = getattr(latest_status_raw, "value", str(latest_status_raw))
         if latest_status == "started":
             job_status = "started"
@@ -258,9 +284,36 @@ def cancel_interview_evaluation(req: dict, request: Request):
                 send_stop_job_command(redis_conn, job_id)
                 logger.info("Stop requested for running interview evaluation | session_id=%s | job_id=%s", session_id, job_id)
                 return {"status": "cancellation_requested"}
+            except NoSuchJobError:
+                logger.info("Interview job disappeared while requesting stop | session_id=%s | job_id=%s", session_id, job_id)
+                return {"status": "missing"}
+            except RedisError as error:
+                logger.exception("Redis error requesting interview worker stop | session_id=%s | job_id=%s", session_id, job_id)
+                raise HTTPException(
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    detail="The evaluation queue is temporarily unavailable.",
+                ) from error
             except InvalidJobOperation:
-                latest = Job.fetch(job_id, connection=redis_conn)
-                latest_status_raw = latest.get_status(refresh=True)
+                try:
+                    latest = Job.fetch(job_id, connection=redis_conn)
+                    latest_status_raw = latest.get_status(refresh=True)
+                except NoSuchJobError:
+                    logger.info(
+                        "Interview job disappeared while checking stop race | session_id=%s | job_id=%s",
+                        session_id,
+                        job_id,
+                    )
+                    return {"status": "missing"}
+                except RedisError as error:
+                    logger.exception(
+                        "Redis error checking interview stop race | session_id=%s | job_id=%s",
+                        session_id,
+                        job_id,
+                    )
+                    raise HTTPException(
+                        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                        detail="The evaluation queue is temporarily unavailable.",
+                    ) from error
                 latest_status = getattr(latest_status_raw, "value", str(latest_status_raw))
                 if latest_status != "started":
                     if latest_status in {"canceled", "cancelled", "stopped"}:
