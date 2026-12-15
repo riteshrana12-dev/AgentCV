@@ -7,9 +7,10 @@ import logging
 from fastapi import APIRouter, WebSocket
 from pipecat.frames.frames import InputAudioRawFrame, LLMMessagesAppendFrame
 from pipecat.workers.runner import WorkerRunner
-
 from ai_engine.tools.github_tool import fetch_github_user_repos
+from .kokoro_runtime import create_kokoro_tts_service
 from .pipecat_pipeline import create_interview_pipeline
+from .brain import get_turn_instruction
 from .runtime_config import (
     NO_RESPONSE_TIMEOUT_GRACE_SECONDS,
     NO_RESPONSE_TIMEOUT_SECONDS,
@@ -33,14 +34,23 @@ async def interview_ws(websocket: WebSocket, session_id: str):
     """Bridge existing Node/WebRTC messages into a per-session Pipecat worker."""
     await websocket.accept()
     context = await receive_init(websocket)
+
     if context is None:
         logger.warning("Session %s: missing or invalid interview init message", session_id)
         await websocket.close(code=4400)
         return
 
+
+
+    duration_seconds = context.duration_minutes * 60
+
     outgoing_lock = asyncio.Lock()
     ended = asyncio.Event()
-    state = {"turn_index": 0, "no_response_deadline": None}
+    state = {
+        "turn_index": 0,
+        "no_response_deadline": None,
+        "barge_in_pending": False,
+    }
 
     async def send_event(**event_fields):
         event = ServerEvent(**event_fields).model_dump(exclude_none=True)
@@ -65,11 +75,19 @@ async def interview_ws(websocket: WebSocket, session_id: str):
                 }
             )
             state["turn_index"] += 1
+    async def prepare_turn_instruction(trigger: str) -> str:
+        if trigger == "candidate_answered" and state.get("barge_in_pending"):
+            trigger = "barge_in"
+            state["barge_in_pending"] = False
+        return get_turn_instruction(trigger)
 
     def on_user_speech():
         if state["no_response_deadline"] is not None:
             logger.info("Session %s: candidate speech detected; cancelling silence follow-up", session_id)
         state["no_response_deadline"] = None
+
+    def on_barge_in():
+        state["barge_in_pending"] = True
 
     await send_event(type="state_change", state="preparing")
 
@@ -99,12 +117,18 @@ async def interview_ws(websocket: WebSocket, session_id: str):
             logger.warning("Session %s: GitHub lookup failed: %s", session_id, exc)
 
     try:
+        tts_service = await asyncio.to_thread(
+            create_kokoro_tts_service,
+        )
         worker, _output_observer, user_aggregator = create_interview_pipeline(
             context,
             send_event=send_event,
             send_audio=send_audio,
             record_turn=record_turn,
             on_user_speech=on_user_speech,
+            on_barge_in=on_barge_in,
+            tts_service=tts_service,
+            prepare_turn_instruction=prepare_turn_instruction,
         )
     except Exception as exc:
         logger.exception("Session %s: could not initialize Pipecat interview pipeline", session_id)
@@ -159,17 +183,10 @@ async def interview_ws(websocket: WebSocket, session_id: str):
             server_denoising=decoder.denoising_enabled,
         )
         await send_event(type="state_change", state="thinking")
+        opening_instruction = await prepare_turn_instruction("opening")
         await user_aggregator.queue_frame(
             LLMMessagesAppendFrame(
-                [
-                    {
-                        "role": "user",
-                        "content": (
-                            "Start the interview now. Briefly welcome the candidate, then ask "
-                            "one concise opening question. The candidate has not answered yet."
-                        ),
-                    }
-                ],
+                [{"role": "user", "content": opening_instruction}],
                 run_llm=True,
             )
         )
@@ -197,18 +214,10 @@ async def interview_ws(websocket: WebSocket, session_id: str):
                     NO_RESPONSE_TIMEOUT_SECONDS,
                 )
                 await send_event(type="state_change", state="thinking")
+                silence_instruction = await prepare_turn_instruction("silence_timeout")
                 await user_aggregator.queue_frame(
                     LLMMessagesAppendFrame(
-                        [
-                            {
-                                "role": "user",
-                                "content": (
-                                    "The candidate did not answer the last question. Do not "
-                                    "pretend they answered or mention the silence. Ask one "
-                                    "brief, relevant follow-up question and continue."
-                                ),
-                            }
-                        ],
+                        [{"role": "user", "content": silence_instruction}],
                         run_llm=True,
                     )
                 )

@@ -1,24 +1,16 @@
-"""Wire protocol, interview context sent by Node, plan and turn models."""
+"""Wire protocol and interview context sent by the Node bridge."""
 
-from enum import Enum, IntEnum
+from enum import IntEnum
 import struct
 from typing import Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field
 
 
 class FrameType(IntEnum):
     AUDIO_IN = 0x01      # legacy browser -> server PCM16LE fallback
     AUDIO_OUT = 0x02     # server -> browser: encoded agent speech bytes
     OPUS_AUDIO_IN = 0x03 # browser -> server: encoded WebRTC Opus packet
-
-
-class SessionState:
-    PREPARING = "preparing"
-    LISTENING = "listening"
-    THINKING = "thinking"
-    SPEAKING = "speaking"
-    ENDED = "ended"
 
 
 class ServerEvent(BaseModel):
@@ -74,34 +66,3 @@ class InterviewContext(BaseModel):
     duration_minutes: int = Field(default=15, ge=5, le=60)
     githubUsername: str = ""
     github_projects: list[GitHubProjectContext] = Field(default_factory=list)
-
-
-class QuestionCategory(str, Enum):
-    INTRO = "intro"
-    PROJECT_DEEP_DIVE = "project_deep_dive"
-    TECHNICAL = "technical"
-    BEHAVIORAL = "behavioral"
-    JD_GAP = "jd_gap"
-    CLOSING = "closing"
-
-
-class PlannedQuestion(BaseModel):
-    id: str
-    category: QuestionCategory
-    question: str = Field(..., min_length=10, max_length=400)
-    source_hook: str = ""
-    follow_up_hint: str = ""
-
-
-class InterviewPlan(BaseModel):
-    role: str
-    difficulty: str = "mid"
-    estimated_minutes: int = Field(default=15, ge=5, le=30)
-    questions: list[PlannedQuestion] = Field(default_factory=list, max_length=14)
-    opening_line: str = ""
-    closing_line: str = ""
-
-
-class Turn(BaseModel):
-    role: str  # "agent" | "user"
-    text: str

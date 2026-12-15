@@ -38,10 +38,8 @@ from pipecat.processors.aggregators.llm_response_universal import (
 from pipecat.processors.frame_processor import FrameDirection, FrameProcessor
 from pipecat.services.google.llm import GoogleLLMService
 from pipecat.services.groq.stt import GroqSTTService
-from pipecat.services.kokoro.tts import KokoroTTSService
 from pipecat.audio.vad.silero import SileroVADAnalyzer
 from pipecat.audio.vad.vad_analyzer import VADParams
-from pipecat.transcriptions.language import Language
 from pipecat.turns.user_start import VADUserTurnStartStrategy
 from pipecat.turns.user_stop import SpeechTimeoutUserTurnStopStrategy
 from pipecat.turns.user_turn_strategies import UserTurnStrategies
@@ -53,6 +51,7 @@ logger = logging.getLogger(__name__)
 
 EventSender = Callable[..., Awaitable[None]]
 TurnRecorder = Callable[[str, str], Awaitable[None]]
+TurnInstructionProvider = Callable[[str], Awaitable[str]]
 
 
 def _pcm_wav(audio: bytes, sample_rate: int, channels: int) -> bytes:
@@ -97,6 +96,7 @@ class InterviewFrameObserver(FrameProcessor):
         send_audio: Callable[[bytes], Awaitable[None]],
         record_turn: TurnRecorder,
         on_user_speech: Callable[[], None],
+        on_barge_in: Callable[[], None],
         llm_response_text: list[str],
     ):
         super().__init__()
@@ -104,6 +104,7 @@ class InterviewFrameObserver(FrameProcessor):
         self._send_audio = send_audio
         self._record_turn = record_turn
         self._on_user_speech = on_user_speech
+        self._on_barge_in = on_barge_in
         self._llm_response_text = llm_response_text
         self._assistant_parts: list[str] = []
         # TTS can emit text and audio in either order. Hold both until
@@ -187,6 +188,7 @@ class InterviewFrameObserver(FrameProcessor):
             await self._send_event(type="barge_in")
             await self._send_event(type="state_change", state="listening")
             self._on_user_speech()
+            self._on_barge_in()
             self._interrupted = True
             # A context interrupted before its stop frame was not fully synthesized;
             # discard its unplayed text/audio instead of persisting or exposing it.
@@ -299,10 +301,19 @@ class InterviewTranscriptObserver(FrameProcessor):
 class InterviewUserTurnObserver(FrameProcessor):
     """Publish and persist one complete candidate answer per Pipecat turn."""
 
-    def __init__(self, *, send_event: EventSender, record_turn: TurnRecorder):
+    def __init__(
+        self,
+        *,
+        send_event: EventSender,
+        record_turn: TurnRecorder,
+        llm_context: LLMContext,
+        prepare_turn_instruction: TurnInstructionProvider,
+    ):
         super().__init__()
         self._send_event = send_event
         self._record_turn = record_turn
+        self._llm_context = llm_context
+        self._prepare_turn_instruction = prepare_turn_instruction
 
     async def process_frame(self, frame, direction: FrameDirection):
         await super().process_frame(frame, direction)
@@ -315,6 +326,11 @@ class InterviewUserTurnObserver(FrameProcessor):
                 await self._send_event(type="state_change", state="thinking")
                 await self._send_event(type="transcript", text=text, is_final=True)
                 await self._record_turn("user", text)
+                instruction = await self._prepare_turn_instruction("candidate_answered")
+                # The user-turn frame is broadcast before Pipecat runs the LLM.
+                # Add the selected turn instruction to this context so Pipecat
+                # generates one response for the completed candidate answer.
+                self._llm_context.add_message({"role": "user", "content": instruction})
         await self.push_frame(frame, direction)
 
 
@@ -325,6 +341,9 @@ def create_interview_pipeline(
     send_audio: Callable[[bytes], Awaitable[None]],
     record_turn: TurnRecorder,
     on_user_speech: Callable[[], None],
+    on_barge_in: Callable[[], None],
+    tts_service: FrameProcessor,
+    prepare_turn_instruction: TurnInstructionProvider,
 ) -> tuple[PipelineWorker, InterviewFrameObserver, FrameProcessor]:
     """Build the STT -> turn manager -> streaming LLM -> interruptible TTS flow."""
     groq_api_key = os.environ.get("GROQ_API_KEY")
@@ -386,20 +405,14 @@ to one or two short spoken sentences. Do not output analysis, labels, or markdow
             max_tokens=512,
         ),
     )
-    tts = KokoroTTSService(
-        settings=KokoroTTSService.Settings(
-            voice=os.environ.get("KOKORO_TTS_VOICE") or "am_michael",
-            language=Language.EN_US,
-            speed=1.0,
-        ),
-    )
-
     transcript_observer = InterviewTranscriptObserver(
         send_event=send_event,
     )
     user_turn_observer = InterviewUserTurnObserver(
         send_event=send_event,
         record_turn=record_turn,
+        llm_context=llm_context,
+        prepare_turn_instruction=prepare_turn_instruction,
     )
     llm_response_text: list[str] = []
     llm_text_observer = InterviewLLMTextObserver(llm_response_text)
@@ -408,6 +421,7 @@ to one or two short spoken sentences. Do not output analysis, labels, or markdow
         send_audio=send_audio,
         record_turn=record_turn,
         on_user_speech=on_user_speech,
+        on_barge_in=on_barge_in,
         llm_response_text=llm_response_text,
     )
 
@@ -419,7 +433,7 @@ to one or two short spoken sentences. Do not output analysis, labels, or markdow
             user_turn_observer,
             llm,
             llm_text_observer,
-            tts,
+            tts_service,
             output_observer,
             assistant_aggregator,
         ]
