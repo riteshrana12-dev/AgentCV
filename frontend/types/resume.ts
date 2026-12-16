@@ -1,5 +1,25 @@
 export type JsonRecord = Record<string, unknown>;
 
+export type ResumeProgressStage = {
+  id: string;
+  label: string;
+  status: "pending" | "running" | "completed" | "failed" | "skipped";
+};
+
+export type ResumeProgressEvent = {
+  analysisId: string;
+  jobId?: string | null;
+  sequence: number;
+  status: "queued" | "processing" | "completed" | "failed" | "connection_error";
+  stage?: string | null;
+  message?: string;
+  timestamp?: string;
+  progress?: number;
+  stages: ResumeProgressStage[];
+  result?: unknown;
+  errorCode?: string;
+};
+
 export type ResumeResult = {
   id?: string;
   status?: string;
