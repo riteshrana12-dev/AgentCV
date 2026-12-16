@@ -58,8 +58,21 @@ function toPrismaJson(value: unknown): Prisma.InputJsonValue | typeof Prisma.DbN
 
 export const listInterviewHistory = async (req: Request, res: Response) => {
   try {
-    const interviewSessions = await client.interviewSession.findMany({
-      where: { userId: req.userId! },
+    const page = Math.max(1, Math.min(100000, Number.parseInt(String(req.query.page ?? "1"), 10) || 1));
+    const limit = Math.max(1, Math.min(50, Number.parseInt(String(req.query.limit ?? "20"), 10) || 20));
+    const status = typeof req.query.status === "string" && ["created", "in_progress", "completed", "abandoned"].includes(req.query.status) && req.query.status !== "all" ? req.query.status : undefined;
+    const type = typeof req.query.type === "string" && ["technical", "behavioral", "mixed"].includes(req.query.type) && req.query.type !== "all" ? req.query.type : undefined;
+    const rangeDays = typeof req.query.range === "string" && ["7", "30", "90"].includes(req.query.range) ? Number(req.query.range) : null;
+    const search = typeof req.query.search === "string" ? req.query.search.trim().slice(0, 100) : "";
+    const where = {
+      userId: req.userId!,
+      ...(status ? { status: status as "created" | "in_progress" | "completed" | "abandoned" } : {}),
+      ...(type ? { interviewType: type as "technical" | "behavioral" | "mixed" } : {}),
+      ...(rangeDays ? { startedAt: { gte: new Date(Date.now() - rangeDays * 24 * 60 * 60 * 1000) } } : {}),
+      ...(search ? { OR: [{ position: { contains: search, mode: "insensitive" as const } }, { companyName: { contains: search, mode: "insensitive" as const } }] } : {}),
+    };
+    const [interviewSessions, total] = await Promise.all([client.interviewSession.findMany({
+      where,
       select: {
         id: true,
         companyName: true,
@@ -83,8 +96,10 @@ export const listInterviewHistory = async (req: Request, res: Response) => {
         },
       },
       orderBy: { startedAt: "desc" },
-    });
-    return res.status(200).json({ data: interviewSessions });
+      skip: (page - 1) * limit,
+      take: limit,
+    }), client.interviewSession.count({ where })]);
+    return res.status(200).json({ data: interviewSessions, pagination: { page, limit, total, totalPages: Math.ceil(total / limit), hasNextPage: page * limit < total, hasPreviousPage: page > 1 } });
   } catch (error) {
     console.error("Could not load interview history:", error);
     return res
