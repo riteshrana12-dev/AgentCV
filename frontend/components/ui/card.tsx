@@ -1,19 +1,36 @@
 import * as React from "react"
+import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "cn"
+
+const cardVariants = cva(
+  "group/card flex flex-col gap-(--card-spacing) overflow-hidden rounded-[14px] border border-border bg-card py-(--card-spacing) text-sm text-card-foreground [--card-spacing:--spacing(4)] has-data-[slot=card-footer]:pb-0 has-[>img:first-child]:pt-0 data-[size=sm]:[--card-spacing:--spacing(3)] data-[size=sm]:has-data-[slot=card-footer]:pb-0 *:[img:first-child]:rounded-t-[13px] *:[img:last-child]:rounded-b-[13px]",
+  {
+    variants: {
+      variant: {
+        standard: "shadow-sm",
+        bento: "border-2 shadow-[var(--shadow-offset)]",
+        metric: "bg-muted/70 shadow-sm",
+        agent: "border-secondary/70 bg-secondary/15 shadow-sm",
+        recommendation: "border-accent/70 bg-accent/15 shadow-sm",
+        action: "border-2 shadow-[var(--shadow-offset)] transition-[transform,box-shadow] duration-[var(--motion-fast)] hover:-translate-y-0.5 hover:shadow-[var(--shadow-offset-lg)]",
+        report: "bg-card shadow-sm",
+      },
+    },
+    defaultVariants: { variant: "standard" },
+  }
+)
 
 function Card({
   className,
   size = "default",
+  variant,
   ...props
-}: React.ComponentProps<"div"> & { size?: "default" | "sm" }) {
+}: React.ComponentProps<"div"> & VariantProps<typeof cardVariants> & { size?: "default" | "sm" }) {
   return (
     <div
       data-slot="card"
       data-size={size}
-      className={cn(
-        "group/card flex flex-col gap-(--card-spacing) overflow-hidden rounded-xl bg-card py-(--card-spacing) text-sm text-card-foreground ring-1 ring-foreground/10 [--card-spacing:--spacing(4)] has-data-[slot=card-footer]:pb-0 has-[>img:first-child]:pt-0 data-[size=sm]:[--card-spacing:--spacing(3)] data-[size=sm]:has-data-[slot=card-footer]:pb-0 *:[img:first-child]:rounded-t-xl *:[img:last-child]:rounded-b-xl",
-        className
-      )}
+      className={cn(cardVariants({ variant, className }))}
       {...props}
     />
   )
