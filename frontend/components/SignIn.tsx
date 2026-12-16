@@ -18,7 +18,9 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { OAuthButtons } from "@/components/auth/OAuthButtons";
+import { AuthBrandPanel } from "@/components/auth/AuthBrandPanel";
 import { useAuthStore } from "@/stores/authStore";
+import { postAuthDestination } from "@/components/auth/authRedirect";
 
 export default function SignIn() {
   const router = useRouter();
@@ -37,10 +39,10 @@ export default function SignIn() {
     setLoading(true);
     setError("");
     try {
-      await api.post("/auth/signin", { email, password });
-      setAuthenticated(email);
+      const response = await api.post("/auth/signin", { email, password });
+      setAuthenticated(response.data?.user?.email ?? email, response.data?.user?.name ?? null);
       toast.success("Signed in successfully");
-      router.push("/resume");
+      router.push(postAuthDestination("/resume"));
     } catch (cause) {
       const apiError = cause as {
         response?: { data?: { message?: string; error?: string } };
@@ -56,8 +58,10 @@ export default function SignIn() {
   }
 
   return (
-    <div className="mx-auto flex min-h-[70vh] max-w-md items-center py-8">
-      <Card className="w-full shadow-sm">
+    <div className="auth-layout">
+      <AuthBrandPanel mode="signin" />
+      <section className="auth-form-side" aria-label="Sign in to AgentCV">
+      <Card className="auth-form-card w-full shadow-sm">
         <CardHeader className="text-center">
           <div className="mx-auto mb-2 flex size-12 items-center justify-center rounded-2xl bg-primary/10 text-primary">
             <LockKeyhole className="size-5" />
@@ -130,6 +134,7 @@ export default function SignIn() {
           </form>
         </CardContent>
       </Card>
+      </section>
     </div>
   );
 }
