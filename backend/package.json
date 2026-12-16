@@ -9,6 +9,7 @@
   "scripts": {
     "dev": "tsx watch src/index.ts",
     "build": "tsc",
+    "test": "tsx --test src/utils/dashboard.utils.test.ts",
     "start": "tsx src/index.ts"
   },
   "keywords": [],
