@@ -1,3 +1,7 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import { Search } from "lucide-react";
 import {
   Award,
   BookOpenCheck,
@@ -10,6 +14,8 @@ import {
   Target,
   TrendingUp,
 } from "lucide-react";
+import { Radar, RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis, ResponsiveContainer, Tooltip } from "recharts";
+import { motion, useReducedMotion } from "motion/react";
 import { Badge } from "@/components/ui/badge";
 import {
   Card,
@@ -18,9 +24,11 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 
 type Score = number | null;
 type TurnReferences = number[];
+export type InterviewTurnSummary = { idx: number; role: "agent" | "user"; text: string; wasInterrupted?: boolean };
 
 export type EvaluationQuestion = {
   turnIndex?: number;
@@ -144,12 +152,26 @@ function ScoreGrid({ title, scores }: { title: string; scores: Record<string, Sc
 
 function TurnEvidence({ turns }: { turns: TurnReferences }) {
   if (!turns?.length) return null;
-  return <p className="mt-2 text-xs text-muted-foreground">Evidence from answer turn{turns.length === 1 ? "" : "s"}: {turns.join(", ")}</p>;
+  return <p className="mt-2 text-xs text-muted-foreground">Evidence from {turns.map((turn, index) => <span key={turn}>{index > 0 ? ", " : ""}<a className="font-medium text-primary underline underline-offset-2" href={`#transcript-turn-${turn}`}>answer turn {turn}</a></span>)}</p>;
 }
 
 function BulletList({ items, emptyLabel }: { items: string[]; emptyLabel: string }) {
   if (!items?.length) return <p className="text-sm text-muted-foreground">{emptyLabel}</p>;
   return <ul className="list-disc space-y-1.5 pl-5 text-sm leading-6">{items.map((item, index) => <li key={`${item}-${index}`}>{item}</li>)}</ul>;
+}
+
+function OverallScoreRing({ value }: { value: Score }) {
+  const reduceMotion = useReducedMotion();
+  const radius = 37;
+  const circumference = 2 * Math.PI * radius;
+  const normalizedValue = value == null ? 0 : Math.max(0, Math.min(100, value));
+  return <div className="relative size-24" role="img" aria-label={value == null ? "Overall score unavailable" : `Overall score ${Math.round(value)} out of 100`}>
+    <svg viewBox="0 0 100 100" className="size-full -rotate-90" aria-hidden="true">
+      <circle cx="50" cy="50" r={radius} fill="none" stroke="currentColor" strokeOpacity=".14" strokeWidth="8" />
+      <motion.circle cx="50" cy="50" r={radius} fill="none" stroke="var(--primary)" strokeWidth="8" strokeLinecap="round" strokeDasharray={circumference} initial={reduceMotion ? false : { strokeDashoffset: circumference }} animate={{ strokeDashoffset: circumference * (1 - normalizedValue / 100) }} transition={{ duration: reduceMotion ? 0 : 0.8, ease: "easeOut" }} />
+    </svg>
+    <span className="absolute inset-0 flex items-center justify-center font-mono text-xl font-bold tabular-nums">{value == null ? "—" : Math.round(value)}</span>
+  </div>;
 }
 
 function TypeAnalysisCard({ title, value }: { title: string; value: Record<string, unknown> | null | undefined }) {
@@ -169,19 +191,30 @@ function TypeAnalysisCard({ title, value }: { title: string; value: Record<strin
   );
 }
 
-export function InterviewEvaluationReport({ evaluation }: { evaluation: InterviewEvaluation }) {
+export function InterviewEvaluationReport({ evaluation, turns = [] }: { evaluation: InterviewEvaluation; turns?: InterviewTurnSummary[] }) {
+  const [questionSearch, setQuestionSearch] = useState("");
+  const [activeSection, setActiveSection] = useState("overview");
+  const turnsByIndex = useMemo(() => new Map(turns.map((turn) => [turn.idx, turn])), [turns]);
   const communication = evaluation.communicationAnalysis;
   const speech = evaluation.speechAnalytics;
   const alignment = evaluation.jobAlignmentAnalysis;
   const recommendations = evaluation.recommendations;
   const typeAnalysis = evaluation.typeSpecificAnalysis;
+  const filteredQuestions = (evaluation.questionEvaluations ?? []).filter((item) =>
+    `${item.question} ${item.feedback} ${item.questionType}`.toLowerCase().includes(questionSearch.trim().toLowerCase()),
+  );
+  const radarData = Object.entries(evaluation.dimensionScores ?? {}).filter(([, value]) => value != null).map(([dimension, value]) => ({ dimension: formatLabel(dimension), score: value as number }));
 
   return (
     <div className="space-y-6">
+      <nav aria-label="Evaluation report sections" className="sticky top-2 z-10 flex w-full gap-1 overflow-x-auto rounded-xl border bg-background/95 p-1 backdrop-blur">
+        {["overview", "questions", "competencies", "communication", "alignment", "roadmap"].map((section) => <button key={section} type="button" aria-pressed={activeSection === section} onClick={() => setActiveSection(section)} className={`shrink-0 rounded-lg px-3 py-2 text-sm font-medium capitalize transition-colors ${activeSection === section ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground"}`}>{section}</button>)}
+      </nav>
+      <div hidden={activeSection !== "overview"} className="space-y-6">
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="rounded-xl border bg-primary/[0.04] p-4">
-          <p className="text-xs text-muted-foreground">Overall score</p>
-          <p className="mt-1 text-3xl font-semibold">{evaluation.overallScore == null ? "—" : <>{Math.round(evaluation.overallScore)}<span className="text-base text-muted-foreground"> / 100</span></>}</p>
+        <div className="flex items-center justify-between gap-2 rounded-xl border bg-primary/[0.04] p-4">
+          <div><p className="text-xs text-muted-foreground">Overall score</p><p className="mt-1 text-xs text-muted-foreground">out of 100</p></div>
+          <OverallScoreRing value={evaluation.overallScore} />
         </div>
         <div className="rounded-xl border p-4">
           <p className="text-xs text-muted-foreground">Performance level</p>
@@ -196,6 +229,7 @@ export function InterviewEvaluationReport({ evaluation }: { evaluation: Intervie
           <p className="mt-2 text-xl font-semibold">{evaluation.answeredQuestions ?? 0}<span className="text-sm font-normal text-muted-foreground"> / {evaluation.totalQuestions ?? 0}</span></p>
         </div>
       </div>
+      <p className="text-xs leading-5 text-muted-foreground">Assessment coverage shows how many substantive questions had enough saved evidence to score. It is separate from performance; low coverage means the report is based on limited evidence.</p>
 
       {evaluation.executiveSummary && (
         <div className="rounded-xl border bg-muted/20 p-5">
@@ -204,12 +238,22 @@ export function InterviewEvaluationReport({ evaluation }: { evaluation: Intervie
         </div>
       )}
 
-      <ScoreGrid title="Core skill breakdown" scores={evaluation.dimensionScores} />
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Card><CardHeader><CardTitle className="text-base">Core skill breakdown</CardTitle><CardDescription>Dimension scores use the evaluator&apos;s existing weighted assessment.</CardDescription></CardHeader><CardContent><ScoreGrid title="" scores={evaluation.dimensionScores} /></CardContent></Card>
+        {radarData.length >= 3 ? <Card><CardHeader><CardTitle className="text-base">Skill profile</CardTitle></CardHeader><CardContent className="h-64"><ResponsiveContainer width="100%" height="100%"><RadarChart data={radarData}><PolarGrid /><PolarAngleAxis dataKey="dimension" tick={{ fontSize: 11 }} /><PolarRadiusAxis domain={[0, 100]} tick={{ fontSize: 10 }} /><Radar dataKey="score" stroke="var(--primary)" fill="var(--primary)" fillOpacity={0.22} /><Tooltip formatter={(value) => [`${value}/100`, "Score"]} /></RadarChart></ResponsiveContainer></CardContent></Card> : null}
+      </div>
+      </div>
 
+      <div hidden={activeSection !== "questions"} className="space-y-4">
       {!!evaluation.questionEvaluations?.length && (
         <section className="space-y-3">
           <div className="flex items-center gap-2"><MessageSquareText className="size-4 text-primary" /><h3 className="font-medium">Question-by-question feedback</h3></div>
-          {evaluation.questionEvaluations.map((item, index) => (
+          <div className="relative"><Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" /><Input value={questionSearch} onChange={(event) => setQuestionSearch(event.target.value)} placeholder="Search questions or feedback" className="pl-9" /></div>
+          {filteredQuestions.map((item, index) => {
+            const answer = item.answerTurnIndex == null ? undefined : turnsByIndex.get(item.answerTurnIndex);
+            const validAnswer = answer?.role === "user" && (item.turnIndex == null || answer.idx > item.turnIndex) ? answer : undefined;
+            const validEvidence = item.evidence && validAnswer?.text.toLowerCase().includes(item.evidence.toLowerCase()) ? item.evidence : null;
+            return (
             <Card key={`${item.question}-${index}`}>
               <CardHeader className="gap-3 sm:flex-row sm:items-start sm:justify-between">
                 <div>
@@ -228,8 +272,9 @@ export function InterviewEvaluationReport({ evaluation }: { evaluation: Intervie
                 </Badge>
               </CardHeader>
               <CardContent className="space-y-3">
+                <div className="rounded-lg bg-muted/30 p-3"><p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Candidate answer</p><p className="whitespace-pre-wrap text-sm leading-6">{validAnswer?.text ?? (item.answered ? "The saved answer could not be matched to this question." : "No candidate answer was saved for this question.")}</p>{validAnswer?.wasInterrupted && <Badge className="mt-2" variant="outline">Interrupted answer</Badge>}</div>
                 <p className="text-sm leading-6 text-muted-foreground">{item.feedback}</p>
-                {item.evidence && <blockquote className="border-l-2 pl-3 text-sm italic text-muted-foreground">“{item.evidence}”</blockquote>}
+                {validEvidence && <blockquote className="border-l-2 pl-3 text-sm italic text-muted-foreground">“{validEvidence}” <a href={`#transcript-turn-${validAnswer!.idx}`} className="ml-2 not-italic text-primary underline">View transcript</a></blockquote>}
                 {!!item.idealAnswerPoints?.length && (
                   <div className="rounded-lg bg-muted/30 p-3">
                     <p className="mb-1.5 text-sm font-medium">Points a strong answer could cover</p>
@@ -238,10 +283,14 @@ export function InterviewEvaluationReport({ evaluation }: { evaluation: Intervie
                 )}
               </CardContent>
             </Card>
-          ))}
+            );
+          })}
+          {!filteredQuestions.length && <p className="rounded-lg border border-dashed p-5 text-sm text-muted-foreground">No question evaluations match this search.</p>}
         </section>
       )}
+      </div>
 
+      <div hidden={activeSection !== "competencies"} className="space-y-5">
       {!!evaluation.competencyEvaluations?.length && (
         <section>
           <h3 className="mb-3 flex items-center gap-2 font-medium"><Target className="size-4 text-primary" />Competency assessment</h3>
@@ -257,7 +306,9 @@ export function InterviewEvaluationReport({ evaluation }: { evaluation: Intervie
           </div>
         </section>
       )}
+      </div>
 
+      <div hidden={activeSection !== "communication"} className="space-y-5">
       {communication && (
         <Card>
           <CardHeader><CardTitle className="flex items-center gap-2 text-base"><MessageSquareText className="size-4 text-primary" />Communication analysis</CardTitle><CardDescription>Based on the saved transcript.</CardDescription></CardHeader>
@@ -302,7 +353,9 @@ export function InterviewEvaluationReport({ evaluation }: { evaluation: Intervie
           </CardContent>
         </Card>
       )}
+      </div>
 
+      <div hidden={activeSection !== "alignment"} className="space-y-5">
       {(alignment || evaluation.jobAlignmentScore != null) && (
         <Card>
           <CardHeader><CardTitle className="flex items-center gap-2 text-base"><BriefcaseBusiness className="size-4 text-primary" />Job description alignment</CardTitle></CardHeader>
@@ -344,7 +397,9 @@ export function InterviewEvaluationReport({ evaluation }: { evaluation: Intervie
           </div>
         </section>
       )}
+      </div>
 
+      <div hidden={activeSection !== "roadmap"} className="space-y-5">
       {recommendations && (
         <Card>
           <CardHeader><CardTitle className="flex items-center gap-2 text-base"><Sparkles className="size-4 text-primary" />Personalized next steps</CardTitle><CardDescription>Practice suggestions based on evidence from this interview.</CardDescription></CardHeader>
@@ -357,6 +412,7 @@ export function InterviewEvaluationReport({ evaluation }: { evaluation: Intervie
       )}
 
       <p className="flex items-center gap-2 text-xs text-muted-foreground"><Check className="size-3.5 text-primary" />Generated from the saved interview transcript.</p>
+      </div>
     </div>
   );
 }
