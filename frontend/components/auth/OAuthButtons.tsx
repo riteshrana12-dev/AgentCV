@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
+import { AUTH_RETURN_TO_KEY, safeReturnTo } from "@/components/auth/authRedirect";
 
 type Provider = "google" | "github";
 
@@ -27,6 +28,9 @@ export function OAuthButtons() {
       const challenge = base64Url(new Uint8Array(digest));
       localStorage.setItem("agentcv_supabase_pkce_verifier", verifier);
 
+      const returnTo = safeReturnTo(new URLSearchParams(window.location.search).get("next"));
+      if (returnTo) localStorage.setItem(AUTH_RETURN_TO_KEY, returnTo);
+      else localStorage.removeItem(AUTH_RETURN_TO_KEY);
       const callback = `${window.location.origin}/auth/callback`;
       const params = new URLSearchParams({
         provider,
@@ -35,7 +39,9 @@ export function OAuthButtons() {
         code_challenge: challenge,
         code_challenge_method: "s256",
       });
-      window.location.assign(`${supabaseUrl.replace(/\/$/, "")}/auth/v1/authorize?${params}`);
+      // This is a full-page redirect to Supabase's external OAuth endpoint.
+      // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+      window.location.href = `${supabaseUrl.replace(/\/$/, "")}/auth/v1/authorize?${params}`;
     } catch {
       setConfigError("Could not start secure sign-in. Check that the app is open at localhost or HTTPS and try again.");
     }
