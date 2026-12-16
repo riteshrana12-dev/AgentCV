@@ -103,6 +103,7 @@ model Resume {
   interviewSession        InterviewSession[]
 
   @@index([userId])
+  @@index([userId, status, createdAt])
 }
 
 model Suggestion {
@@ -147,6 +148,7 @@ model InterviewSession {
   evaluation              InterviewEvaluation?
 
   @@index([userId])
+  @@index([userId, status, startedAt])
 }
 
 model InterviewTurn {
