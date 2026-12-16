@@ -67,22 +67,14 @@ export function ResumeReport({
   const suggestion = result.suggestion;
   const originalScore = result.atsScore ?? (typeof analysis.ats_score === "number" ? analysis.ats_score : undefined);
   const tailoredScore = result.tailoredAtsScore ?? (typeof analysis.tailored_ats_score === "number" ? analysis.tailored_ats_score : undefined);
-  const scoreDelta = asNumber(analysis.score_delta) ?? (
-    originalScore !== undefined && tailoredScore !== undefined
-      ? Math.round(tailoredScore - originalScore)
-      : undefined
-  );
+  const scoreDelta = asNumber(analysis.score_delta);
   const improvement = scoreDelta !== undefined
     ? Math.round(scoreDelta)
     : undefined;
   const storedRecommendation = asString(analysis.resume_recommendation);
   const recommendation = ["original", "tailored", "comparable"].includes(storedRecommendation)
     ? storedRecommendation
-    : improvement !== undefined && improvement > 3
-      ? "tailored"
-      : improvement !== undefined && improvement < -3
-        ? "original"
-        : "comparable";
+    : null;
   const recommendationReason = asString(analysis.recommendation_reason);
   const unsupportedClaims = Array.isArray(analysis.unsupported_claims)
     ? analysis.unsupported_claims
@@ -112,6 +104,7 @@ export function ResumeReport({
   const curation = asRecord(analysis.curation_signals);
 
   const downloadItems = useMemo(() => [
+    { label: result.fileType === "application/pdf" ? "Original PDF" : "Original DOCX", url: result.originalResumeUrl },
     { label: "Tailored PDF", url: result.tailoredResumeUrlPdf },
     { label: "Editable DOCX", url: result.tailoredResumeUrlDocx },
   ].filter((item): item is { label: string; url: string } => Boolean(item.url)), [result]);
@@ -120,7 +113,7 @@ export function ResumeReport({
     setExpandedPreview({ title, url, isPdf, isDocx });
 
   return (
-    <div className="space-y-8">
+    <div className="resume-studio-report space-y-8">
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div className="space-y-3">
           <Breadcrumb>
@@ -135,9 +128,9 @@ export function ResumeReport({
               <Badge className="rounded-full"><Sparkles className="mr-1 size-3" /> Analysis ready</Badge>
               {result.fileName && <span className="text-sm text-muted-foreground">{result.fileName}</span>}
             </div>
-            <h1 className="text-3xl font-semibold tracking-tight">Your resume, tailored to the role</h1>
+            <h1 className="resume-studio-report-title">Your resume, decoded.</h1>
             <p className="mt-2 max-w-2xl text-muted-foreground">
-              Compare the original with the ATS-focused version, then review the evidence and outreach drafts.
+              Compare both versions, inspect the evidence behind the role match, and decide which materials represent you best.
             </p>
           </div>
         </div>
@@ -153,23 +146,25 @@ export function ResumeReport({
         </div>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-3">
+      <Alert className="resume-studio-ats-note"><AlertCircle /><AlertDescription>ATS scores are AgentCV estimates based on the job description you supplied. They are not a prediction or guarantee of an employer’s screening result.</AlertDescription></Alert>
+
+      <div className="resume-studio-score-grid grid gap-4 sm:grid-cols-3">
         <ScoreCard label="Original ATS estimate" score={originalScore} tone="muted" />
         <ScoreCard label="Tailored ATS estimate" score={tailoredScore} tone="primary" />
         <Card className="gap-3 py-5">
           <CardHeader className="px-5">
             <CardDescription>Estimated score change</CardDescription>
             <CardTitle className="flex items-center gap-2 text-4xl tabular-nums">
-              {improvement === undefined ? "—" : <>{improvement > 0 ? <ArrowUp className="size-7 text-emerald-600" /> : improvement < 0 ? <ArrowDown className="size-7 text-rose-600" /> : null}{improvement > 0 ? "+" : ""}{improvement}%</>}
+              {improvement === undefined ? "—" : <>{improvement > 0 ? <ArrowUp className="size-7 text-emerald-600" /> : improvement < 0 ? <ArrowDown className="size-7 text-rose-600" /> : null}{improvement > 0 ? "+" : ""}{improvement} pts</>}
             </CardTitle>
           </CardHeader>
           <CardContent className="px-5 text-sm text-muted-foreground">
             {improvement === undefined
               ? "Score comparison is unavailable."
               : improvement > 0
-                ? "The tailored estimate is higher; check the recommendation and evidence review above."
+                ? "The tailored estimate is higher; review its evidence and factual support."
                 : improvement < 0
-                  ? "The original estimate is higher; check the recommendation above."
+                  ? "The original estimate is higher; review both versions before choosing."
                   : "The estimated scores are the same."}
           </CardContent>
         </Card>
@@ -184,7 +179,7 @@ export function ResumeReport({
                 ? "Original recommended"
                 : recommendation === "tailored"
                   ? "Tailored recommended"
-                  : "Scores are comparable"}
+                  : recommendation === "comparable" ? "Scores are comparable" : "Recommendation unavailable"}
             </Badge>
           </div>
           <CardDescription>
@@ -193,7 +188,7 @@ export function ResumeReport({
                 ? "The original resume has the stronger estimated score for this job."
                 : recommendation === "tailored"
                   ? "The tailored resume has the stronger estimated score for this job."
-                  : "The estimated scores are close; review both versions and choose the wording that best represents your experience."
+                  : recommendation === "comparable" ? "The backend evaluation found the score estimates close; review both versions and choose the wording that best represents your experience." : "The evaluation did not include a recommendation. Compare the scores and evidence below before choosing."
             )}
           </CardDescription>
         </CardHeader>
