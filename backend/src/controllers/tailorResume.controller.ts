@@ -2,6 +2,7 @@ import { Request, Response } from "express";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import client from "../config/prismaClient";
+import { privateStorageReference } from "../services/resumeDocuments.service";
 
 const ATS_SCORE_TIE_MARGIN = 3;
 
@@ -199,8 +200,8 @@ const tailorResumeResult = async (req: Request, res: Response) => {
         data: {
           atsScore: ats_score,
           tailoredAtsScore: tailored_ats_score,
-          tailoredResumeUrlPdf,
-          tailoreResumeUrlDocx: tailoredResumeUrlDocx,
+          tailoredResumeUrlPdf: privateStorageReference(tailoredResumeUrlPdf),
+          tailoreResumeUrlDocx: privateStorageReference(tailoredResumeUrlDocx),
         },
       });
 
@@ -266,8 +267,8 @@ const tailorResumeResult = async (req: Request, res: Response) => {
         cover_letter,
         cold_email,
         linkedin_message,
-        tailoredResumeUrlDocx: tailoredResumeUrlDocx,
-        tailoredResumeUrlPdf: tailoredResumeUrlPdf,
+        tailoredResumeUrlDocx: privateStorageReference(tailoredResumeUrlDocx),
+        tailoredResumeUrlPdf: privateStorageReference(tailoredResumeUrlPdf),
         originalResumeUrl: resumeResult.originalResumeUrl,
       },
     });
