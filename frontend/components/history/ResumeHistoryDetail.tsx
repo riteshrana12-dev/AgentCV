@@ -36,7 +36,7 @@ export function ResumeHistoryDetail() {
   }
 
   if (result.status !== "finished") {
-    return <div className="mx-auto max-w-3xl space-y-5"><Button variant="ghost" render={<Link href="/history" />}><ArrowLeft /> History</Button><Card><CardContent className="flex items-center gap-3 p-6"><LoaderCircle className="size-5 animate-spin text-primary" /><div><p className="font-medium">This analysis is still processing</p><p className="text-sm text-muted-foreground">Check back after the tailoring job finishes.</p></div></CardContent></Card></div>;
+    return <div className="mx-auto max-w-3xl space-y-5"><Button variant="ghost" render={<Link href="/history" />}><ArrowLeft /> History</Button><Card><CardContent className="flex flex-col items-start gap-4 p-6 sm:flex-row sm:items-center"><LoaderCircle className="size-5 animate-spin text-primary" /><div className="flex-1"><p className="font-medium">This analysis is still processing</p><p className="text-sm text-muted-foreground">Follow its live worker stages and reconnect after a refresh in the resume workspace.</p></div><Button render={<Link href={`/resume?analysisId=${encodeURIComponent(result.id ?? params.resumeId)}`} />}>Track analysis <ArrowLeft className="rotate-180" /></Button></CardContent></Card></div>;
   }
 
   return <ResumeReport result={result} mode="history" onStartOver={() => router.push("/history")} />;
