@@ -36,6 +36,7 @@ import {
   InterviewEvaluationReport,
   type InterviewEvaluation,
 } from "@/components/history/interview/InterviewEvaluationReport";
+import { InterviewComparison } from "@/components/history/interview/InterviewComparison";
 
 type Turn = {
   idx: number;
@@ -72,14 +73,16 @@ function formatDate(value: string) {
       }).format(date);
 }
 
-function statusLabel(status: string) {
-  return status.replaceAll("_", " ").replace(/^\w/, (letter) => letter.toUpperCase());
+function actualDurationLabel(startedAt: string, endedAt: string) {
+  const elapsed = Math.max(0, Math.round((new Date(endedAt).getTime() - new Date(startedAt).getTime()) / 1000));
+  if (!Number.isFinite(elapsed) || elapsed === 0) return "Unavailable";
+  const minutes = Math.floor(elapsed / 60);
+  const seconds = elapsed % 60;
+  return minutes ? `${minutes} min ${seconds} sec` : `${seconds} sec`;
 }
 
-function evaluationStatusVariant(status?: string) {
-  if (status === "completed") return "default" as const;
-  if (status === "failed") return "destructive" as const;
-  return "secondary" as const;
+function statusLabel(status: string) {
+  return status.replaceAll("_", " ").replace(/^\w/, (letter) => letter.toUpperCase());
 }
 
 export function InterviewHistoryDetail() {
@@ -124,7 +127,6 @@ export function InterviewHistoryDetail() {
 
     const controller = new AbortController();
     let finished = false;
-    setEvaluationStreamError("");
 
     async function readEvaluationStream() {
       try {
@@ -176,6 +178,7 @@ export function InterviewHistoryDetail() {
                 evaluation?: InterviewEvaluation;
               };
               if (event.status === "connected") {
+                setEvaluationStreamError("");
                 boundary = buffer.indexOf("\n\n");
                 continue;
               }
@@ -331,7 +334,7 @@ export function InterviewHistoryDetail() {
             </Badge>
           </div>
         </CardHeader>
-        <CardContent className="grid gap-4 p-5 sm:grid-cols-3">
+        <CardContent className="grid gap-4 p-5 sm:grid-cols-2 lg:grid-cols-4">
           <div className="rounded-xl border bg-muted/20 p-4">
             <p className="text-xs text-muted-foreground">Interview style</p>
             <p className="mt-1 font-medium capitalize">{interview.interviewType}</p>
@@ -341,13 +344,17 @@ export function InterviewHistoryDetail() {
             <p className="mt-1 font-medium capitalize">{interview.difficulty}</p>
           </div>
           <div className="rounded-xl border bg-muted/20 p-4">
-            <p className="text-xs text-muted-foreground">Selected duration</p>
+            <p className="text-xs text-muted-foreground">Actual interview duration</p>
             <p className="mt-1 inline-flex items-center gap-1.5 font-medium">
-              <Clock3 className="size-4 text-muted-foreground" /> {interview.duration} minutes
+              <Clock3 className="size-4 text-muted-foreground" /> {actualDurationLabel(interview.startedAt, interview.endedAt)}
             </p>
           </div>
+          <div className="rounded-xl border bg-muted/20 p-4">
+            <p className="text-xs text-muted-foreground">Planned duration</p>
+            <p className="mt-1 font-medium">{interview.duration} minutes</p>
+          </div>
           {interview.focusAreas && (
-            <div className="sm:col-span-3">
+            <div className="sm:col-span-2 lg:col-span-4">
               <p className="text-xs text-muted-foreground">Focus areas</p>
               <p className="mt-1 text-sm leading-6">{interview.focusAreas}</p>
             </div>
@@ -449,7 +456,10 @@ export function InterviewHistoryDetail() {
             </Alert>
           )}
           {evaluation?.status === "completed" && (
-            <InterviewEvaluationReport evaluation={evaluation} />
+            <div className="space-y-5">
+              <InterviewEvaluationReport evaluation={evaluation} turns={interview.turns} />
+              <InterviewComparison sessionId={interview.id} evaluation={evaluation} />
+            </div>
           )}
         </CardContent>
       </Card>
@@ -466,7 +476,7 @@ export function InterviewHistoryDetail() {
                 {interview.turns.map((turn) => {
                   const isCandidate = turn.role === "user";
                   return (
-                    <div key={turn.idx} className="flex items-start gap-3">
+                    <div id={`transcript-turn-${turn.idx}`} key={turn.idx} className="flex scroll-mt-24 items-start gap-3">
                       <Avatar className="mt-0.5">
                         <AvatarFallback>
                           {isCandidate ? <UserRound className="size-4" /> : <Mic2 className="size-4" />}
