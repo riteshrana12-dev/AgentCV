@@ -209,7 +209,9 @@ export function LandingPage() {
       { yPercent: 115, opacity: 0, rotateX: -65 },
       { yPercent: 0, opacity: 1, rotateX: 0, duration: 0.8, stagger: 0.028, ease: "power4.out", delay: 0.2 },
     );
-    return () => tween.kill();
+    return () => {
+      tween.kill();
+    };
   }, [shouldReduceMotion]);
 
   const renderHeadlineLine = (line: string, highlighted = false) => (
