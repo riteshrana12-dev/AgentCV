@@ -1,11 +1,28 @@
-from fastapi import APIRouter, HTTPException
+import hmac
+import os
+
+from fastapi import APIRouter, Header, HTTPException
 from ai_engine.schemas.resume_schema import TailorResumeRequest, JdRequest
 from ai_engine.services.resume_bytes import get_file_bytes_from_supabase
 from ai_engine.services.resume_service import _extract_raw_text
-from ai_engine.queues.worker import enqueue_resume_tailoring_task, queue_resume_evaluation
+from ai_engine.queues.worker import enqueue_resume_tailoring_task, queue_resume_evaluation, redis_conn
+from ai_engine.queues.resume_progress import (
+    PROGRESS_TTL_SECONDS,
+    job_key,
+    read_progress,
+    write_progress,
+)
 from ai_engine.tools.jd_parser import job_description_text
 import logging
 logger = logging.getLogger("uvicorn")
+
+_RESUME_STAGES = [
+    {"id": "evaluate_ats", "label": "Evaluate role fit and ATS alignment", "status": "pending"},
+    {"id": "tailor_resume", "label": "Tailor resume content to the role", "status": "pending"},
+    {"id": "rewriter_bullets", "label": "Review bullets and project recommendations", "status": "pending"},
+    {"id": "generator_docs", "label": "Generate application documents", "status": "pending"},
+    {"id": "re_evaluate_ats", "label": "Recheck scores and factual support", "status": "pending"},
+]
 
 
 router = APIRouter(prefix="/resume", tags=["Resume Tailoring"])
@@ -16,7 +33,7 @@ async def tailor_resume(req: TailorResumeRequest):
     file_bytes = get_file_bytes_from_supabase(req.storage_path)
 
     if not file_bytes:
-        return {"error": "Failed to fetch the resume from Supabase."}
+        raise HTTPException(status_code=502, detail="Could not retrieve the uploaded resume for processing.")
 
     # Extract raw text from the resume
     resume_text,_file_type  = _extract_raw_text(file_bytes, req.file_name)
@@ -51,9 +68,69 @@ async def tailor_resume(req: TailorResumeRequest):
         "generated_pdf_url": None,
     }
 
+    write_progress(
+        req.resume_id,
+        status="queued",
+        stage=None,
+        message="Your analysis is waiting for an available worker.",
+        stages=_RESUME_STAGES,
+    )
     job = queue_resume_evaluation.enqueue(enqueue_resume_tailoring_task, state, req.callback_url)
+    redis_conn.setex(job_key(req.resume_id), PROGRESS_TTL_SECONDS, job.id)
+    current = read_progress(req.resume_id) or {}
+    if current.get("status") == "queued":
+        write_progress(
+            req.resume_id,
+            status="queued",
+            jobId=job.id,
+            stage=None,
+            message="Your analysis is waiting for an available worker.",
+            stages=_RESUME_STAGES,
+        )
     return {"status": "queued", "job_id": job.id,
         "resume_id": req.resume_id}
+
+
+@router.get("/job-status/{resume_id}")
+async def resume_job_status(
+    resume_id: str,
+    x_worker_secret: str | None = Header(default=None),
+):
+    expected_secret = os.getenv("WORKER_SECRET", "")
+    if not expected_secret or not x_worker_secret or not hmac.compare_digest(
+        x_worker_secret, expected_secret
+    ):
+        raise HTTPException(status_code=401, detail="Unauthorized")
+
+    snapshot = read_progress(resume_id)
+    job_id = redis_conn.get(job_key(resume_id)) or (snapshot or {}).get("jobId")
+    job = queue_resume_evaluation.fetch_job(job_id) if job_id else None
+
+    if job:
+        job_status = job.get_status(refresh=True)
+        job_status = getattr(job_status, "value", job_status)
+        if job_status in {"failed", "stopped", "canceled"}:
+            stages = (snapshot or {}).get("stages") or _RESUME_STAGES
+            failed_stages = [
+                {
+                    **stage,
+                    "status": "failed" if stage.get("status") == "running" else stage.get("status", "pending"),
+                }
+                for stage in stages
+            ]
+            snapshot = write_progress(
+                resume_id,
+                jobId=job.id,
+                status="failed",
+                stage=(snapshot or {}).get("stage"),
+                message="The processing worker could not complete this analysis. Please try again.",
+                errorCode="WORKER_FAILED",
+                stages=failed_stages,
+            )
+
+    if not snapshot:
+        raise HTTPException(status_code=404, detail="Resume job status is unavailable")
+    return snapshot
 
 
    
