@@ -11,6 +11,8 @@ const uploadResumeSchema = z.object({
 });
 
 export const uploadResume = async (req: Request, res: Response) => {
+  let uploadedPath: string | null = null;
+  let createdResumeId: string | null = null;
   try {
     const parsedData = uploadResumeSchema.safeParse(req.body);
 
@@ -28,27 +30,36 @@ export const uploadResume = async (req: Request, res: Response) => {
       });
     }
 
-    const fileName = `original/${uuid()}-${file.originalname}`;
-    const { data, error } = await supabase.storage
+    const isPdf = file.mimetype === "application/pdf" && file.buffer.subarray(0, 5).toString() === "%PDF-";
+    const isDocx = file.mimetype === "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+      && file.buffer.subarray(0, 2).toString() === "PK";
+    if (!isPdf && !isDocx) {
+      return res.status(400).json({ success: false, message: "The uploaded file does not match a supported PDF or DOCX document." });
+    }
+
+    const safeOriginalName = file.originalname.split(/[\\/]/).pop()?.replace(/[^\w.() -]/g, "_") || "resume";
+    const fileName = `original/${uuid()}-${safeOriginalName}`;
+    uploadedPath = fileName;
+    const { error } = await supabase.storage
       .from("resumes")
-      .upload(fileName, file.buffer, { contentType: file.mimetype });
+      .upload(fileName, file.buffer, { contentType: file.mimetype, upsert: false });
 
     if (error) {
       return res.status(400).json({
         success: false,
-        message: error.message,
+        message: "Could not store this resume right now. Please try again.",
       });
     }
 
-    const uploadedResumePath = supabase.storage
-      .from("resumes")
-      .getPublicUrl(fileName).data.publicUrl;
+    // Keep only the storage path in the database. User-facing URLs are short-lived
+    // signed URLs created after an ownership check by the history/report APIs.
+    const storedResumeReference = `storage://resumes/${fileName}`;
 
     const resume = await Client.resume.create({
       data: {
         userId: req.userId!,
         originalResumePath: fileName,
-        originalResumeUrl: uploadedResumePath,
+        originalResumeUrl: storedResumeReference,
         fileName: file.originalname,
         fileSize: file.size,
         fileType: file.mimetype,
@@ -60,8 +71,9 @@ export const uploadResume = async (req: Request, res: Response) => {
         status: "pending",
       },
     });
+    createdResumeId = resume.id;
 
-    const response = await api.post("/resume/tailor_resume", {
+    await api.post("/resume/tailor_resume", {
       storage_path: fileName,
       file_name: file.originalname,
       jd,
@@ -75,15 +87,19 @@ export const uploadResume = async (req: Request, res: Response) => {
       data: {
         success: true,
         resumeId: resume.id,
-        originalResumeUrl: uploadedResumePath,
       },
     });
   } catch (error: any) {
-    console.error("Error uploading resume:", error);
+    console.error("Error creating resume analysis job:", error?.message ?? "unknown error");
+    if (createdResumeId) {
+      await Client.resume.updateMany({ where: { id: createdResumeId, userId: req.userId! }, data: { status: "failed" } }).catch(() => undefined);
+    }
+    if (uploadedPath) {
+      await supabase.storage.from("resumes").remove([uploadedPath]).catch(() => undefined);
+    }
     return res.status(500).json({
       success: false,
-      message: "Error uploading resume",
-      errro: error.message,
+      message: "The analysis could not be started. Check the file and try again.",
     });
   }
 };
