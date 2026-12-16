@@ -1,9 +1,11 @@
 "use client";
 
-import { AlertCircle, FileText, Sparkles } from "lucide-react";
+import { AlertCircle, Clipboard, FileText, Sparkles } from "lucide-react";
+import { toast } from "sonner";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
@@ -48,6 +50,10 @@ export function ResumeReportTabs({
   linkedinMessage,
   onExpandPreview,
 }: ResumeReportTabsProps) {
+  async function copyBullet(value: string) {
+    try { await navigator.clipboard.writeText(value); toast.success("Bullet copied"); }
+    catch { toast.error("Could not copy this bullet"); }
+  }
   return (
       <Tabs defaultValue="overview" className="gap-5">
         <TabsList className="h-auto w-full justify-start overflow-x-auto rounded-xl border bg-card p-1 sm:w-fit">
@@ -99,7 +105,7 @@ export function ResumeReportTabs({
                 {tailoredBullets.map((bullet, index) => (
                   <div key={`${index}-${bullet}`} className="flex gap-3 rounded-lg border p-3 text-sm leading-6">
                     <Badge variant="outline" className="mt-0.5 h-6 shrink-0">{index + 1}</Badge>
-                    <p>{bullet}</p>
+                    <p className="min-w-0 flex-1">{bullet}</p><Button type="button" variant="ghost" size="icon-sm" aria-label={`Copy suggested bullet ${index + 1}`} onClick={() => void copyBullet(bullet)}><Clipboard /></Button>
                   </div>
                 ))}
               </CardContent>
