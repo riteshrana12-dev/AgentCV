@@ -25,6 +25,7 @@ from pipecat.frames.frames import (
     TTSStoppedFrame,
     TranscriptionFrame,
     UserStartedSpeakingFrame,
+    UserStoppedSpeakingFrame,
 )
 from pipecat.pipeline.pipeline import Pipeline
 from pipecat.pipeline.worker import PipelineParams, PipelineWorker
@@ -96,6 +97,7 @@ class InterviewFrameObserver(FrameProcessor):
         send_audio: Callable[[bytes], Awaitable[None]],
         record_turn: TurnRecorder,
         on_user_speech: Callable[[], None],
+        on_user_speech_stopped: Callable[[], None],
         on_barge_in: Callable[[], None],
         llm_response_text: list[str],
     ):
@@ -104,6 +106,7 @@ class InterviewFrameObserver(FrameProcessor):
         self._send_audio = send_audio
         self._record_turn = record_turn
         self._on_user_speech = on_user_speech
+        self._on_user_speech_stopped = on_user_speech_stopped
         self._on_barge_in = on_barge_in
         self._llm_response_text = llm_response_text
         self._assistant_parts: list[str] = []
@@ -149,7 +152,7 @@ class InterviewFrameObserver(FrameProcessor):
         elif text:
             # Do not switch to a different voice in the browser if Edge fails.
             self._response_had_output = True
-            logger.error("Kokoro TTS context %s had text but no audio", context_id)
+            logger.error("Groq TTS context %s had text but no audio", context_id)
             await self._send_event(
                 type="error",
                 detail="The interviewer could not generate audio for that question. Please try again.",
@@ -212,6 +215,9 @@ class InterviewFrameObserver(FrameProcessor):
             self._on_user_speech()
             await self._send_event(type="state_change", state="listening")
 
+        elif isinstance(frame, UserStoppedSpeakingFrame):
+            self._on_user_speech_stopped()
+
         elif isinstance(frame, TTSTextFrame):
             text = frame.text
             if text.strip() and getattr(frame, "will_be_spoken", True):
@@ -238,7 +244,7 @@ class InterviewFrameObserver(FrameProcessor):
                 fallback_text = "".join(self._llm_response_text).strip()
                 if fallback_text:
                     logger.warning(
-                        "No Kokoro TTS output for interviewer response (%d chars)",
+                        "No Groq TTS output for interviewer response (%d chars)",
                         len(fallback_text),
                     )
                     self._assistant_parts.append(fallback_text)
@@ -254,7 +260,7 @@ class InterviewFrameObserver(FrameProcessor):
                         detail="The interviewer could not prepare its next question. Please try again.",
                     )
             elif not self._interrupted:
-                # Kokoro is the only speech voice. Report an incomplete spoken
+                # Groq is the only speech voice. Report an incomplete spoken
                 # response instead of switching to browser speech for its tail.
                 llm_text = "".join(self._llm_response_text).strip()
                 spoken_text = " ".join(part.strip() for part in self._assistant_parts).strip()
@@ -264,7 +270,7 @@ class InterviewFrameObserver(FrameProcessor):
                         remaining_text = llm_text[spoken_end + len(spoken_text):].strip()
                         if remaining_text:
                             logger.warning(
-                                "Kokoro TTS produced a partial response; %d characters remain unspoken",
+                                "Groq TTS produced a partial response; %d characters remain unspoken",
                                 len(remaining_text),
                             )
                             await self._send_event(
@@ -341,6 +347,7 @@ def create_interview_pipeline(
     send_audio: Callable[[bytes], Awaitable[None]],
     record_turn: TurnRecorder,
     on_user_speech: Callable[[], None],
+    on_user_speech_stopped: Callable[[], None],
     on_barge_in: Callable[[], None],
     tts_service: FrameProcessor,
     prepare_turn_instruction: TurnInstructionProvider,
@@ -369,7 +376,9 @@ to one or two short spoken sentences. Do not output analysis, labels, or markdow
         params=VADParams(
             confidence=0.8,
             start_secs=0.35,
-            stop_secs=0.2,
+            # Ignore brief VAD dropouts so answers are less likely to be split
+            # into many short STT requests.
+            stop_secs=0.75,
             min_volume=0.6,
         )
     )
@@ -421,6 +430,7 @@ to one or two short spoken sentences. Do not output analysis, labels, or markdow
         send_audio=send_audio,
         record_turn=record_turn,
         on_user_speech=on_user_speech,
+        on_user_speech_stopped=on_user_speech_stopped,
         on_barge_in=on_barge_in,
         llm_response_text=llm_response_text,
     )
