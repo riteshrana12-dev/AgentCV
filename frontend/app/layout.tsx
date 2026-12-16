@@ -1,28 +1,27 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Geist } from "next/font/google";
 import { ExternalLink, FileUser } from "lucide-react";
-import { cn } from "@/lib/utils";
 import { SiteNav } from "@/components/navigation/SiteNav";
+import { PageMotion } from "@/components/motion/PageMotion";
+import { ThemeProvider } from "@/components/theme/ThemeProvider";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import "./globals.css";
 
-const geist = Geist({ subsets: ["latin"], variable: "--font-sans" });
-
 export const metadata: Metadata = {
-  title: "AgentCV | Career tools",
-  description: "Tailor your resume and practice interviews with AgentCV.",
+  title: "AgentCV | Your career. Supercharged.",
+  description: "Tailor your resume to a role, understand your skill gaps, and practice with an adaptive voice interviewer.",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={cn("font-sans", geist.variable)}>
+    <html lang="en" suppressHydrationWarning className="font-sans">
       <body className="min-h-screen bg-background text-foreground antialiased">
-        <TooltipProvider>
-          <div className="flex min-h-screen flex-col">
-            <header className="sticky top-0 z-40 border-b bg-background/90 backdrop-blur-xl">
-              <nav className="mx-auto flex h-16 w-full max-w-7xl items-center justify-between gap-4 px-4 sm:px-6">
+        <ThemeProvider>
+          <TooltipProvider>
+            <div className="flex min-h-screen flex-col">
+            <header className="site-header sticky top-0 z-40">
+              <nav className="site-nav-frame mx-auto flex h-16 w-full max-w-7xl items-center justify-between gap-4 px-4 sm:px-6">
                 <div className="group relative">
                   <Link href="/" className="flex items-center gap-2.5 font-semibold tracking-tight">
                     <span className="flex size-9 items-center justify-center rounded-xl bg-primary text-primary-foreground">
@@ -31,7 +30,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                     <span>AgentCV</span>
                   </Link>
                   <div className="absolute left-1/2 top-full z-50 hidden -translate-x-1/2 pt-2 group-hover:block group-focus-within:block">
-                    <div className="animate-in fade-in-0 zoom-in-95 flex items-center gap-2 rounded-full border bg-background/95 p-1.5 shadow-lg backdrop-blur duration-200">
+                    <div className="animate-in fade-in-0 zoom-in-95 flex items-center gap-2 rounded-full border bg-background p-1.5 shadow-lg duration-200">
                       <a
                         href="https://www.linkedin.com/in/ritesh-rana12"
                         target="_blank"
@@ -63,7 +62,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               </nav>
             </header>
 
-            <main className="flex-1 px-4 py-8 sm:px-6 sm:py-10">{children}</main>
+            <main className="app-canvas flex-1 px-4 py-8 sm:px-6 sm:py-10"><PageMotion>{children}</PageMotion></main>
 
             <footer className="border-t bg-muted/20">
               <div className="mx-auto flex max-w-7xl flex-col gap-4 px-4 py-6 text-sm text-muted-foreground sm:flex-row sm:items-center sm:justify-between sm:px-6">
@@ -89,9 +88,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                 </nav>
               </div>
             </footer>
-          </div>
-          <Toaster position="top-right" />
-        </TooltipProvider>
+            </div>
+            <Toaster position="top-right" />
+          </TooltipProvider>
+        </ThemeProvider>
       </body>
     </html>
   );
