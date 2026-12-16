@@ -1,8 +1,5 @@
 import logging
 import os
-import asyncio
-import time
-from contextlib import asynccontextmanager
 
 from dotenv import load_dotenv
 
@@ -15,29 +12,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from ai_engine.routers import resume_route
 from ai_engine.routers.interview_route import router as interview_evaluation_router
 from ai_engine.routers.session_route import router as interview_route_router
-from ai_engine.agents.interview_agent.kokoro_runtime import create_kokoro_tts_service
 from ai_engine.agents.interview_agent.router import router as interview_agent_router
-
-
-@asynccontextmanager
-async def lifespan(_app):
-    warm_started = time.monotonic()
-    try:
-        # Download/cache the model files and build the bounded ONNX session
-        # before a candidate starts an interview.
-        await asyncio.to_thread(create_kokoro_tts_service)
-        logging.info(
-            "Kokoro TTS warmed and ready in %.1f seconds",
-            time.monotonic() - warm_started,
-        )
-    except Exception:
-        # Keep non-interview endpoints available if TTS cannot warm; the
-        # interview route will report an ordinary startup error on use.
-        logging.exception("Could not warm Kokoro TTS during application startup")
-    yield
-
-
-app = FastAPI(lifespan=lifespan)
+app = FastAPI()
 
 cors_origins = [
     *os.getenv(
