@@ -18,11 +18,14 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { OAuthButtons } from "@/components/auth/OAuthButtons";
+import { AuthBrandPanel } from "@/components/auth/AuthBrandPanel";
 import { useAuthStore } from "@/stores/authStore";
+import { postAuthDestination } from "@/components/auth/authRedirect";
 
 export default function SignUp() {
   const router = useRouter();
   const setAuthenticated = useAuthStore((state) => state.setAuthenticated);
+  const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
@@ -37,10 +40,11 @@ export default function SignUp() {
     setLoading(true);
     setError("");
     try {
-      await api.post("/auth/signup", { email, password });
-      setAuthenticated(email);
+      const response = await api.post("/auth/signup", { name, email, password });
+      const savedUser = response.data?.userCreated;
+      setAuthenticated(savedUser?.email ?? email, savedUser?.name ?? name.trim());
       toast.success("Your account is ready");
-      router.push("/resume");
+      router.push(postAuthDestination("/resume"));
     } catch (cause) {
       const apiError = cause as {
         response?: { data?: { message?: string; error?: string } };
@@ -58,8 +62,10 @@ export default function SignUp() {
   }
 
   return (
-    <div className="mx-auto flex min-h-[70vh] max-w-md items-center py-8">
-      <Card className="w-full shadow-sm">
+    <div className="auth-layout">
+      <AuthBrandPanel mode="signup" />
+      <section className="auth-form-side" aria-label="Create an AgentCV account">
+      <Card className="auth-form-card w-full shadow-sm">
         <CardHeader className="text-center">
           <div className="mx-auto mb-2 flex size-12 items-center justify-center rounded-2xl bg-primary/10 text-primary">
             <UserRoundPlus className="size-5" />
@@ -71,6 +77,19 @@ export default function SignUp() {
         </CardHeader>
         <CardContent>
           <form onSubmit={handleSubmit} className="space-y-5">
+            <div className="space-y-2">
+              <Label htmlFor="signup-name">Full name</Label>
+              <Input
+                id="signup-name"
+                type="text"
+                autoComplete="name"
+                maxLength={80}
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+                placeholder="Your name"
+                required
+              />
+            </div>
             <div className="space-y-2">
               <Label htmlFor="signup-email">Email</Label>
               <Input
@@ -135,6 +154,7 @@ export default function SignUp() {
           </form>
         </CardContent>
       </Card>
+      </section>
     </div>
   );
 }
