@@ -7,6 +7,7 @@ import api from "@/config/api";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useAuthStore } from "@/stores/authStore";
+import { AUTH_RETURN_TO_KEY, safeReturnTo } from "@/components/auth/authRedirect";
 
 export function OAuthCallback() {
   const router = useRouter();
@@ -53,16 +54,18 @@ export function OAuthCallback() {
         }
         if (!accessToken) throw new Error("No OAuth authorization code was returned. Check the provider callback settings and try again.");
 
-        await api.post("/auth/oauth", { access_token: accessToken });
-        setAuthenticated();
-        router.replace("/history");
+        const response = await api.post("/auth/oauth", { access_token: accessToken });
+        setAuthenticated(response.data?.user?.email ?? null, response.data?.user?.name ?? null);
+        const returnTo = safeReturnTo(localStorage.getItem(AUTH_RETURN_TO_KEY));
+        localStorage.removeItem(AUTH_RETURN_TO_KEY);
+        router.replace(returnTo ?? "/history");
       } catch (cause) {
         const message = (cause as { response?: { data?: { message?: string } } }).response?.data?.message;
         setError(message ?? (cause instanceof Error ? cause.message : "Could not finish signing in with your provider."));
       }
     }
     void finishSignIn();
-  }, [router]);
+  }, [router, setAuthenticated]);
 
   return (
     <div className="mx-auto flex min-h-[60vh] max-w-md items-center">
