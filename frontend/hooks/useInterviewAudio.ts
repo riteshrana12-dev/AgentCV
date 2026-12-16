@@ -96,6 +96,7 @@ export function useInterviewAudio(onEvent: EventHandler) {
   const acceptAgentAudioRef = useRef(false);
   const sessionActiveRef = useRef(false);
   const micEnabledRef = useRef(false);
+  const userMutedRef = useRef(false);
   const candidateListeningRef = useRef(false);
   const captureActiveRef = useRef(false);
   const agentSpeakingRef = useRef(false);
@@ -103,13 +104,6 @@ export function useInterviewAudio(onEvent: EventHandler) {
   const agentPlaybackActiveRef = useRef(false);
   const suppressPlaybackCompleteRef = useRef(false);
   const agentAudioFinalRef = useRef(false);
-
-  const publishPendingAgentText = useCallback(() => {
-    const text = pendingAgentTextRef.current;
-    if (!text) return;
-    pendingAgentTextRef.current = null;
-    onEventRef.current({ type: "agent_text", text });
-  }, []);
 
   const notifyAgentPlaybackComplete = useCallback(() => {
     if (!sessionActiveRef.current) return;
@@ -127,7 +121,7 @@ export function useInterviewAudio(onEvent: EventHandler) {
   }, []);
 
   const resumeListeningAfterPlayback = useCallback(async () => {
-    micEnabledRef.current = true;
+    micEnabledRef.current = !userMutedRef.current;
     await playerRef.current.waitForPlaybackEnd();
     agentSpeakingRef.current = false;
     candidateListeningRef.current = true;
@@ -286,12 +280,11 @@ export function useInterviewAudio(onEvent: EventHandler) {
   }, [
     resumeListeningAfterPlayback,
     stopMicCapture,
-    publishPendingAgentText,
     notifyAgentPlaybackComplete,
   ]);
 
   const connect = useCallback(
-    async (apiBaseUrl: string, sessionId: string) => {
+    async (apiBaseUrl: string, sessionId: string, preparedMicrophoneStream?: MediaStream | null) => {
       sessionActiveRef.current = true;
       candidateListeningRef.current = false;
       try {
@@ -300,6 +293,7 @@ export function useInterviewAudio(onEvent: EventHandler) {
           sessionId,
           handleServerMessage,
           handleTransportEvent,
+          preparedMicrophoneStream,
         );
       } catch (error) {
         sessionActiveRef.current = false;
@@ -311,12 +305,21 @@ export function useInterviewAudio(onEvent: EventHandler) {
 
   const startCapture = useCallback(async () => {
     sessionActiveRef.current = true;
+    userMutedRef.current = false;
     micEnabledRef.current = true;
     if (!captureActiveRef.current) {
       captureActiveRef.current = true;
       socketRef.current.setMicrophoneEnabled(true);
     }
   }, []);
+
+  const setMuted = useCallback((muted: boolean) => {
+    userMutedRef.current = muted;
+    micEnabledRef.current = !muted;
+    socketRef.current.setMicrophoneEnabled(!muted && captureActiveRef.current);
+  }, []);
+
+  const getOutputAmplitude = useCallback(() => playerRef.current.getOutputAmplitude(), []);
 
   const stopCapture = useCallback(async () => {
     sessionActiveRef.current = false;
@@ -356,5 +359,7 @@ export function useInterviewAudio(onEvent: EventHandler) {
     startCapture,
     stopCapture,
     disconnect,
+    setMuted,
+    getOutputAmplitude,
   };
 }
