@@ -1,5 +1,7 @@
 export class AudioPlayerService {
   private context: AudioContext | null = null;
+  private analyser: AnalyserNode | null = null;
+  private analyserSamples: Uint8Array<ArrayBuffer> | null = null;
 
   private nextPlaybackTime = 0;
   private activeSources = new Set<AudioBufferSourceNode>();
@@ -14,6 +16,29 @@ export class AudioPlayerService {
     return this.pendingChunks > 0 || this.activeSources.size > 0;
   }
 
+  getOutputAmplitude(): number {
+    if (!this.analyser || !this.analyserSamples || !this.isPlaying()) return 0;
+    this.analyser.getByteTimeDomainData(this.analyserSamples);
+    let sum = 0;
+    for (const sample of this.analyserSamples) {
+      const centered = (sample - 128) / 128;
+      sum += centered * centered;
+    }
+    return Math.min(1, Math.sqrt(sum / this.analyserSamples.length) * 3.4);
+  }
+
+  async preparePlayback(): Promise<void> {
+    if (!this.context) {
+      this.context = new AudioContext();
+      this.analyser = this.context.createAnalyser();
+      this.analyser.fftSize = 256;
+      this.analyserSamples = new Uint8Array(new ArrayBuffer(this.analyser.fftSize));
+      this.analyser.connect(this.context.destination);
+      this.nextPlaybackTime = this.context.currentTime;
+    }
+    if (this.context.state === "suspended") await this.context.resume();
+  }
+
   subscribePlaybackState(listener: (playing: boolean) => void): () => void {
     this.playbackStateListeners.add(listener);
     listener(this.playbackActive);
@@ -21,12 +46,8 @@ export class AudioPlayerService {
   }
 
   async playChunk(mp3Bytes: Uint8Array, onPlaybackStart?: () => void): Promise<void> {
-    if (!this.context) {
-      this.context = new AudioContext();
-      this.nextPlaybackTime = this.context.currentTime;
-    }
-
-    const ctx = this.context;
+    await this.preparePlayback();
+    const ctx = this.context!;
 
     const arrayBuffer = mp3Bytes.buffer.slice(
       mp3Bytes.byteOffset,
@@ -60,7 +81,7 @@ export class AudioPlayerService {
       };
 
       source.buffer = audioBuffer;
-      source.connect(ctx.destination);
+      source.connect(this.analyser ?? ctx.destination);
 
       const startAt = Math.max(this.nextPlaybackTime, ctx.currentTime);
       source.start(startAt);
@@ -118,6 +139,8 @@ export class AudioPlayerService {
     if (this.context) {
       await this.context.close();
       this.context = null;
+      this.analyser = null;
+      this.analyserSamples = null;
     }
     this.nextPlaybackTime = 0;
   }
