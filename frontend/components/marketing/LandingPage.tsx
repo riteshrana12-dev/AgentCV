@@ -1,8 +1,9 @@
 "use client";
 
-import { useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import Link from "next/link";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { gsap } from "gsap";
 import {
   ArrowDownRight, ArrowRight, AudioLines, Check, FileCheck2, FileSearch,
   GitBranch, MessageCircleMore, Mic2, ScanSearch, Sparkles, Target,
@@ -199,6 +200,25 @@ function LandingFaq() {
 
 export function LandingPage() {
   const shouldReduceMotion = useReducedMotion();
+  const headlineRef = useRef<HTMLHeadingElement>(null);
+
+  useEffect(() => {
+    if (!headlineRef.current || shouldReduceMotion) return;
+    const chars = headlineRef.current.querySelectorAll<HTMLElement>(".landing-char");
+    const tween = gsap.fromTo(chars,
+      { yPercent: 115, opacity: 0, rotateX: -65 },
+      { yPercent: 0, opacity: 1, rotateX: 0, duration: 0.8, stagger: 0.028, ease: "power4.out", delay: 0.2 },
+    );
+    return () => tween.kill();
+  }, [shouldReduceMotion]);
+
+  const renderHeadlineLine = (line: string, highlighted = false) => (
+    <span aria-hidden="true" className={highlighted ? "landing-headline-highlight" : "landing-headline-line"}>
+      {Array.from(line, (char, index) => (
+        <span className="landing-char" key={`${char}-${index}`}>{char === " " ? "\u00a0" : char}</span>
+      ))}
+    </span>
+  );
   return (
     <div className="home-shell phase4-home -mx-4 -my-8 overflow-hidden sm:-mx-6 sm:-my-10">
       <section className="landing-hero" aria-labelledby="landing-title">
@@ -206,9 +226,9 @@ export function LandingPage() {
           <motion.div className="landing-hero-kicker" initial={shouldReduceMotion ? false : { opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.45 }}>
             <span><Sparkles /> AGENTCV / CAREER PREPARATION</span><span className="landing-kicker-sticker">LESS GUESSWORK. MORE YOU.</span>
           </motion.div>
-          <motion.h1 id="landing-title" initial="hidden" animate="show" variants={{ hidden: {}, show: { transition: { staggerChildren: shouldReduceMotion ? 0 : 0.12 } } }}>
-            {["Your career.", "Supercharged."].map((line, index) => <motion.span key={line} className={index ? "landing-headline-highlight" : ""} variants={{ hidden: shouldReduceMotion ? {} : { opacity: 0, y: 28, clipPath: "inset(0 0 100% 0)" }, show: { opacity: 1, y: 0, clipPath: "inset(0 0 0% 0)", transition: { duration: 0.7, ease: [0.22, 1, 0.36, 1] } } }}>{line}</motion.span>)}
-          </motion.h1>
+          <h1 id="landing-title" ref={headlineRef} aria-label="Your career. Supercharged.">
+            {shouldReduceMotion ? <><span>Your career.</span><span className="landing-headline-highlight">Supercharged.</span></> : <>{renderHeadlineLine("Your career.")}{renderHeadlineLine("Supercharged.", true)}</>}
+          </h1>
           <motion.p className="landing-hero-description" initial={shouldReduceMotion ? false : { opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: shouldReduceMotion ? 0 : 0.42, duration: 0.5 }}>
             An intelligent career workspace to tailor your resume, see skill gaps, prepare application messages, and practice with an adaptive voice interviewer.
           </motion.p>

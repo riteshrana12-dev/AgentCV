@@ -815,6 +815,8 @@ footer p,footer a { color:var(--muted-foreground); }
 .phase4-home .landing-kicker-sticker { display:inline-flex;rotate:2deg;border:1px solid #D4FA52;border-radius:5px;background:#D4FA52;padding:7px 9px;color:#171717;font:700 .62rem var(--font-space-mono),monospace;letter-spacing:.04em; }
 .phase4-home .landing-hero h1 { max-width:780px;margin:0;color:#F7F6F0;font:700 clamp(4rem,8vw,7.65rem)/.9 var(--font-space-grotesk),sans-serif;letter-spacing:-.08em; }
 .phase4-home .landing-hero h1 > span { display:block; }
+.phase4-home .landing-hero h1 .landing-headline-line,.phase4-home .landing-hero h1 .landing-headline-highlight { overflow:hidden; }
+.phase4-home .landing-hero h1 .landing-char { display:inline-block;will-change:transform,opacity; }
 .phase4-home .landing-hero h1 .landing-headline-highlight { width:fit-content;margin-top:9px;transform:rotate(-1.5deg);background:#D4FA52;padding:3px 12px 9px 8px;color:#171717; }
 .phase4-home .landing-hero-description { max-width:600px;margin:28px 0 0;color:#d3d1c8;font-size:clamp(1.02rem,1.3vw,1.2rem);line-height:1.7; }
 .phase4-home .landing-hero-actions { display:flex;flex-wrap:wrap;gap:15px;margin-top:28px; }
@@ -965,9 +967,15 @@ footer p,footer a { color:var(--muted-foreground); }
 .dark .phase4-home { background:#111;color:#F7F6F0; }
 .dark .phase4-home .landing-section-heading h2 { color:#F7F6F0; }.dark .phase4-home .landing-section-heading h2 em { color:#C7B5FF; }
 .dark .phase4-home .landing-bento--tailor,.dark .phase4-home .landing-bento--github { border-color:#777;background:#242424;color:#F7F6F0; }
+.dark .phase4-home .landing-bento--ats,.dark .phase4-home .landing-bento--tailor,.dark .phase4-home .landing-bento--skills,.dark .phase4-home .landing-bento--github { color:#171717; }
+.dark .phase4-home .landing-bento--ats { background:#D4FA52; }
+.dark .phase4-home .landing-bento--tailor,.dark .phase4-home .landing-bento--github { background:#F7F6F0; }
+.dark .phase4-home .landing-bento--skills { background:#C7B5FF; }
+.dark .phase4-home .landing-ats-visual,.dark .phase4-home .landing-paper-stack > div,.dark .phase4-home .landing-repo-card { color:#171717; }
 .dark .phase4-home .landing-how { border-color:#444;background:#202020; }.dark .phase4-home .landing-process-step p { color:#c1bfb7; }
 .dark .phase4-home .landing-preview-section,.dark .phase4-home .landing-capabilities,.dark .phase4-home .landing-detailed-workflows,.dark .phase4-home .landing-faq { background:#111; }
 .dark .phase4-home .landing-faq-list,.dark .phase4-home .landing-faq-item { border-color:#444; }.dark .phase4-home .landing-faq-item [data-slot="accordion-trigger"] { color:#F7F6F0; }
+.dark .phase4-home .story-about a { color:#F7F6F0; }
 .dark .auth-form-card { border-color:#555; }.dark .auth-brand-panel { border-color:#888; }
 
 @media(max-width:1000px) {
