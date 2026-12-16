@@ -1,15 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type DragEvent, type FormEvent } from "react";
+import { motion, useReducedMotion } from "motion/react";
 import {
-  ArrowRight,
-  BriefcaseBusiness,
-  CheckCircle2,
-  FileText,
-  LoaderCircle,
-  ShieldCheck,
-  Sparkles,
-  Upload,
+  ArrowRight, Check, GitBranch, Info, LoaderCircle, RotateCcw,
+  ShieldCheck, Sparkles, Upload, X,
 } from "lucide-react";
 import { toast } from "sonner";
 import api from "@/config/api";
@@ -17,568 +12,380 @@ import { authenticatedFetch } from "@/services/authenticatedFetch";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import {
-  Empty,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from "@/components/ui/empty";
+import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Progress } from "@/components/ui/progress";
 import { Textarea } from "@/components/ui/textarea";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
-import {
-  normalizeResumeResult,
-  type ResumeResult,
-} from "@/types/resume";
-import { ResumeReport } from "@/components/resume/ResumeReport";
+import { normalizeResumeResult, type ResumeProgressEvent, type ResumeProgressStage, type ResumeResult } from "@/types/resume";
 import { useResumeStore } from "@/stores/resumeStore";
+import { ResumeReport } from "@/components/resume/ResumeReport";
+import { ResumeAgentWorkflow } from "./ResumeAgentWorkflow";
+import { ResumeWorkspaceStepper } from "./ResumeWorkspaceStepper";
 
 const MIN_JD_LENGTH = 200;
 const MAX_JD_LENGTH = 3000;
+const MAX_FILE_BYTES = 10 * 1024 * 1024;
+const API_STAGES: ResumeProgressStage[] = [
+  { id: "evaluate_ats", label: "Evaluate role fit and ATS alignment", status: "pending" },
+  { id: "tailor_resume", label: "Tailor resume content to the role", status: "pending" },
+  { id: "rewriter_bullets", label: "Review bullets and project recommendations", status: "pending" },
+  { id: "generator_docs", label: "Generate application documents", status: "pending" },
+  { id: "re_evaluate_ats", label: "Recheck scores and factual support", status: "pending" },
+];
+
+function validFile(file: File) {
+  const lowerName = file.name.toLowerCase();
+  return (lowerName.endsWith(".pdf") || lowerName.endsWith(".docx")) && file.size <= MAX_FILE_BYTES;
+}
 
 function formatBytes(bytes: number) {
-  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  return bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
+}
+
+function normalizedGithubUsername(input: string) {
+  const value = input.trim().replace(/\/$/, "");
+  const username = value.replace(/^https?:\/\/(www\.)?github\.com\//i, "").split("/")[0];
+  return /^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,37}[a-zA-Z0-9])?$/.test(username) ? username : null;
+}
+
+function wait(ms: number, signal: AbortSignal) {
+  return new Promise<void>((resolve) => {
+    if (signal.aborted) return resolve();
+    const finish = () => {
+      window.clearTimeout(timer);
+      signal.removeEventListener("abort", finish);
+      resolve();
+    };
+    const timer = window.setTimeout(finish, ms);
+    signal.addEventListener("abort", finish, { once: true });
+  });
 }
 
 export default function ResumeOptimizer() {
-  // const [resume, setResume] = useState<File | null>(null);
-  // const [jobDescription, setJobDescription] = useState("");
-  // const [githubUsername, setGithubUsername] = useState("");
   const store = useResumeStore();
+  const reduceMotion = useReducedMotion();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
-  const [activeAnalysisStep, setActiveAnalysisStep] = useState(0);
+  const [isDragging, setIsDragging] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const [streamReconnecting, setStreamReconnecting] = useState(false);
   const [result, setResult] = useState<ResumeResult | null>(null);
   const [errorMessage, setErrorMessage] = useState("");
+  const [fileError, setFileError] = useState("");
+  const [jdExpanded, setJdExpanded] = useState(false);
+  const [progress, setProgress] = useState<ResumeProgressEvent | null>(null);
   const streamControllerRef = useRef<AbortController | null>(null);
+  const submitLockRef = useRef(false);
+  const lastSequenceRef = useRef(0);
+  const reconnectToastRef = useRef(false);
+  const baseUrl = (api.defaults.baseURL ?? "/api/v1").replace(/\/$/, "");
 
-  const analysisSteps = [
-    {
-      node: "evaluate_ats",
-      title: "Compare your resume with the job description",
-      description: "Score the role match and identify supported skills, gaps, and resume evidence.",
-    },
-    {
-      node: "tailor_resume",
-      title: "Tailor your resume to the role",
-      description: "Reorganize and rewrite resume sections using the evaluation findings.",
-    },
-    {
-      node: "rewriter_bullets",
-      title: "Strengthen bullets and project recommendations",
-      description: store.githubUsername.trim()
-        ? `Refine resume bullets and review public projects for ${store.githubUsername.trim()}.`
-        : "Refine resume bullets and suggest projects that address role requirements.",
-    },
-    {
-      node: "generator_docs",
-      title: "Create your application materials",
-      description: "Generate a cover letter, cold email, LinkedIn message, and tailored resume files.",
-    },
-    {
-      node: "re_evaluate_ats",
-      title: "Recheck the tailored resume",
-      description: "Reassess ATS alignment and check for claims that are not supported by your original resume.",
-    },
-  ];
-  const analysisInProgress = isSubmitting || isProcessing;
-  const analysisStepCount = analysisSteps.length;
-
-  useEffect(() => {
-    if (!analysisInProgress || activeAnalysisStep >= analysisStepCount - 1) return;
-
-    const timer = window.setTimeout(() => {
-      setActiveAnalysisStep((current) => Math.min(current + 1, analysisStepCount - 1));
-    }, 25_000);
-
-    return () => window.clearTimeout(timer);
-  }, [activeAnalysisStep, analysisInProgress, analysisStepCount]);
-
-  useEffect(() => () => streamControllerRef.current?.abort(), []);
-
-  function reset() {
+  const stopStream = useCallback(() => {
     streamControllerRef.current?.abort();
     streamControllerRef.current = null;
+  }, []);
+
+  const connectToResults = useCallback((analysisId: string) => {
+    stopStream();
+    const controller = new AbortController();
+    streamControllerRef.current = controller;
+    setErrorMessage("");
+    setProgress((current) => current?.analysisId === analysisId ? current : {
+      analysisId, sequence: 0, status: "queued", stage: null,
+      message: "Connecting to the processing worker…", stages: API_STAGES,
+    });
+
+    const applyEvent = (event: ResumeProgressEvent) => {
+      if (event.sequence && event.sequence <= lastSequenceRef.current && event.status !== "completed" && event.status !== "failed") return false;
+      if (event.sequence) lastSequenceRef.current = event.sequence;
+      if (event.status === "connection_error") {
+        setStreamReconnecting(true);
+        return false;
+      }
+      setProgress(event);
+      setStreamReconnecting(false);
+      reconnectToastRef.current = false;
+      if (event.status === "completed" && event.result) {
+        setResult(normalizeResumeResult(event.result));
+        setIsProcessing(false);
+        setErrorMessage("");
+        window.dispatchEvent(new Event("agentcv:resume-analysis-updated"));
+        toast.success("Your resume analysis is ready");
+        return true;
+      }
+      if (event.status === "failed") {
+        setErrorMessage(event.message || "Resume analysis could not be completed. Please try again.");
+        setIsProcessing(false);
+        return true;
+      }
+      setIsProcessing(true);
+      return false;
+    };
+
+    async function readEvents() {
+      let retryDelay = 1_000;
+      while (!controller.signal.aborted) {
+        try {
+          const headers: Record<string, string> = { Accept: "text/event-stream" };
+          if (lastSequenceRef.current) headers["Last-Event-ID"] = String(lastSequenceRef.current);
+          const response = await authenticatedFetch(
+            `${baseUrl}/resume/stream-status/${encodeURIComponent(analysisId)}`,
+            { headers, cache: "no-store", signal: controller.signal },
+          );
+          if (response.status === 401) throw Object.assign(new Error("Your sign-in session expired. Sign in again to continue tracking this analysis."), { terminal: true });
+          if (response.status === 404) throw Object.assign(new Error("This resume analysis could not be found in your account."), { terminal: true });
+          if (!response.ok) throw new Error(`Progress service returned HTTP ${response.status}.`);
+          if (!response.body) throw new Error("This browser could not read the analysis event stream.");
+
+          setStreamReconnecting(false);
+          retryDelay = 1_000;
+          const reader = response.body.getReader();
+          const decoder = new TextDecoder();
+          let buffer = "";
+          let terminal = false;
+          while (!terminal && !controller.signal.aborted) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            buffer += decoder.decode(value, { stream: true });
+            let boundary = buffer.indexOf("\n\n");
+            while (boundary !== -1) {
+              const block = buffer.slice(0, boundary).replace(/\r/g, "");
+              buffer = buffer.slice(boundary + 2);
+              const raw = block.split("\n").filter((line) => line.startsWith("data:")).map((line) => line.slice(5).trimStart()).join("\n");
+              if (raw) {
+                try { terminal = applyEvent(JSON.parse(raw) as ResumeProgressEvent); }
+                catch { throw new Error("The progress service returned an unreadable event."); }
+              }
+              if (terminal) break;
+              boundary = buffer.indexOf("\n\n");
+            }
+          }
+          if (terminal) {
+            controller.abort();
+            break;
+          }
+          if (!controller.signal.aborted) throw new Error("The progress connection ended before the analysis finished.");
+        } catch (cause) {
+          if (controller.signal.aborted) break;
+          if ((cause as { terminal?: boolean }).terminal) {
+            setErrorMessage(cause instanceof Error ? cause.message : "Could not track this analysis.");
+            setIsProcessing(false);
+            setProgress((current) => current ? { ...current, status: "failed" } : current);
+            break;
+          }
+          setStreamReconnecting(true);
+          if (!reconnectToastRef.current) {
+            toast.info("Progress updates paused. Reconnecting while the analysis continues.");
+            reconnectToastRef.current = true;
+          }
+          await wait(retryDelay, controller.signal);
+          retryDelay = Math.min(15_000, retryDelay * 2);
+        }
+      }
+      if (streamControllerRef.current === controller) streamControllerRef.current = null;
+    }
+
+    void readEvents();
+  }, [baseUrl, stopStream]);
+
+  useEffect(() => {
+    const analysisId = new URLSearchParams(window.location.search).get("analysisId");
+    const timer = analysisId ? window.setTimeout(() => connectToResults(analysisId), 0) : undefined;
+    return () => {
+      if (timer !== undefined) window.clearTimeout(timer);
+      stopStream();
+    };
+  }, [connectToResults, stopStream]);
+
+  function setAnalysisUrl(analysisId?: string) {
+    const url = new URL(window.location.href);
+    if (analysisId) url.searchParams.set("analysisId", analysisId);
+    else url.searchParams.delete("analysisId");
+    window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
+  }
+
+  function chooseFile(file?: File | null) {
+    if (!file) return;
+    if (!validFile(file)) {
+      setFileError(file.size > MAX_FILE_BYTES ? "Choose a file smaller than 10 MB." : "Choose a PDF or DOCX file. Those are the formats accepted by this workspace.");
+      return;
+    }
+    setFileError("");
+    store.setResume(file);
+  }
+
+  function reset() {
+    stopStream();
+    setAnalysisUrl();
+    lastSequenceRef.current = 0;
     setResult(null);
+    setProgress(null);
     store.setResume(null);
     store.setJd("");
     store.setGithubUsername("");
     setIsProcessing(false);
     setStreamReconnecting(false);
+    setUploadProgress(null);
     setErrorMessage("");
+    setFileError("");
   }
 
-  function connectToResults(resumeId: string) {
-    const baseUrl = (api.defaults.baseURL ?? "/api/v1").replace(/\/$/, "");
-    const controller = new AbortController();
-    streamControllerRef.current = controller;
-
-    const handleMessage = (data: string) => {
-      try {
-        const payload = JSON.parse(data) as Record<string, unknown>;
-        if (payload.status === "connected") {
-          setStreamReconnecting(false);
-          return false;
-        }
-        if (payload.status === "finished") {
-          setResult(normalizeResumeResult(payload));
-          setIsProcessing(false);
-          setStreamReconnecting(false);
-          toast.success("Your resume analysis is ready");
-          return true;
-        }
-        if (payload.status === "failed") {
-          setErrorMessage(
-            typeof payload.message === "string"
-              ? payload.message
-              : "Resume analysis could not be completed. Please try again.",
-          );
-          setIsProcessing(false);
-          setStreamReconnecting(false);
-          return true;
-        }
-      } catch {
-        setErrorMessage(
-          "The resume status service returned an unreadable response.",
-        );
-        setIsProcessing(false);
-        return true;
-      }
-      return false;
-    };
-
-    async function readResults() {
-      try {
-        const response = await authenticatedFetch(
-          `${baseUrl}/resume/stream-status/${encodeURIComponent(resumeId)}`,
-          {
-            headers: {
-              Accept: "text/event-stream",
-            },
-            credentials: "include",
-            cache: "no-store",
-            signal: controller.signal,
-          },
-        );
-
-        if (response.status === 401) {
-          throw new Error("Your sign-in session expired. Please sign in again.");
-        }
-        if (!response.ok) {
-          throw new Error(`Could not connect to resume results (HTTP ${response.status}).`);
-        }
-        if (!response.body) {
-          throw new Error("The browser could not read the resume results stream.");
-        }
-
-        const reader = response.body.getReader();
-        const decoder = new TextDecoder();
-        let buffer = "";
-        let finished = false;
-
-        while (!finished) {
-          const { done, value } = await reader.read();
-          if (done) break;
-
-          buffer += decoder.decode(value, { stream: true });
-          let boundary = buffer.indexOf("\n\n");
-          while (boundary !== -1) {
-            const block = buffer.slice(0, boundary).replace(/\r/g, "");
-            buffer = buffer.slice(boundary + 2);
-            const data = block
-              .split("\n")
-              .filter((line) => line.startsWith("data:"))
-              .map((line) => line.slice(5).trimStart())
-              .join("\n");
-
-            if (data && handleMessage(data)) {
-              finished = true;
-              controller.abort();
-              break;
-            }
-            boundary = buffer.indexOf("\n\n");
-          }
-        }
-
-        if (!finished && !controller.signal.aborted) {
-          throw new Error(
-            "The results connection closed before the analysis finished. Please try again.",
-          );
-        }
-      } catch (cause) {
-        if (controller.signal.aborted) return;
-        setErrorMessage(
-          cause instanceof Error
-            ? cause.message
-            : "Could not connect to the resume results stream.",
-        );
-        setIsProcessing(false);
-      } finally {
-        if (streamControllerRef.current === controller) {
-          streamControllerRef.current = null;
-        }
-      }
-    }
-
-    void readResults();
-  }
-
-  async function submit(event: React.SubmitEvent<HTMLFormElement>) {
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (submitLockRef.current || isSubmitting || isProcessing) return;
     setErrorMessage("");
+    setFileError("");
+    if (!store.resume) return setFileError("Choose a PDF or DOCX resume to continue.");
+    if (!validFile(store.resume)) return chooseFile(store.resume);
+    if (store.jd.trim().length < MIN_JD_LENGTH) return setErrorMessage(`Add at least ${MIN_JD_LENGTH} characters of job description for a useful role comparison.`);
+    if (store.jd.length > MAX_JD_LENGTH) return setErrorMessage(`The job description is over the ${MAX_JD_LENGTH}-character limit. Shorten it before continuing; no text has been removed.`);
+    const githubUsername = store.githubUsername.trim() ? normalizedGithubUsername(store.githubUsername) : null;
+    if (store.githubUsername.trim() && !githubUsername) return setErrorMessage("Enter a valid GitHub username or a github.com profile URL.");
 
-    if (!store.resume) {
-      setErrorMessage("Choose your current resume to continue.");
-      return;
-    }
-    if (store.jd.trim().length < MIN_JD_LENGTH) {
-      setErrorMessage(
-        `Add at least ${MIN_JD_LENGTH} characters of job description so the analysis has enough role context.`,
-      );
-      return;
-    }
-    if (store.jd.length > MAX_JD_LENGTH) {
-      setErrorMessage(
-        `The job description must be ${MAX_JD_LENGTH} characters or fewer.`,
-      );
-      return;
-    }
-
+    submitLockRef.current = true;
     const body = new FormData();
     body.append("resume", store.resume);
     body.append("jd", store.jd.trim());
-    if (store.githubUsername.trim())
-      body.append("github_username", store.githubUsername.trim());
-
-    setActiveAnalysisStep(0);
+    if (githubUsername) body.append("github_username", githubUsername);
+    lastSequenceRef.current = 0;
+    setProgress(null);
+    setUploadProgress(0);
     setIsSubmitting(true);
     try {
       const response = await api.post("/upload/resume", body, {
-        headers: { "Content-Type": "multipart/form-data" },
+        onUploadProgress: (event) => {
+          if (event.total) setUploadProgress(Math.round((event.loaded / event.total) * 100));
+        },
       });
-      const resumeId = response.data?.data?.resumeId;
-      if (!resumeId || typeof resumeId !== "string") {
-        throw new Error(
-          "The server accepted the upload but did not return a resume ID.",
-        );
-      }
+      const analysisId = response.data?.data?.resumeId;
+      if (typeof analysisId !== "string" || !analysisId) throw new Error("The upload was accepted, but the server did not return an analysis ID.");
+      setAnalysisUrl(analysisId);
       setIsProcessing(true);
-      toast.info("Resume received. Analysis is running.");
-      connectToResults(resumeId);
-    } catch (error) {
-      const message =
-        (
-          error as {
-            response?: { data?: { message?: string; error?: string } };
-          }
-        ).response?.data?.message ??
-        (
-          error as {
-            response?: { data?: { message?: string; error?: string } };
-          }
-        ).response?.data?.error ??
-        (error instanceof Error ? error.message : "Resume upload failed.");
+      setProgress({ analysisId, sequence: 0, status: "queued", stage: null, message: "Your resume is in the processing queue.", stages: API_STAGES });
+      toast.info("Resume received. Your analysis is queued.");
+      connectToResults(analysisId);
+    } catch (cause) {
+      const error = cause as { response?: { data?: { message?: string } }; message?: string };
+      const message = error.response?.data?.message || error.message || "Resume upload failed. Please try again.";
       setErrorMessage(message);
       toast.error("Could not start resume analysis");
     } finally {
+      setUploadProgress(null);
       setIsSubmitting(false);
+      submitLockRef.current = false;
     }
   }
 
-  if (result) {
-    return <ResumeReport result={result} onStartOver={reset} />;
+  if (result) return <ResumeReport result={result} onStartOver={reset} />;
+
+  const working = isSubmitting || isProcessing || progress?.status === "queued" || progress?.status === "processing";
+  const jdLength = store.jd.trim().length;
+  const currentWorkspaceStep = working ? "process" : "configure";
+  const activeStage = progress?.stages?.find((stage) => stage.status === "running");
+  const progressMessage = streamReconnecting
+    ? "The progress connection is reconnecting. Your queued analysis continues in the background."
+    : progress?.message || activeStage?.label || "Waiting for the worker to report its current stage.";
+
+  function handleDrop(event: DragEvent<HTMLDivElement>) {
+    event.preventDefault();
+    setIsDragging(false);
+    chooseFile(event.dataTransfer.files?.[0]);
   }
 
-  const jdProgress = Math.min(100, (store.jd.length / MAX_JD_LENGTH) * 100);
-  const jdMeetsMinimum = store.jd.trim().length >= MIN_JD_LENGTH;
-
   return (
-    <div className="mx-auto max-w-7xl space-y-8">
-      <div className="mx-auto max-w-3xl space-y-4 text-center">
-        <Badge variant="secondary" className="rounded-full px-3 py-1">
-          <Sparkles className="mr-1 size-3.5" /> Resume optimizer
-        </Badge>
-        <h1 className="text-4xl font-semibold tracking-tight sm:text-5xl">
-          Make your experience easier to find.
-        </h1>
-        <p className="mx-auto max-w-2xl text-base leading-7 text-muted-foreground sm:text-lg">
-          Compare your current resume against a role, improve ATS alignment, and
-          get an application-ready PDF plus tailored outreach drafts.
-        </p>
+    <motion.div
+      className="resume-studio"
+      initial={reduceMotion ? false : { opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: reduceMotion ? 0 : 0.35 }}
+    >
+      <div className="resume-studio-hero">
+        <div>
+          <Badge className="resume-studio-kicker"><Sparkles /> CAREER MATERIALS / 01</Badge>
+          <h1>Make every word <em>count.</em></h1>
+          <p>Turn the experience you already have into a clear, role-specific application. Review every recommendation before you use it.</p>
+        </div>
+        <div className="resume-studio-hero-art" aria-hidden="true"><div /><div /><span>ATS<br />FIT</span><i>+</i></div>
       </div>
 
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.35fr)_minmax(280px,0.65fr)]">
-        <Card className="overflow-hidden border-border/70 shadow-sm">
-          <CardHeader className="border-b bg-muted/20 px-6 py-5 sm:px-8">
-            <div className="flex items-start gap-3">
-              <div className="rounded-xl bg-primary/10 p-2.5 text-primary">
-                <BriefcaseBusiness className="size-5" />
-              </div>
-              <div>
-                <CardTitle>Build your tailored resume</CardTitle>
-                <CardDescription className="mt-1">
-                  Upload a resume and paste the job description you’re
-                  targeting.
-                </CardDescription>
-              </div>
+      <ResumeWorkspaceStepper current={currentWorkspaceStep} />
+
+      <div className="resume-studio-layout">
+        <Card className="resume-studio-form-card">
+          <CardContent className="resume-studio-form-content">
+            <div className="resume-studio-section-head">
+              <div><p className="resume-studio-eyebrow">ROLE SETUP / 01</p><h2>Start with the opportunity.</h2></div>
+              <span className="resume-studio-index">01—03</span>
             </div>
-          </CardHeader>
-          <CardContent className="p-6 sm:p-8">
-            <form onSubmit={submit} className="space-y-6">
-              <div className="space-y-2">
-                <Label htmlFor="resume-file">Current resume</Label>
-                <div className="rounded-xl border border-dashed bg-muted/20 p-4 transition-colors hover:border-primary/50 hover:bg-muted/40">
-                  <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
-                    <div className="flex size-11 shrink-0 items-center justify-center rounded-lg bg-background text-muted-foreground shadow-sm">
-                      {store.resume ? (
-                        <FileText className="size-5 text-primary" />
-                      ) : (
-                        <Upload className="size-5" />
-                      )}
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      {store.resume ? (
-                        <>
-                          <p className="truncate text-sm font-medium">
-                            {store.resume.name}
-                          </p>
-                          <p className="mt-1 text-xs text-muted-foreground">
-                            {formatBytes(store.resume.size)} ·{" "}
-                            {store.resume.type || "Resume document"}
-                          </p>
-                        </>
-                      ) : (
-                        <>
-                          <p className="text-sm font-medium">
-                            Choose a file from your device
-                          </p>
-                          <p className="mt-1 text-xs text-muted-foreground">
-                            PDF or Word document
-                          </p>
-                        </>
-                      )}
-                    </div>
-                    <Input
-                      id="resume-file"
-                      type="file"
-                      accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-                      className="h-auto max-w-full border-0 bg-transparent p-0 shadow-none file:mr-3 file:rounded-md file:border-0 file:bg-primary file:px-3 file:py-2 file:text-sm file:font-medium file:text-primary-foreground hover:file:bg-primary/90 sm:max-w-[250px]"
-                      onChange={(event) =>
-                        store.setResume(event.target.files?.[0] ?? null)
-                      }
-                      disabled={isSubmitting || isProcessing}
-                    />
-                  </div>
+
+            <form onSubmit={submit} className="resume-studio-form">
+              <div className="resume-studio-field">
+                <div className="resume-studio-field-heading"><Label htmlFor="resume-file">Your current resume</Label><span>PDF or DOCX · up to 10 MB</span></div>
+                <div
+                  className="resume-studio-dropzone"
+                  data-dragging={isDragging}
+                  data-has-file={Boolean(store.resume)}
+                  onDragEnter={(event) => { event.preventDefault(); setIsDragging(true); }}
+                  onDragOver={(event) => event.preventDefault()}
+                  onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node)) setIsDragging(false); }}
+                  onDrop={handleDrop}
+                >
+                  <Input id="resume-file" type="file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" className="sr-only" onChange={(event) => { chooseFile(event.target.files?.[0]); event.currentTarget.value = ""; }} disabled={working} />
+                  <label htmlFor="resume-file" className="resume-studio-dropzone-hitarea">
+                    <span className="resume-studio-upload-art"><Upload /></span>
+                    <span className="resume-studio-file-copy">
+                      {store.resume ? <><b>{store.resume.name}</b><small>{formatBytes(store.resume.size)} · {store.resume.name.toLowerCase().endsWith(".pdf") ? "PDF document" : "DOCX document"}</small></> : <><b>Drop your resume here</b><small>or browse files from your device</small></>}
+                    </span>
+                    {store.resume ? <span className="resume-studio-file-check"><Check /></span> : <span className="resume-studio-browse">Choose file</span>}
+                  </label>
+                  {store.resume && !working && <Button type="button" variant="ghost" size="icon" className="resume-studio-remove-file" aria-label="Remove resume" onClick={() => { store.setResume(null); setFileError(""); }}><X /></Button>}
                 </div>
+                {fileError && <p className="resume-studio-error">{fileError}</p>}
+                {uploadProgress !== null && <div className="resume-studio-upload-progress" aria-live="polite"><span style={{ width: `${uploadProgress}%` }} /><small>Uploading {uploadProgress}%</small></div>}
               </div>
 
-              <div className="space-y-2">
-                <div className="flex items-center justify-between gap-3">
-                  <Label htmlFor="job-description">Job description</Label>
-                  <span
-                    className={`text-xs ${jdMeetsMinimum ? "text-emerald-700" : "text-muted-foreground"}`}
-                  >
-                    {store.jd.trim().length}/{MAX_JD_LENGTH}
-                  </span>
-                </div>
-                <Textarea
-                  id="job-description"
-                  value={store.jd}
-                  onChange={(event) => store.setJd(event.target.value)}
-                  placeholder="Paste the responsibilities, qualifications, and skills from the job posting…"
-                  className="min-h-44 resize-y leading-6"
-                  maxLength={MAX_JD_LENGTH}
-                  disabled={isSubmitting || isProcessing}
-                  required
-                />
-                <div className="flex items-center gap-3">
-                  <Progress
-                    value={jdProgress}
-                    className="flex-1"
-                    aria-label="Job description character count"
-                  />
-                  <span className="shrink-0 text-xs text-muted-foreground">
-                    {jdMeetsMinimum
-                      ? "Ready to analyze"
-                      : `${Math.max(0, MIN_JD_LENGTH - store.jd.trim().length)} more characters needed`}
-                  </span>
-                </div>
+              <div className="resume-studio-field">
+                <div className="resume-studio-field-heading"><Label htmlFor="job-description">The job description</Label><span data-invalid={jdLength > MAX_JD_LENGTH}>{jdLength.toLocaleString()} / {MAX_JD_LENGTH.toLocaleString()}</span></div>
+                <Textarea id="job-description" value={store.jd} onChange={(event) => store.setJd(event.target.value)} placeholder="Paste the responsibilities, qualifications, and skills from the role…" className={`resume-studio-jd ${jdExpanded ? "is-expanded" : ""}`} disabled={working} aria-describedby="resume-jd-hint" />
+                <div className="resume-studio-jd-meta"><p id="resume-jd-hint" data-invalid={jdLength > MAX_JD_LENGTH || (jdLength > 0 && jdLength < MIN_JD_LENGTH)}>{jdLength < MIN_JD_LENGTH ? `${MIN_JD_LENGTH - jdLength} more characters needed` : jdLength > MAX_JD_LENGTH ? "This is over the limit; shorten it before continuing." : "Job description is ready for comparison."}</p><div><Button type="button" variant="ghost" size="sm" onClick={() => setJdExpanded((value) => !value)}>{jdExpanded ? "Compact editor" : "Expand editor"}</Button>{store.jd && !working && <Button type="button" variant="ghost" size="sm" onClick={() => store.setJd("")}>Clear</Button>}</div></div>
               </div>
 
-              <div className="space-y-2">
-                <div className="flex items-center gap-2">
-                  <Label htmlFor="github-username">GitHub username</Label>
-                  <Tooltip>
-                    <TooltipTrigger aria-label="About GitHub username">
-                      ⓘ
-                    </TooltipTrigger>
-                    <TooltipContent>
-                      Optional. Public repositories can add project evidence to
-                      your recommendations.
-                    </TooltipContent>
-                  </Tooltip>
-                  <span className="text-xs text-muted-foreground">
-                    Optional
-                  </span>
-                </div>
-                <Input
-                  id="github-username"
-                  value={store.githubUsername}
-                  onChange={(event) =>
-                    store.setGithubUsername(event.target.value)
-                  }
-                  placeholder="e.g. octocat"
-                  autoComplete="off"
-                  disabled={isSubmitting || isProcessing}
-                />
+              <div className="resume-studio-field">
+                <div className="resume-studio-field-heading"><Label htmlFor="github-username"><GitBranch /> GitHub profile</Label><Badge variant="outline">OPTIONAL</Badge></div>
+                <Input id="github-username" value={store.githubUsername} onChange={(event) => store.setGithubUsername(event.target.value)} placeholder="username or github.com/username" autoComplete="off" disabled={working} />
+                <p className="resume-studio-field-note"><Info /> Public project descriptions can add role-relevant context. Repository activity does not verify personal contribution.</p>
               </div>
 
-              {errorMessage && (
-                <Alert variant="destructive">
-                  <AlertTitle>We couldn’t complete the request</AlertTitle>
-                  <AlertDescription>{errorMessage}</AlertDescription>
-                </Alert>
-              )}
+              {errorMessage && <Alert variant="destructive" className="resume-studio-alert"><AlertTitle>{isProcessing ? "Analysis could not continue" : "We couldn’t start this analysis"}</AlertTitle><AlertDescription>{errorMessage}</AlertDescription></Alert>}
 
-              {analysisInProgress && (
-                <Card className="border-primary/20 bg-primary/[0.03] shadow-none">
-                  <CardContent className="flex items-start gap-4 p-4">
-                    <LoaderCircle className="mt-0.5 size-5 animate-spin text-primary" />
-                    <div className="min-w-0 flex-1 space-y-3">
-                      <div>
-                        <p className="font-medium">
-                          {isSubmitting ? "Starting your resume analysis" : "Analyzing your resume"}
-                        </p>
-                        <p className="mt-1 text-sm text-muted-foreground">
-                          {streamReconnecting
-                            ? "Reconnecting to the results service. Your analysis is still running."
-                            : analysisSteps[activeAnalysisStep]?.description}
-                        </p>
-                      </div>
-                      <Progress
-                        value={null}
-                        aria-label="Resume analysis in progress"
-                      />
-                    </div>
-                  </CardContent>
-                </Card>
-              )}
+              {progress && (progress.status === "queued" || progress.status === "processing") && <ResumeAgentWorkflow stages={progress.stages?.length ? progress.stages : API_STAGES} status={progress.status} message={progressMessage} />}
 
-              <Button
-                type="submit"
-                size="lg"
-                className="w-full"
-                disabled={isSubmitting || isProcessing}
-              >
-                {isSubmitting ? (
-                  <>
-                    <LoaderCircle className="animate-spin" /> Uploading resume…
-                  </>
-                ) : isProcessing ? (
-                  <>
-                    <LoaderCircle className="animate-spin" /> Analysis in
-                    progress
-                  </>
-                ) : (
-                  <>
-                    Optimize my resume <ArrowRight />
-                  </>
-                )}
+              <Button type="submit" size="lg" className="resume-studio-submit" disabled={working || !store.resume || jdLength < MIN_JD_LENGTH || jdLength > MAX_JD_LENGTH}>
+                {isSubmitting ? <><LoaderCircle className="resume-studio-spin" /> {uploadProgress !== null && uploadProgress >= 100 ? "Preparing analysis…" : "Uploading resume…"}</> : isProcessing ? <><LoaderCircle className="resume-studio-spin" /> Analysis in progress</> : <>Optimize my resume <ArrowRight /></>}
               </Button>
-              <p className="text-center text-xs text-muted-foreground">
-                Your resume is evaluated against this job description. Review
-                all generated content before applying.
-              </p>
+              {errorMessage && !working && <Button type="button" variant="outline" className="w-full" onClick={() => { setErrorMessage(""); setAnalysisUrl(); }}><RotateCcw /> Try with the same details</Button>}
+              <p className="resume-studio-privacy"><ShieldCheck /> Your analysis is tied to your account. Review every generated statement for accuracy before you use it.</p>
             </form>
           </CardContent>
         </Card>
 
-        <aside className="space-y-4 lg:sticky lg:top-6">
-          <Card className="overflow-hidden border-primary/15 bg-gradient-to-br from-primary/[0.08] via-card to-card shadow-sm">
-            <CardHeader>
-              <Badge
-                variant="outline"
-                className="w-fit rounded-full border-primary/20 bg-background/70 text-primary"
-              >
-                What you’ll get
-              </Badge>
-              <CardTitle className="pt-2 text-xl">
-                A complete application toolkit
-              </CardTitle>
-              <CardDescription>
-                One role-specific report, ready to review and refine.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              {[
-                [
-                  "Resume comparison",
-                  "Preview the original and tailored resume side by side.",
-                ],
-                [
-                  "ATS evaluation",
-                  "Compare overall scores, skill matches, gaps, and requirement evidence.",
-                ],
-                [
-                  "Application drafts",
-                  "Get a cover letter, cold email, and LinkedIn message.",
-                ],
-              ].map(([title, description]) => (
-                <div key={title} className="flex gap-3">
-                  <div className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
-                    <CheckCircle2 className="size-4" />
-                  </div>
-                  <div>
-                    <p className="text-sm font-medium">{title}</p>
-                    <p className="mt-1 text-sm leading-5 text-muted-foreground">
-                      {description}
-                    </p>
-                  </div>
-                </div>
-              ))}
+        <aside className="resume-studio-aside">
+          <Card className="resume-studio-process-card">
+            <CardContent>
+              <p className="resume-studio-eyebrow">WHAT HAPPENS NEXT</p><h2>One role. Five focused passes.</h2>
+              <ol>{API_STAGES.map((stage, index) => <li key={stage.id}><span>{String(index + 1).padStart(2, "0")}</span><div><b>{stage.label}</b><small>{[
+                "Compare job requirements with your original resume evidence.",
+                "Rewrite and organize existing experience for this opportunity.",
+                "Strengthen bullets and consider public project context when provided.",
+                "Prepare the tailored PDF, DOCX, and role-specific outreach drafts.",
+                "Recheck role fit and flag unsupported claims before you review.",
+              ][index]}</small></div></li>)}</ol>
+              <div className="resume-studio-output-note"><Sparkles /><span><b>Your review, your decision.</b><small>See both score estimates, evidence, gaps, project guidance, and document previews.</small></span></div>
             </CardContent>
           </Card>
-          <Alert>
-            <ShieldCheck />
-            <AlertTitle>Your experience stays yours</AlertTitle>
-            <AlertDescription>
-              The tailoring report is based on your resume and role details.
-              Check that every generated statement is accurate before you use
-              it.
-            </AlertDescription>
-          </Alert>
-          {!isProcessing && !store.resume && !store.jd && (
-            <Empty className="hidden border-dashed bg-muted/10 lg:flex">
-              <EmptyHeader>
-                <EmptyMedia variant="icon">
-                  <FileText />
-                </EmptyMedia>
-                <EmptyTitle>Start with two things</EmptyTitle>
-                <EmptyDescription>
-                  Upload your resume and add the job description to see the
-                  comparison.
-                </EmptyDescription>
-              </EmptyHeader>
-            </Empty>
-          )}
+          <div className="resume-studio-note"><span>AGENTCV / RESUME STUDIO</span><p>ATS compatibility is an estimate from the supplied job description. It does not guarantee an employer’s screening result.</p></div>
         </aside>
       </div>
-    </div>
+    </motion.div>
   );
 }
