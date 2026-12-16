@@ -923,6 +923,11 @@ footer p,footer a { color:var(--muted-foreground); }
 .phase4-home .landing-detailed-workflows { background:var(--background); }
 .phase4-home .product-story { background:var(--background);color:var(--foreground); }
 .phase4-home .story-intro h2,.phase4-home .story-section__heading h2,.phase4-home .access-copy h2,.phase4-home .story-about h2 { font-family:var(--font-space-grotesk),sans-serif; }
+.phase4-home .story-about a { transition:gap .2s ease,transform .2s ease,color .2s ease; }
+.phase4-home .story-about a:hover { gap:12px;transform:translateY(-2px); }
+.phase4-home .story-about a:hover svg { transform:translateX(3px); }
+.phase4-home .story-about a svg { transition:transform .2s ease; }
+.phase4-home .story-about a:focus-visible { outline:2px solid currentColor;outline-offset:4px; }
 .phase4-home .story-section { border-color:#d7d4ca;background:#fff; }
 .phase4-home .story-section__heading h2 em,.phase4-home .access-copy h2 em { color:#7b6c3b; }
 .phase4-home .workflow-step { border-color:#171717;background:#fff;color:#171717;box-shadow:2px 2px 0 #171717; }
