@@ -60,7 +60,8 @@ def _normalize_evidence_references(
 ) -> InterviewEvaluationReport:
     """Drop model-generated turn references that do not exist in the transcript."""
     agent_turn_ids = {turn.idx for turn in session.turns if turn.role == "agent"}
-    user_turn_ids = {turn.idx for turn in session.turns if turn.role == "user"}
+    candidate_turns = {turn.idx: turn for turn in session.turns if turn.role == "user"}
+    user_turn_ids = set(candidate_turns)
     executive_summary = report.executiveSummary
     invalid_question_references = False
     question_evaluations = []
@@ -85,8 +86,14 @@ def _normalize_evidence_references(
                     "evidence": None,
                 }
             )
-        elif not (item.evidence or "").strip():
-            item = item.model_copy(update={"score": None})
+        else:
+            answer_text = candidate_turns[answer_turn_index].text
+            normalized_answer = " ".join(answer_text.casefold().split())
+            normalized_evidence = " ".join((item.evidence or "").casefold().split())
+            if not normalized_evidence or normalized_evidence not in normalized_answer:
+                # Keep the saved answer linked, but remove unsupported quotes and
+                # its score so the report never presents invented evidence as fact.
+                item = item.model_copy(update={"score": None, "evidence": None})
         question_evaluations.append(item)
 
     if invalid_question_references:
