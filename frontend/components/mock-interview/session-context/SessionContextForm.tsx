@@ -1,91 +1,55 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { motion, useReducedMotion } from "motion/react";
 import {
-  ArrowRight,
-  BriefcaseBusiness,
-  Clock3,
-  FileText,
-  LoaderCircle,
-  Mic2,
-  ShieldCheck,
-  Sparkles,
+  ArrowRight, BadgeCheck, BriefcaseBusiness, BrainCircuit, Check,
+  Clock3, Code2, FileText, HeartHandshake, Layers3, LoaderCircle,
+  Mic2, ShieldCheck, Sparkles, UsersRound,
 } from "lucide-react";
 import api from "@/config/api";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import {
-  Combobox,
-  ComboboxContent,
-  ComboboxEmpty,
-  ComboboxInput,
-  ComboboxItem,
-  ComboboxList,
-} from "@/components/ui/combobox";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Combobox, ComboboxContent, ComboboxEmpty, ComboboxInput, ComboboxItem, ComboboxList } from "@/components/ui/combobox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { Slider } from "@/components/ui/slider";
 import { Textarea } from "@/components/ui/textarea";
 import { positionsList } from "./constants";
 import { useInterviewContextStore } from "@/stores/interviewContextStore";
 
 const interviewTypes = [
-  {
-    value: "technical",
-    title: "Technical",
-    description: "Core skills and problem solving",
-  },
-  {
-    value: "behavioral",
-    title: "Behavioral",
-    description: "Experience and collaboration",
-  },
-  { value: "mixed", title: "Mixed", description: "A balanced interview" },
-];
+  { value: "technical", title: "Technical", description: "Core skills, debugging, and problem solving", icon: Code2, tone: "lavender" },
+  { value: "behavioral", title: "Behavioral", description: "Experience, collaboration, and decisions", icon: HeartHandshake, tone: "peach" },
+  { value: "mixed", title: "Mixed", description: "A balanced role-specific conversation", icon: Layers3, tone: "lime" },
+] as const;
+const levels = [
+  { value: "intern", title: "Intern", note: "Fundamentals and learning" },
+  { value: "junior", title: "Junior", note: "Core skills and ownership" },
+  { value: "mid", title: "Mid-level", note: "Independent decisions" },
+  { value: "senior", title: "Senior", note: "Depth and technical leadership" },
+] as const;
+const durations = [10, 15, 20, 25] as const;
 
 export default function SessionContextForm() {
   const router = useRouter();
   const store = useInterviewContextStore();
+  const reduceMotion = useReducedMotion();
   const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
   const [errorMessage, setErrorMessage] = useState("");
+  const selectedFocus = store.focusAreas.split(",").map((item) => item.trim()).filter(Boolean);
+  const contextCount = Number(Boolean(store.resume)) + Number(Boolean(store.jd.trim())) + Number(Boolean(store.githubUsername.trim()));
 
-  async function handleSubmit(event: React.SubmitEvent<HTMLFormElement>) {
+  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (submittingRef.current) return;
     setErrorMessage("");
-
-    if (
-      !store.resume ||
-      !store.companyName.trim() ||
-      !store.position ||
-      !store.interviewType ||
-      !store.difficulty ||
-      !store.jd.trim()
-    ) {
-      setErrorMessage(
-        "Complete the required fields and attach your resume before continuing.",
-      );
+    if (!store.resume || !store.companyName.trim() || !store.position || !store.interviewType || !store.difficulty || !store.jd.trim()) {
+      setErrorMessage("Complete the required fields and attach your resume before continuing.");
       return;
     }
 
@@ -99,339 +63,114 @@ export default function SessionContextForm() {
     formData.append("duration", String(store.duration));
     formData.append("focusAreas", store.focusAreas.trim());
     formData.append("githubUsername", store.githubUsername.trim());
-
+    submittingRef.current = true;
     setSubmitting(true);
     try {
-      const response = await api.post("/interview/mock-interview", formData, {
-        headers: { "Content-Type": "multipart/form-data" },
-      });
+      const response = await api.post("/interview/mock-interview", formData, { headers: { "Content-Type": "multipart/form-data" } });
       const sessionId = response.data?.sessionId;
-      if (!sessionId)
-        throw new Error("The server did not return an interview session ID.");
+      if (!sessionId) throw new Error("The server did not return an interview session ID.");
       sessionStorage.setItem("agentcv:interview-ready-session", sessionId);
       router.push(`/mock-interview/interview/${sessionId}`);
     } catch (error) {
+      submittingRef.current = false;
       setSubmitting(false);
-      const responseError = error as {
-        response?: { data?: { message?: string; error?: string } };
-      };
-      setErrorMessage(
-        responseError.response?.data?.message ??
-          responseError.response?.data?.error ??
-          (error instanceof Error
-            ? error.message
-            : "Unable to create the interview session."),
-      );
+      const responseError = error as { response?: { data?: { message?: string; error?: string } } };
+      setErrorMessage(responseError.response?.data?.message ?? responseError.response?.data?.error ?? (error instanceof Error ? error.message : "Unable to create the interview session."));
     }
   }
 
+  const chooseFocus = (focus: string) => {
+    const next = selectedFocus.some((item) => item.toLowerCase() === focus.toLowerCase())
+      ? selectedFocus.filter((item) => item.toLowerCase() !== focus.toLowerCase())
+      : [...selectedFocus, focus];
+    store.setFocusAreas(next.join(", "));
+  };
+
   return (
-    <div className="mx-auto max-w-6xl space-y-8">
-      <div className="max-w-3xl space-y-3">
-        <Badge variant="secondary" className="rounded-full">
-          <Mic2 className="mr-1 size-3.5" /> Mock interview setup
-        </Badge>
-        <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">
-          Set up a practice interview
-        </h1>
-        <p className="text-muted-foreground">
-          Share the role and experience you want to practice against. Your
-          session will use voice and show the conversation transcript.
-        </p>
-      </div>
+    <motion.main
+      className="interview-setup-page"
+      initial={reduceMotion ? false : { opacity: 0, y: 16 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: reduceMotion ? 0 : 0.42 }}
+    >
+      <header className="interview-setup-hero">
+        <div>
+          <Badge className="interview-setup-kicker"><Mic2 /> Voice practice studio</Badge>
+          <h1>Your next interview<br /><span>starts here.</span></h1>
+          <p>Set the role, bring the right context, and practice a real conversation that adapts as you answer.</p>
+        </div>
+        <div className="interview-setup-hero-art" aria-hidden="true">
+          <motion.div className="interview-setup-hero-orbit" animate={reduceMotion ? undefined : { rotate: 360 }} transition={{ duration: 30, repeat: Infinity, ease: "linear" }} />
+          <span><BrainCircuit /></span><i /><b />
+        </div>
+        <div className="interview-setup-progress"><span>01</span><i /><span>Configure</span><i /><span>02</span><i /><span>Conversation</span></div>
+      </header>
 
-      <form
-        onSubmit={handleSubmit}
-        className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.3fr)_minmax(280px,0.7fr)]"
-      >
-        <Card>
-          <CardHeader className="border-b bg-muted/20">
-            <CardTitle className="flex items-center gap-2">
-              <BriefcaseBusiness className="size-5 text-primary" /> Role context
-            </CardTitle>
-            <CardDescription>
-              Tell the interviewer what this role requires.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-6 p-6">
-            <div className="grid gap-5 sm:grid-cols-2">
-              <div className="space-y-2">
-                <Label htmlFor="company">Company</Label>
-                <Input
-                  id="company"
-                  value={store.companyName}
-                  onChange={(event) => store.setCompanyName(event.target.value)}
-                  placeholder="e.g. Northstar Labs"
-                  required
-                />
-              </div>
-              <div className="space-y-2">
-                <Label>Position</Label>
-                <Combobox
-                  items={positionsList}
-                  value={store.position || null}
-                  onValueChange={(value) =>
-                    store.setPosition(typeof value === "string" ? value : "")
-                  }
-                >
-                  <ComboboxInput
-                    placeholder="Search job titles…"
-                    className="w-full"
-                  />
-                  <ComboboxContent>
-                    <ComboboxEmpty>No matching job title.</ComboboxEmpty>
-                    <ComboboxList>
-                      {positionsList.map((item) => (
-                        <ComboboxItem key={item} value={item}>
-                          {item}
-                        </ComboboxItem>
-                      ))}
-                    </ComboboxList>
-                  </ComboboxContent>
-                </Combobox>
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="interview-resume">Resume</Label>
-              <div className="flex flex-col gap-3 rounded-xl border border-dashed bg-muted/20 p-4 sm:flex-row sm:items-center">
-                <FileText className="size-5 shrink-0 text-muted-foreground" />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium">
-                    {store.resume?.name ?? "Attach your resume"}
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    PDF or Word document
-                  </p>
-                </div>
-                <Input
-                  id="interview-resume"
-                  type="file"
-                  accept=".pdf,.doc,.docx"
-                  className="h-auto max-w-full border-0 bg-transparent p-0 shadow-none file:mr-3 file:rounded-md file:border-0 file:bg-primary file:px-3 file:py-2 file:text-sm file:font-medium file:text-primary-foreground sm:max-w-[230px]"
-                  onChange={(event) =>
-                    store.setResume(event.target.files?.[0] ?? null)
-                  }
-                  required
-                />
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="interview-jd">Job description</Label>
-              <Textarea
-                id="interview-jd"
-                value={store.jd}
-                onChange={(event) => store.setJd(event.target.value)}
-                placeholder="Paste the role responsibilities and qualifications…"
-                className="min-h-36 leading-6"
-                required
-              />
-              <p className="text-xs text-muted-foreground">
-                The interviewer uses this to keep questions focused on the role.
-              </p>
-            </div>
-
-            <div className="grid gap-5 sm:grid-cols-2">
-              <div className="space-y-2">
-                <Label>Interview style</Label>
-                <RadioGroup
-                  value={store.interviewType}
-                  onValueChange={(value) =>
-                    store.setInterviewType(String(value))
-                  }
-                  className="grid gap-2"
-                >
-                  {interviewTypes.map((item) => (
-                    <Label
-                      key={item.value}
-                      htmlFor={`type-${item.value}`}
-                      className="flex cursor-pointer items-start gap-3 rounded-xl border p-3 transition-colors hover:bg-muted/50 has-[[data-checked]]:border-primary/40 has-[[data-checked]]:bg-primary/[0.04]"
-                    >
-                      <RadioGroupItem
-                        id={`type-${item.value}`}
-                        value={item.value}
-                        className="mt-0.5"
-                      />
-                      <span>
-                        <span className="block text-sm font-medium">
-                          {item.title}
-                        </span>
-                        <span className="mt-0.5 block text-xs font-normal text-muted-foreground">
-                          {item.description}
-                        </span>
-                      </span>
-                    </Label>
-                  ))}
-                </RadioGroup>
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="difficulty">Difficulty</Label>
-                <Select
-                  value={store.difficulty}
-                  onValueChange={(value) => store.setDifficulty(value ?? "mid")}
-                >
-                  <SelectTrigger id="difficulty" className="w-full">
-                    <SelectValue placeholder="Choose a level" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="intern">Intern Role</SelectItem>
-                    <SelectItem value="junior">
-                      Junior · early career
-                    </SelectItem>
-                    <SelectItem value="mid">Mid-level · independent</SelectItem>
-                    <SelectItem value="senior">Senior · advanced</SelectItem>
-                  </SelectContent>
-                </Select>
-                <p className="text-xs text-muted-foreground">
-                  Questions adapt to the level you choose.
-                </p>
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <div className="flex items-center justify-between gap-3">
-                <Label>Interview length</Label>
-                <Badge variant="outline">
-                  <Clock3 className="mr-1 size-3.5" /> {store.duration} minutes
-                </Badge>
-              </div>
-              <Slider
-                value={[store.duration]}
-                min={10}
-                max={25}
-                step={5}
-                onValueChange={(value) =>
-                  store.setDuration(
-                    Array.isArray(value) ? value[0] : Number(value),
-                  )
-                }
-                aria-label="Interview duration in minutes"
-              />
-              <div className="flex justify-between text-xs text-muted-foreground">
-                <span>10 min</span>
-                <span>25 min</span>
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="focus-areas">
-                Focus areas{" "}
-                <span className="font-normal text-muted-foreground">
-                  · optional
-                </span>
-              </Label>
-              <Input
-                id="focus-areas"
-                value={store.focusAreas}
-                onChange={(event) => store.setFocusAreas(event.target.value)}
-                placeholder="e.g. React, API design, leadership"
-              />
-            </div>
-
-            <div className="space-y-2">
-              <div className="flex items-center gap-2">
-                <Label htmlFor="github-username">GitHub username</Label>
-                <Tooltip>
-                  <TooltipTrigger aria-label="About GitHub username">
-                    ⓘ
-                  </TooltipTrigger>
-                  <TooltipContent>
-                    Optional. Public repositories can add project evidence to
-                    your recommendations.
-                  </TooltipContent>
-                </Tooltip>
-                <span className="text-xs text-muted-foreground">Optional</span>
-              </div>
-              <Input
-                id="github-username"
-                value={store.githubUsername}
-                onChange={(event) =>
-                  store.setGitHubUsername(event.target.value)
-                }
-                placeholder="e.g. octocat"
-                autoComplete="off"
-                disabled={submitting}
-              />
-            </div>
-
-            {errorMessage && (
-              <Alert variant="destructive">
-                <AlertTitle>Could not create the session</AlertTitle>
-                <AlertDescription>{errorMessage}</AlertDescription>
-              </Alert>
-            )}
-            <Button
-              type="submit"
-              size="lg"
-              className="w-full"
-              disabled={submitting}
-            >
-              {submitting ? (
-                <>
-                  <LoaderCircle className="animate-spin" /> Preparing your room…
-                </>
-              ) : (
-                <>
-                  Create interview room <ArrowRight />
-                </>
-              )}
-            </Button>
-          </CardContent>
-        </Card>
-
-        <aside className="space-y-4 lg:sticky lg:top-24">
-          <Card className="bg-gradient-to-br from-primary/[0.08] to-card">
-            <CardHeader>
-              <Badge variant="outline" className="w-fit rounded-full">
-                <Sparkles className="mr-1 size-3.5" /> Personalized practice
-              </Badge>
-              <CardTitle className="pt-2 text-xl">
-                Your interviewer gets the context first
-              </CardTitle>
-              <CardDescription>
-                Use the resume and job description you’d bring to a real
-                interview.
-              </CardDescription>
+      <form onSubmit={handleSubmit} className="interview-setup-grid">
+        <div className="interview-setup-main">
+          <Card className="interview-setup-card">
+            <CardHeader className="interview-section-heading">
+              <div className="interview-section-icon"><BriefcaseBusiness /></div>
+              <div><p className="interview-overline">01 / ROLE CONTEXT</p><CardTitle>What are you preparing for?</CardTitle><CardDescription>Give your interviewer enough context to make each question relevant.</CardDescription></div>
             </CardHeader>
-            <CardContent className="space-y-4 text-sm">
-              <div className="flex gap-3">
-                <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-background font-semibold text-primary">
-                  1
-                </span>
-                <p className="leading-6 text-muted-foreground">
-                  The agent opens with a role-specific question.
-                </p>
-              </div>
-              <div className="flex gap-3">
-                <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-background font-semibold text-primary">
-                  2
-                </span>
-                <p className="leading-6 text-muted-foreground">
-                  Answer naturally; your transcript appears as the turn is
-                  processed.
-                </p>
-              </div>
-              <div className="flex gap-3">
-                <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-background font-semibold text-primary">
-                  3
-                </span>
-                <p className="leading-6 text-muted-foreground">
-                  The session ends automatically when its timer runs out.
-                </p>
-              </div>
+            <CardContent className="interview-context-fields">
+              <div className="interview-field"><Label htmlFor="company">Company</Label><Input id="company" value={store.companyName} onChange={(event) => store.setCompanyName(event.target.value)} placeholder="e.g. Northstar Labs" required /></div>
+              <div className="interview-field"><Label>Target role</Label><Combobox items={positionsList} value={store.position || null} onValueChange={(value) => store.setPosition(typeof value === "string" ? value : "")}>
+                <ComboboxInput placeholder="Search job titles..." className="w-full" />
+                <ComboboxContent><ComboboxEmpty>No matching job title.</ComboboxEmpty><ComboboxList>{positionsList.map((item) => <ComboboxItem key={item} value={item}>{item}</ComboboxItem>)}</ComboboxList></ComboboxContent>
+              </Combobox></div>
+              <div className="interview-field interview-field-wide"><Label htmlFor="interview-resume">Resume</Label><div className="interview-file-drop"><span className="interview-file-icon"><FileText /></span><span className="interview-file-copy"><strong>{store.resume?.name ?? "Add the resume you want to practice with"}</strong><small>PDF or Word document · used for this session</small></span><Input id="interview-resume" type="file" accept=".pdf,.doc,.docx" className="interview-file-input" onChange={(event) => store.setResume(event.target.files?.[0] ?? null)} required /></div></div>
+              <div className="interview-field interview-field-wide"><div className="interview-label-row"><Label htmlFor="interview-jd">Job description</Label><span>Role-specific context</span></div><Textarea id="interview-jd" value={store.jd} onChange={(event) => store.setJd(event.target.value)} placeholder="Paste the role responsibilities and qualifications..." className="interview-jd-input" required /><small className="interview-help">Your interviewer uses this to ground questions in the actual role.</small></div>
+              <div className="interview-field interview-field-wide"><div className="interview-label-row"><Label htmlFor="github-username">GitHub profile</Label><span>Optional</span></div><Input id="github-username" value={store.githubUsername} onChange={(event) => store.setGitHubUsername(event.target.value)} placeholder="GitHub username" autoComplete="off" disabled={submitting} /><small className="interview-help">Public repository details can help the agent ask about projects you selected.</small></div>
             </CardContent>
           </Card>
-          <Alert>
-            <ShieldCheck />
-            <AlertTitle>Your answer is yours</AlertTitle>
-            <AlertDescription>
-              This is practice feedback. Use your own judgment when applying it
-              to an interview.
-            </AlertDescription>
-          </Alert>
+
+          <Card className="interview-setup-card">
+            <CardHeader className="interview-section-heading">
+              <div className="interview-section-icon interview-section-icon-lavender"><Sparkles /></div>
+              <div><p className="interview-overline">02 / INTERVIEW SHAPE</p><CardTitle>Choose your conversation</CardTitle><CardDescription>These are the interview formats supported by AgentCV.</CardDescription></div>
+            </CardHeader>
+            <CardContent className="interview-choice-content">
+              <RadioGroup value={store.interviewType} onValueChange={(value) => store.setInterviewType(String(value))} aria-label="Interview type" className="interview-choice-grid">
+                {interviewTypes.map((item) => {
+                  const Icon = item.icon;
+                  const selected = store.interviewType === item.value;
+                  const id = `interview-type-${item.value}`;
+                  return <motion.label key={item.value} htmlFor={id} className={`interview-type-choice tone-${item.tone}`} data-selected={selected} whileTap={reduceMotion ? undefined : { scale: 0.985 }}>
+                    <RadioGroupItem id={id} value={item.value} className="interview-choice-radio" /><span className="interview-choice-icon"><Icon /></span><span className="interview-choice-copy"><strong>{item.title}</strong><small>{item.description}</small></span><span className="interview-choice-check">{selected && <Check />}</span>
+                  </motion.label>;
+                })}
+              </RadioGroup>
+
+              <div className="interview-option-section"><div className="interview-label-row"><div><p className="interview-overline">DIFFICULTY</p><strong>Set the level</strong></div><span>Questions adapt to this level</span></div><RadioGroup value={store.difficulty} onValueChange={(value) => store.setDifficulty(String(value))} aria-label="Interview level" className="interview-level-grid">
+                {levels.map((item) => { const id = `interview-level-${item.value}`; return <Label key={item.value} htmlFor={id} className="interview-level-choice" data-selected={store.difficulty === item.value}><RadioGroupItem id={id} value={item.value} className="interview-level-radio" /><span>{item.title}</span><small>{item.note}</small>{store.difficulty === item.value && <Check />}</Label>; })}
+              </RadioGroup></div>
+
+              <div className="interview-option-section"><div className="interview-label-row"><div><p className="interview-overline">DURATION</p><strong>How long do you want to practice?</strong></div><span><Clock3 /> {store.duration} minutes</span></div><RadioGroup value={String(store.duration)} onValueChange={(value) => store.setDuration(Number(value))} aria-label="Interview duration" className="interview-duration-grid">
+                {durations.map((duration) => { const id = `interview-duration-${duration}`; return <Label key={duration} htmlFor={id} data-selected={store.duration === duration}><RadioGroupItem id={id} value={String(duration)} className="interview-duration-radio" /><strong>{duration}</strong><span>min</span>{store.duration === duration && <Check />}</Label>; })}
+              </RadioGroup></div>
+
+              <div className="interview-option-section"><div className="interview-label-row"><div><p className="interview-overline">FOCUS AREAS</p><strong>Anything you want to emphasize?</strong></div><span>Optional</span></div><div className="interview-focus-chips">{["React", "API design", "System design", "Communication", "Leadership"].map((focus) => <button key={focus} type="button" onClick={() => chooseFocus(focus)} data-selected={selectedFocus.some((item) => item.toLowerCase() === focus.toLowerCase())}>{focus}</button>)}</div><Input aria-label="Custom focus areas" value={store.focusAreas} onChange={(event) => store.setFocusAreas(event.target.value)} placeholder="Add another focus area, separated by commas" /></div>
+            </CardContent>
+          </Card>
+        </div>
+
+        <aside className="interview-setup-summary-wrap">
+          <Card className="interview-setup-summary">
+            <CardHeader><Badge className="interview-summary-badge"><UsersRound /> YOUR SESSION</Badge><CardTitle>Interview brief</CardTitle><CardDescription>A quick look at the practice session you’re building.</CardDescription></CardHeader>
+            <CardContent>
+              <div className="interview-summary-role"><span>ROLE</span><strong>{store.position || "Choose a position"}</strong><small>{store.companyName || "Company name"}</small></div>
+              <div className="interview-summary-grid"><div><span>FORMAT</span><strong>{interviewTypes.find((item) => item.value === store.interviewType)?.title ?? "Not selected"}</strong></div><div><span>LEVEL</span><strong>{levels.find((item) => item.value === store.difficulty)?.title ?? "Not selected"}</strong></div><div><span>LENGTH</span><strong>{store.duration} minutes</strong></div><div><span>CONTEXT</span><strong>{contextCount} source{contextCount === 1 ? "" : "s"}</strong></div></div>
+              {selectedFocus.length > 0 && <div className="interview-summary-focus"><span>FOCUS</span><div>{selectedFocus.map((focus) => <Badge key={focus} variant="outline">{focus}</Badge>)}</div></div>}
+              <div className="interview-summary-flow"><div><span>01</span><p><b>Context-aware opening</b><small>Questions start from your role and background.</small></p></div><div><span>02</span><p><b>Adaptive conversation</b><small>Follow-ups respond to what you say.</small></p></div><div><span>03</span><p><b>Review when ready</b><small>Transcript stays available in Interview History.</small></p></div></div>
+              {errorMessage && <Alert variant="destructive"><AlertTitle>Could not create the session</AlertTitle><AlertDescription>{errorMessage}</AlertDescription></Alert>}
+              <Button type="submit" size="lg" className="interview-prepare-button" disabled={submitting}>{submitting ? <><LoaderCircle className="animate-spin" /> Preparing your room...</> : <>Prepare my interview <ArrowRight /></>}</Button>
+              <p className="interview-setup-privacy"><ShieldCheck /> Your resume and job description are used as context for this session.</p>
+            </CardContent>
+          </Card>
+          <div className="interview-setup-note"><BadgeCheck /><span><b>Built for a real conversation</b><small>Speak naturally. The interviewer can follow up on your answer and you can interrupt it.</small></span></div>
         </aside>
       </form>
-    </div>
+    </motion.main>
   );
 }
