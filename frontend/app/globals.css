@@ -817,7 +817,7 @@ footer p,footer a { color:var(--muted-foreground); }
 .phase4-home .landing-hero h1 > span { display:block; }
 .phase4-home .landing-hero h1 .landing-headline-line,.phase4-home .landing-hero h1 .landing-headline-highlight { overflow:hidden; }
 .phase4-home .landing-hero h1 .landing-char { display:inline-block;will-change:transform,opacity; }
-.phase4-home .landing-hero h1 .landing-headline-highlight { width:fit-content;margin-top:9px;transform:rotate(-1.5deg);background:#D4FA52;padding:3px 12px 9px 8px;color:#171717; }
+.phase4-home .landing-hero h1 .landing-headline-highlight { width:fit-content;margin-top:9px;transform:rotate(-1.5deg);background:#D4FA52;padding:3px 12px 9px 8px;color:#171717;font-size:clamp(2.5rem,6.3vw,7.65rem);white-space:nowrap; }
 .phase4-home .landing-hero-description { max-width:600px;margin:28px 0 0;color:#d3d1c8;font-size:clamp(1.02rem,1.3vw,1.2rem);line-height:1.7; }
 .phase4-home .landing-hero-actions { display:flex;flex-wrap:wrap;gap:15px;margin-top:28px; }
 .phase4-home .landing-hero-actions [data-slot="button"] { min-height:48px;padding-inline:19px; }
