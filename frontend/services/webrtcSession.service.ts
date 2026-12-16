@@ -30,6 +30,7 @@ export class WebRTCSessionService {
     sessionId: string,
     onMessage: (event: MessageEvent) => void,
     onEvent: EventHandler,
+    preparedMicrophoneStream?: MediaStream | null,
   ) {
     if (!navigator.mediaDevices?.getUserMedia) {
       throw new Error("This browser does not support microphone capture.");
@@ -61,13 +62,15 @@ export class WebRTCSessionService {
       throw new Error("The backend returned no WebRTC ICE servers.");
     }
 
-    const microphoneStream = await navigator.mediaDevices.getUserMedia({
-      audio: {
-        echoCancellation: true,
-        noiseSuppression: true,
-        autoGainControl: true,
-      },
-    });
+    const microphoneStream = preparedMicrophoneStream?.active
+      ? preparedMicrophoneStream
+      : await navigator.mediaDevices.getUserMedia({
+          audio: {
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: true,
+          },
+        });
     this.microphoneStream = microphoneStream;
     for (const track of microphoneStream.getAudioTracks()) {
       const settings = track.getSettings();
