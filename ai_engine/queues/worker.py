@@ -14,6 +14,7 @@ from ai_engine.agents.graph import compiled_workflow
 from ai_engine.agents.interview_agent.interview_evaluator import interview_evaluation
 from ai_engine.schemas.interview_evaluation_schema import InterviewSession
 from ai_engine.services.llm_service.exceptions import LLMServiceError
+from ai_engine.queues.resume_progress import write_progress
 
 logger = logging.getLogger("uvicorn")
 
@@ -31,9 +32,69 @@ redis_conn = Redis.from_url(redis_url, decode_responses=True)
 queue_resume_evaluation = Queue("resume_tailoring", connection=redis_conn, default_timeout=600)
 queue_interview_evaluation = Queue("interview_evaluation", connection=redis_conn , default_timeout=600)
 
-def enqueue_resume_tailoring_task(state: dict, callback_url: str):
+_RESUME_STAGES = [
+    {"id": "evaluate_ats", "label": "Evaluate role fit and ATS alignment"},
+    {"id": "tailor_resume", "label": "Tailor resume content to the role"},
+    {"id": "rewriter_bullets", "label": "Review bullets and project recommendations"},
+    {"id": "generator_docs", "label": "Generate application documents"},
+    {"id": "re_evaluate_ats", "label": "Recheck scores and factual support"},
+]
+
+
+def _report_resume_progress(resume_id: str, **fields):
+    """Progress is observability; Redis reporting must never fail the AI job."""
     try:
-        result_state = asyncio.run(compiled_workflow.ainvoke(state))
+        job = get_current_job()
+        snapshot = write_progress(
+            resume_id,
+            jobId=job.id if job else None,
+            **fields,
+        )
+        if job:
+            job.meta["resume_progress"] = snapshot
+            job.save_meta()
+    except Exception:
+        logger.exception("Could not persist resume progress | resume_id=%s", resume_id)
+
+def enqueue_resume_tailoring_task(state: dict, callback_url: str):
+    resume_id = str(state.get("resume_id", ""))
+    stages = [{**stage, "status": "pending"} for stage in _RESUME_STAGES]
+    _report_resume_progress(
+        resume_id,
+        status="processing",
+        stage="evaluate_ats",
+        message="The resume and job requirements are being evaluated.",
+        stages=[{**stages[0], "status": "running"}, *stages[1:]],
+    )
+    try:
+        result_state = dict(state)
+
+        async def collect_updates():
+            completed: set[str] = set()
+            async for update in compiled_workflow.astream(state, stream_mode="updates"):
+                for node_id, node_result in update.items():
+                    result_state.update(node_result)
+                    completed.add(node_id)
+                    next_stage = next(
+                        (stage["id"] for stage in _RESUME_STAGES if stage["id"] not in completed),
+                        None,
+                    )
+                    stage_states = [
+                        {**stage, "status": "completed" if stage["id"] in completed else "running" if stage["id"] == next_stage else "pending"}
+                        for stage in _RESUME_STAGES
+                    ]
+                    _report_resume_progress(
+                        resume_id,
+                        status="processing",
+                        stage=next_stage or node_id,
+                        message=(
+                            "The final report is being saved." if next_stage is None
+                            else next(item["label"] for item in _RESUME_STAGES if item["id"] == next_stage)
+                        ),
+                        stages=stage_states,
+                    )
+
+        asyncio.run(collect_updates())
     except Exception as error:
         # Keep provider names, raw prompts, and provider error details in server logs.
         # The client only needs a stable explanation after every fallback was tried.
@@ -57,6 +118,16 @@ def enqueue_resume_tailoring_task(state: dict, callback_url: str):
             "error_code": failure_code,
             "message": failure_message,
         }
+        _report_resume_progress(
+            resume_id,
+            status="failed",
+            message=failure_message,
+            errorCode=failure_code,
+            stages=[
+                {**stage, "status": "failed" if stage.get("status") == "running" else stage.get("status", "pending")}
+                for stage in (_read_resume_stages(resume_id, _RESUME_STAGES))
+            ],
+        )
         try:
             callback_response = requests.post(
                 callback_url,
@@ -101,17 +172,43 @@ def enqueue_resume_tailoring_task(state: dict, callback_url: str):
     }
 
     headers = {"x-worker-secret": os.getenv("WORKER_SECRET")}
-    response = requests.post(callback_url, json=payload, headers=headers, timeout=30)
-    if not response.ok:
-        logger.error(
-            "Resume callback rejected (status=%s): %s",
-            response.status_code,
-            response.text[:2000],
+    try:
+        response = requests.post(callback_url, json=payload, headers=headers, timeout=30)
+        if not response.ok:
+            logger.error(
+                "Resume callback rejected (status=%s): %s",
+                response.status_code,
+                response.text[:2000],
+            )
+        response.raise_for_status()
+    except Exception:
+        _report_resume_progress(
+            resume_id,
+            status="failed",
+            message="The analysis finished, but the report could not be saved. Please retry.",
+            errorCode="RESULT_DELIVERY_FAILED",
         )
-    response.raise_for_status()
+        raise
+
+    _report_resume_progress(
+        resume_id,
+        status="completed",
+        stage=None,
+        message="Your resume analysis is ready.",
+        stages=[{**stage, "status": "completed"} for stage in _RESUME_STAGES],
+    )
 
 
     return payload
+
+
+def _read_resume_stages(resume_id: str, defaults: list[dict]):
+    try:
+        from ai_engine.queues.resume_progress import read_progress
+
+        return (read_progress(resume_id) or {}).get("stages") or defaults
+    except Exception:
+        return defaults
 
 
 
