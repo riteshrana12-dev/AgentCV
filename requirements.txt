@@ -37,7 +37,6 @@ docstring_parser==0.18.0
 docx2txt==0.9
 email-validator==2.3.0
 en_core_web_sm @ https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl#sha256=1932429db727d4bff3deed6b34cfc05df17794f4a52eeb26cf8928f7c1a0fb85
-espeakng-loader==0.2.4
 fastapi==0.141.1
 fastapi-cli==0.0.32
 fastapi-cloud-cli==0.24.0
@@ -76,7 +75,6 @@ jiter==0.19.0
 joblib==1.6.0
 jsonpatch==1.33
 jsonpointer==3.1.1
-kokoro-onnx==0.6.1
 langchain==1.5.2
 langchain-classic==1.0.8
 langchain-community==0.4.2
@@ -124,9 +122,8 @@ openai==3.62.2
 orjson==3.12.0
 ormsgpack==1.12.2
 packaging==26.3
-phonemizer==3.6.0
 pillow==12.3.0
-pipecat-ai[kokoro]==1.18.0
+pipecat-ai[groq]==1.18.0
 pipecat-resampler==0.2.0
 postgrest==2.31.0
 preshed==3.0.13
