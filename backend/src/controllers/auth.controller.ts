@@ -33,6 +33,7 @@ const withinBcryptByteLimit = (password: string) =>
   Buffer.byteLength(password, "utf8") <= MAX_BCRYPT_PASSWORD_BYTES;
 
 const signupSchema = z.object({
+  name: z.string().trim().min(1, "Enter your name.").max(80, "Name must be 80 characters or fewer."),
   email: emailSchema,
   password: z
     .string()
@@ -65,7 +66,7 @@ export const signup = async (req: Request, res: Response) => {
       });
     }
 
-    const { email, password } = parsedData.data;
+    const { name, email, password } = parsedData.data;
 
     const existingUser = await client.user.findUnique({
       where: { email },
@@ -81,11 +82,13 @@ export const signup = async (req: Request, res: Response) => {
 
     const userCreated = await client.user.create({
       data: {
+        name,
         email,
         hashedPassword,
       },
       select: {
         id: true,
+        name: true,
         email: true,
         createdAt: true,
       },
@@ -241,6 +244,11 @@ export const signin = async (req: Request, res: Response) => {
     return res.status(200).json({
       success: true,
       message: "Sign in successful",
+      user: {
+        id: checkUserExist.id,
+        name: checkUserExist.name,
+        email: checkUserExist.email,
+      },
     });
   } catch (err: any) {
     console.error(
@@ -271,14 +279,25 @@ export const oauthSignin = async (req: Request, res: Response) => {
         .json({ message: "OAuth sign-in could not be verified." });
     }
 
+    const providerName = [data.user?.user_metadata?.full_name, data.user?.user_metadata?.name]
+      .find((value): value is string => typeof value === "string" && value.trim().length > 0)
+      ?.trim()
+      .slice(0, 80) ?? null;
+
     let user = await client.user.findUnique({ where: { email } });
     if (!user) {
       const generatedPassword = randomBytes(32).toString("hex");
       user = await client.user.create({
         data: {
+          name: providerName,
           email,
           hashedPassword: await bcrypt.hash(generatedPassword, 10),
         },
+      });
+    } else if (!user.name && providerName) {
+      user = await client.user.update({
+        where: { id: user.id },
+        data: { name: providerName },
       });
     }
 
@@ -314,7 +333,10 @@ export const oauthSignin = async (req: Request, res: Response) => {
       maxAge: REFRESH_COOKIE_MAX_AGE,
     });
 
-    return res.status(200).json({ success: true });
+    return res.status(200).json({
+      success: true,
+      user: { id: user.id, name: user.name, email: user.email },
+    });
   } catch (err: any) {
     return res.status(500).json({
       success: false,
@@ -473,7 +495,7 @@ export const getCurrentUser = async (req: Request, res: Response) => {
 
     const user = await client.user.findUnique({
       where: { id: req.userId },
-      select: { id: true, email: true },
+      select: { id: true, name: true, email: true },
     });
     if (!user)
       return res.status(401).json({ message: "Unauthorized: User not found" });
