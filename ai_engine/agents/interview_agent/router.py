@@ -3,12 +3,12 @@
 import asyncio
 import json
 import logging
+import os
 
 from fastapi import APIRouter, WebSocket
 from pipecat.frames.frames import InputAudioRawFrame, LLMMessagesAppendFrame
 from pipecat.workers.runner import WorkerRunner
 from ai_engine.tools.github_tool import fetch_github_user_repos
-from .kokoro_runtime import create_kokoro_tts_service
 from .pipecat_pipeline import create_interview_pipeline
 from .brain import get_turn_instruction
 from .runtime_config import (
@@ -50,6 +50,8 @@ async def interview_ws(websocket: WebSocket, session_id: str):
         "turn_index": 0,
         "no_response_deadline": None,
         "barge_in_pending": False,
+        "candidate_speaking": False,
+        "candidate_spoke_since_playback": False,
     }
 
     async def send_event(**event_fields):
@@ -82,9 +84,14 @@ async def interview_ws(websocket: WebSocket, session_id: str):
         return get_turn_instruction(trigger)
 
     def on_user_speech():
+        state["candidate_speaking"] = True
+        state["candidate_spoke_since_playback"] = True
         if state["no_response_deadline"] is not None:
             logger.info("Session %s: candidate speech detected; cancelling silence follow-up", session_id)
         state["no_response_deadline"] = None
+
+    def on_user_speech_stopped():
+        state["candidate_speaking"] = False
 
     def on_barge_in():
         state["barge_in_pending"] = True
@@ -117,8 +124,20 @@ async def interview_ws(websocket: WebSocket, session_id: str):
             logger.warning("Session %s: GitHub lookup failed: %s", session_id, exc)
 
     try:
-        tts_service = await asyncio.to_thread(
-            create_kokoro_tts_service,
+        from pipecat.services.groq.tts import GroqTTSService
+
+        groq_api_key = os.environ.get("GROQ_API_KEY")
+        if not groq_api_key:
+            raise RuntimeError("GROQ_API_KEY is required for interview TTS.")
+        tts_service = GroqTTSService(
+            api_key=groq_api_key,
+            output_format="wav",
+            settings=GroqTTSService.Settings(
+                model=os.environ.get(
+                    "GROQ_TTS_MODEL", "canopylabs/orpheus-v1-english"
+                ),
+                voice=os.environ.get("GROQ_TTS_VOICE", "troy"),
+            ),
         )
         worker, _output_observer, user_aggregator = create_interview_pipeline(
             context,
@@ -126,6 +145,7 @@ async def interview_ws(websocket: WebSocket, session_id: str):
             send_audio=send_audio,
             record_turn=record_turn,
             on_user_speech=on_user_speech,
+            on_user_speech_stopped=on_user_speech_stopped,
             on_barge_in=on_barge_in,
             tts_service=tts_service,
             prepare_turn_instruction=prepare_turn_instruction,
@@ -151,7 +171,7 @@ async def interview_ws(websocket: WebSocket, session_id: str):
         processor_name = type(frame.processor).__name__ if frame.processor else "unknown"
         if "TTS" in processor_name:
             # The response observer sends a user-facing audio error and lets the
-            # interview turn finish cleanly when Kokoro cannot synthesize.
+            # interview turn finish cleanly when Groq cannot synthesize.
             logger.warning(
                 "Session %s: TTS processor error (%s): %s",
                 session_id,
@@ -261,9 +281,16 @@ async def interview_ws(websocket: WebSocket, session_id: str):
                         NO_RESPONSE_TIMEOUT_SECONDS,
                     )
                     await send_event(type="state_change", state="listening")
-                    state["no_response_deadline"] = (
-                        asyncio.get_running_loop().time() + NO_RESPONSE_TIMEOUT_SECONDS
-                    )
+                    if state["candidate_speaking"]:
+                        state["no_response_deadline"] = None
+                    elif state["candidate_spoke_since_playback"]:
+                        # STT can still be processing speech captured during playback.
+                        state["no_response_deadline"] = None
+                    else:
+                        state["no_response_deadline"] = (
+                            asyncio.get_running_loop().time() + NO_RESPONSE_TIMEOUT_SECONDS
+                        )
+                    state["candidate_spoke_since_playback"] = False
                 continue
 
             raw = message.get("bytes")
