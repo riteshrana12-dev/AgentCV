@@ -147,7 +147,7 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
           <Button className="workspace-mobile-menu-button" type="button" variant="outline" size="icon" aria-label="Open workspace menu" aria-expanded={mobileOpen} onClick={() => setMobileOpen(true)}><Menu /></Button>
           <div className="workspace-breadcrumb"><span>AgentCV</span><i>/</i><b>{pathname === "/dashboard" ? "Overview" : pathname.startsWith("/history") ? "History" : pathname.startsWith("/mock-interview") ? "AI interview" : "Resume workspace"}</b></div>
           <div className="workspace-topbar-actions">
-            <ThemeToggle />
+            <ThemeToggle className={pathname === "/dashboard" ? "theme-toggle--overview" : undefined} />
             <details className="workspace-profile">
               <summary aria-label={`Account menu for ${email}`}><span>{email.slice(0, 1).toUpperCase()}</span><b>{email}</b></summary>
               <div className="workspace-profile-menu"><p>{email}</p><button type="button" onClick={signOut}><LogOut /> Sign out</button></div>

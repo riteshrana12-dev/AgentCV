@@ -888,6 +888,7 @@ footer p,footer a { color:var(--muted-foreground); }
 .phase4-home .landing-bento-heading { display:flex;align-items:center;justify-content:space-between;gap:12px; }
 .phase4-home .landing-bento-heading > svg { width:21px;height:21px; }
 .phase4-home .landing-bento-heading .landing-badge,.phase4-home .landing-bento-heading [data-slot="badge"] { border-color:#171717; }
+.phase4-home .landing-bento-heading [data-slot="badge"] { background:rgb(255 255 255 / .55);color:#171717 !important; }
 .phase4-home .landing-bento h3 { margin:22px 0 0;color:inherit;font:650 clamp(1.45rem,2.6vw,2.25rem)/1.02 var(--font-space-grotesk),sans-serif;letter-spacing:-.055em; }
 .phase4-home .landing-bento > p { max-width:500px;margin:12px 0 0;color:color-mix(in srgb,currentColor 78%,transparent);font-size:.9rem;line-height:1.6; }
 .phase4-home .landing-ats-visual { display:grid;max-width:560px;gap:8px;margin-top:20px;border:1px solid #171717;border-radius:12px;background:#F7F6F0;padding:14px;color:#171717; }
