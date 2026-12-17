@@ -1,7 +1,8 @@
 import hmac
 import os
+from urllib.parse import urlsplit
 
-from fastapi import APIRouter, Header, HTTPException
+from fastapi import APIRouter, Header, HTTPException, status
 from ai_engine.schemas.resume_schema import TailorResumeRequest, JdRequest
 from ai_engine.services.resume_bytes import get_file_bytes_from_supabase
 from ai_engine.services.resume_service import _extract_raw_text
@@ -27,8 +28,59 @@ _RESUME_STAGES = [
 
 router = APIRouter(prefix="/resume", tags=["Resume Tailoring"])
 
+
+def _require_worker_secret(supplied_secret: str | None) -> None:
+    expected_secret = os.getenv("WORKER_SECRET", "")
+    if not expected_secret or not supplied_secret or not hmac.compare_digest(
+        supplied_secret, expected_secret
+    ):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Unauthorized")
+
+
+def _validate_resume_callback(callback_url: str, resume_id: str) -> None:
+    configured_node_host = os.getenv("NODEJS_HOST", "").strip()
+    if not configured_node_host:
+        raise HTTPException(status_code=503, detail="Node callback host is not configured.")
+    try:
+        expected = urlsplit(configured_node_host.rstrip("/"))
+        callback = urlsplit(callback_url)
+        expected_origin = (expected.scheme, expected.hostname, expected.port)
+        callback_origin = (callback.scheme, callback.hostname, callback.port)
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail="Invalid resume callback URL.") from error
+
+    expected_path = "/api/v1/resume/tailor_resume_callback"
+    if (
+        expected.scheme not in {"http", "https"}
+        or callback_origin != expected_origin
+        or callback.path != expected_path
+        or callback.query
+        or callback.fragment
+        or callback.username
+        or callback.password
+        or not resume_id
+    ):
+        raise HTTPException(
+            status_code=400,
+            detail="The callback URL must target the configured Node resume callback.",
+        )
+
+
 @router.post("/tailor_resume")
-async def tailor_resume(req: TailorResumeRequest):
+async def tailor_resume(
+    req: TailorResumeRequest,
+    x_worker_secret: str | None = Header(default=None),
+):
+    _require_worker_secret(x_worker_secret)
+    _validate_resume_callback(req.callback_url, req.resume_id)
+    if (
+        not req.storage_path.startswith("original/")
+        or ".." in req.storage_path.split("/")
+        or len(req.storage_path) > 512
+    ):
+        raise HTTPException(status_code=400, detail="Invalid resume storage path.")
+    if len(req.jd) > 5000 or len(req.file_name) > 255:
+        raise HTTPException(status_code=422, detail="Resume request exceeds allowed limits.")
 
     file_bytes = get_file_bytes_from_supabase(req.storage_path)
 
@@ -96,11 +148,7 @@ async def resume_job_status(
     resume_id: str,
     x_worker_secret: str | None = Header(default=None),
 ):
-    expected_secret = os.getenv("WORKER_SECRET", "")
-    if not expected_secret or not x_worker_secret or not hmac.compare_digest(
-        x_worker_secret, expected_secret
-    ):
-        raise HTTPException(status_code=401, detail="Unauthorized")
+    _require_worker_secret(x_worker_secret)
 
     snapshot = read_progress(resume_id)
     job_id = redis_conn.get(job_key(resume_id)) or (snapshot or {}).get("jobId")
