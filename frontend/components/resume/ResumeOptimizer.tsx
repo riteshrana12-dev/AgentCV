@@ -24,7 +24,7 @@ import { ResumeWorkspaceStepper } from "./ResumeWorkspaceStepper";
 
 const MIN_JD_LENGTH = 200;
 const MAX_JD_LENGTH = 3000;
-const MAX_FILE_BYTES = 10 * 1024 * 1024;
+const MAX_FILE_BYTES = 2 * 1024 * 1024;
 const API_STAGES: ResumeProgressStage[] = [
   { id: "evaluate_ats", label: "Evaluate role fit and ATS alignment", status: "pending" },
   { id: "tailor_resume", label: "Tailor resume content to the role", status: "pending" },
@@ -207,7 +207,7 @@ export default function ResumeOptimizer() {
   function chooseFile(file?: File | null) {
     if (!file) return;
     if (!validFile(file)) {
-      setFileError(file.size > MAX_FILE_BYTES ? "Choose a file smaller than 10 MB." : "Choose a PDF or DOCX file. Those are the formats accepted by this workspace.");
+      setFileError(file.size > MAX_FILE_BYTES ? "Choose a file smaller than 2 MB." : "Choose a PDF or DOCX file. Those are the formats accepted by this workspace.");
       return;
     }
     setFileError("");
@@ -320,7 +320,7 @@ export default function ResumeOptimizer() {
 
             <form onSubmit={submit} className="resume-studio-form">
               <div className="resume-studio-field">
-                <div className="resume-studio-field-heading"><Label htmlFor="resume-file">Your current resume</Label><span>PDF or DOCX · up to 10 MB</span></div>
+                <div className="resume-studio-field-heading"><Label htmlFor="resume-file">Your current resume</Label><span>PDF or DOCX · up to 2 MB</span></div>
                 <div
                   className="resume-studio-dropzone"
                   data-dragging={isDragging}
