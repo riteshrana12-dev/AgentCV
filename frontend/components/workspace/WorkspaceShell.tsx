@@ -135,6 +135,7 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
         </Link>
         <WorkspaceNavigation collapsed={collapsed} />
         <div className="workspace-sidebar-bottom">
+          <div className="workspace-sidebar-theme"><ThemeToggle className="theme-toggle--sidebar" /></div>
           {!collapsed && <p className="workspace-tip"><span>YOUR NEXT MOVE</span><b>Build on the evidence you already have.</b></p>}
           <button className="workspace-collapse" type="button" onClick={() => setCollapsed((value) => !value)} aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}>
             {collapsed ? <ChevronRight /> : <ChevronLeft />} {!collapsed && <span>Collapse sidebar</span>}
@@ -147,7 +148,6 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
           <Button className="workspace-mobile-menu-button" type="button" variant="outline" size="icon" aria-label="Open workspace menu" aria-expanded={mobileOpen} onClick={() => setMobileOpen(true)}><Menu /></Button>
           <div className="workspace-breadcrumb"><span>AgentCV</span><i>/</i><b>{pathname === "/dashboard" ? "Overview" : pathname.startsWith("/history") ? "History" : pathname.startsWith("/mock-interview") ? "AI interview" : "Resume workspace"}</b></div>
           <div className="workspace-topbar-actions">
-            <ThemeToggle className={pathname === "/dashboard" ? "theme-toggle--overview" : undefined} />
             <details className="workspace-profile">
               <summary aria-label={`Account menu for ${email}`}><span>{email.slice(0, 1).toUpperCase()}</span><b>{email}</b></summary>
               <div className="workspace-profile-menu"><p>{email}</p><button type="button" onClick={signOut}><LogOut /> Sign out</button></div>
@@ -163,6 +163,7 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
             <motion.aside className="workspace-mobile-drawer" aria-label="Workspace navigation menu" initial={reduceMotion ? false : { x: -300 }} animate={{ x: 0 }} exit={reduceMotion ? undefined : { x: -300 }} transition={{ duration: reduceMotion ? 0 : 0.22 }}>
               <div className="workspace-mobile-drawer-head"><Link className="workspace-wordmark" href="/dashboard"><span className="workspace-logo-mark"><LayoutDashboard /></span><span>AgentCV <small>CAREER WORKSPACE</small></span></Link><Button variant="ghost" size="icon" aria-label="Close workspace menu" onClick={() => setMobileOpen(false)}><X /></Button></div>
               <WorkspaceNavigation collapsed={false} onNavigate={() => setMobileOpen(false)} />
+              <div className="workspace-mobile-theme"><ThemeToggle className="theme-toggle--sidebar" /></div>
               <button className="workspace-mobile-signout" type="button" onClick={signOut}><LogOut /> Sign out</button>
             </motion.aside>
           </motion.div>
