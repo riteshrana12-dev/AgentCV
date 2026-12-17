@@ -201,16 +201,47 @@ function LandingFaq() {
 export function LandingPage() {
   const shouldReduceMotion = useReducedMotion();
   const headlineRef = useRef<HTMLHeadingElement>(null);
+  const [heroIntroReady, setHeroIntroReady] = useState(false);
 
   useEffect(() => {
-    if (!headlineRef.current || shouldReduceMotion) return;
+    if (!headlineRef.current) return;
+    const hero = headlineRef.current.closest<HTMLElement>(".landing-hero");
+    if (!hero) return;
+    const careerLine = hero.querySelector<HTMLElement>(".landing-career-line");
     const chars = headlineRef.current.querySelectorAll<HTMLElement>(".landing-char");
-    const tween = gsap.fromTo(chars,
-      { yPercent: 115, opacity: 0, rotateX: -65 },
-      { yPercent: 0, opacity: 1, rotateX: 0, duration: 0.8, stagger: 0.028, ease: "power4.out", delay: 0.2 },
-    );
+    const art = hero.querySelector<HTMLElement>(".landing-hero-art");
+    const supportingCopy = hero.querySelectorAll<HTMLElement>(".landing-hero-kicker, .landing-hero-description, .landing-hero-actions, .landing-proof-notes, .landing-hero-bottom");
+    const scope = gsap.context(() => {
+      gsap.set([careerLine, art, ...supportingCopy], { autoAlpha: 0 });
+      gsap.set(supportingCopy, { y: 12 });
+      gsap.set(chars, { yPercent: 70, opacity: 0 });
+      const playIntro = () => {
+        setHeroIntroReady(true);
+        if (shouldReduceMotion) {
+          gsap.set([careerLine, art, ...supportingCopy, ...chars], { clearProps: "all" });
+          return;
+        }
+        const timeline = gsap.timeline();
+        timeline.fromTo(art,
+          { autoAlpha: 0, scale: 0.93, rotateY: 7, z: -36, transformOrigin: "50% 50%" },
+          { autoAlpha: 1, scale: 1, rotateY: 0, z: 0, duration: 0.9, ease: "power2.out", force3D: true },
+        );
+        timeline.fromTo(careerLine,
+          { x: -48, autoAlpha: 0 },
+          { x: 0, autoAlpha: 1, duration: 0.68, ease: "power2.out", force3D: true },
+        );
+        timeline.to(chars, { yPercent: 0, opacity: 1, duration: 0.56, stagger: 0.07, ease: "power2.out", force3D: true });
+        timeline.to(supportingCopy, { autoAlpha: 1, y: 0, duration: 0.52, stagger: 0.11, ease: "power2.out" }, ">-0.05");
+      };
+      if (document.readyState === "complete") {
+        requestAnimationFrame(playIntro);
+      } else {
+        window.addEventListener("load", playIntro, { once: true });
+      }
+      return () => window.removeEventListener("load", playIntro);
+    }, hero);
     return () => {
-      tween.kill();
+      scope.revert();
     };
   }, [shouldReduceMotion]);
 
@@ -223,26 +254,26 @@ export function LandingPage() {
   );
   return (
     <div className="home-shell phase4-home -mx-4 -my-8 overflow-hidden sm:-mx-6 sm:-my-10">
-      <section className="landing-hero" aria-labelledby="landing-title">
+      <section className="landing-hero" data-intro-pending={!heroIntroReady ? "true" : undefined} aria-labelledby="landing-title">
         <div className="landing-hero-copy">
-          <motion.div className="landing-hero-kicker" initial={shouldReduceMotion ? false : { opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.45 }}>
+          <div className="landing-hero-kicker">
             <span><Sparkles /> AGENTCV / CAREER PREPARATION</span><span className="landing-kicker-sticker">LESS GUESSWORK. MORE YOU.</span>
-          </motion.div>
+          </div>
           <h1 id="landing-title" ref={headlineRef} aria-label="Your career. Supercharged.">
-            {shouldReduceMotion ? <><span>Your career.</span><span className="landing-headline-highlight">Supercharged.</span></> : <>{renderHeadlineLine("Your career.")}{renderHeadlineLine("Supercharged.", true)}</>}
+            {shouldReduceMotion ? <><span className="landing-career-line">Your career.</span><span className="landing-headline-highlight">Supercharged.</span></> : <><span className="landing-career-line">Your career.</span>{renderHeadlineLine("Supercharged.", true)}</>}
           </h1>
-          <motion.p className="landing-hero-description" initial={shouldReduceMotion ? false : { opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: shouldReduceMotion ? 0 : 0.42, duration: 0.5 }}>
+          <p className="landing-hero-description">
             An intelligent career workspace to tailor your resume, see skill gaps, prepare application messages, and practice with an adaptive voice interviewer.
-          </motion.p>
-          <motion.div className="landing-hero-actions" initial={shouldReduceMotion ? false : { opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: shouldReduceMotion ? 0 : 0.58 }}>
+          </p>
+          <div className="landing-hero-actions">
             <Button size="lg" render={<Link href="/signup" />}>Build your next step <ArrowRight /></Button>
             <Button size="lg" variant="outline" render={<Link href="#how-it-works" />}>See how it works <ArrowDownRight /></Button>
-          </motion.div>
+          </div>
           <div className="landing-proof-notes"><span><Check /> Evidence-led suggestions</span><span><Check /> You review every draft</span><span><Check /> Reports saved to history</span></div>
         </div>
-        <motion.div className="landing-hero-art" initial={shouldReduceMotion ? false : { opacity: 0, x: 24, scale: 0.97 }} animate={{ opacity: 1, x: 0, scale: 1 }} transition={{ delay: shouldReduceMotion ? 0 : 0.25, duration: 0.75 }}>
+        <div className="landing-hero-art">
           <ResumePreview />
-        </motion.div>
+        </div>
         <div className="landing-hero-bottom"><span>ROLE CONTEXT</span><i /><span>RESUME REVIEW</span><i /><span>VOICE PRACTICE</span></div>
       </section>
 
