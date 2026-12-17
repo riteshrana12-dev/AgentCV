@@ -1,4 +1,5 @@
 import "dotenv/config";
+import { createServer } from "node:http";
 import express from "express";
 import cors from "cors";
 import helmet from "helmet";
@@ -10,8 +11,11 @@ import authRouter from "./routes/auth.route";
 import tailorRouter from "./routes/jobCallback.route";
 import interviewRouter from "./routes/interview.route";
 import dashboardRouter from "./routes/dashboard.route";
+import Client from "./config/prismaClient";
+import { destroyAllBranches } from "./webrtc/peerManager";
 
 const app = express();
+app.set("trust proxy", Number(process.env.TRUST_PROXY_HOPS ?? 1));
 
 app.use(helmet());
 
@@ -37,6 +41,16 @@ app.use(express.json());
 app.use(morgan("combined"));
 app.use(cookieParser());
 
+app.get("/health/live", (_req, res) => res.status(200).json({ status: "ok" }));
+app.get("/health/ready", async (_req, res) => {
+  try {
+    await Client.$queryRaw`SELECT 1`;
+    return res.status(200).json({ status: "ready" });
+  } catch {
+    return res.status(503).json({ status: "not_ready" });
+  }
+});
+
 app.use("/api/v1/auth", authRouter);
 app.use("/api/v1/upload", resumeRouter);
 app.use("/api/v1/resume", tailorRouter);
@@ -44,9 +58,40 @@ app.use("/api/v1/interview", interviewRouter);
 app.use("/api/v1/dashboard", dashboardRouter);
 
 const PORT = Number(process.env.PORT) || 3001;
+const server = createServer(app);
 
-app.listen(PORT, "0.0.0.0", () => {
+server.listen(PORT, "0.0.0.0", () => {
   console.log(`Server is running on port ${PORT}`);
 });
+
+let shutdownStarted = false;
+async function shutdown(signal: string) {
+  if (shutdownStarted) return;
+  shutdownStarted = true;
+  console.info(`Received ${signal}; closing interview peers and HTTP server.`);
+
+  const serverClosed = new Promise<void>((resolve) => {
+    server.close(() => resolve());
+  });
+  const forceCloseTimer = setTimeout(() => {
+    server.closeAllConnections();
+  }, 10_000);
+  forceCloseTimer.unref();
+
+  try {
+    await destroyAllBranches("server-shutdown");
+    await serverClosed;
+  } catch (error) {
+    console.error("Graceful server shutdown encountered an error:", error);
+  } finally {
+    clearTimeout(forceCloseTimer);
+    await Client.$disconnect().catch((error) => {
+      console.error("Could not disconnect Prisma cleanly:", error);
+    });
+  }
+}
+
+process.on("SIGTERM", () => void shutdown("SIGTERM"));
+process.on("SIGINT", () => void shutdown("SIGINT"));
 
 export default app;
