@@ -113,14 +113,11 @@ def generate_docs_node(state: AgentState)-> dict:
         logger.exception("Failed to upload tailored resume files to Supabase Storage")
         raise
 
-    # 9. Retrieve document URLs
-    docx_public_url = supabase.storage.from_("resumes").get_public_url(
-        docx_storage_path
-    )
-
-    pdf_public_url = supabase.storage.from_("resumes").get_public_url(
-        pdf_storage_path
-    )
+    # Keep documents private. The Node backend turns these storage references
+    # into short-lived signed URLs only after checking the requesting user owns
+    # the resume history item.
+    docx_storage_reference = f"storage://resumes/{docx_storage_path}"
+    pdf_storage_reference = f"storage://resumes/{pdf_storage_path}"
 
     node_result = {
         "cover_letter": result["cover_letter"],
@@ -129,9 +126,9 @@ def generate_docs_node(state: AgentState)-> dict:
 
         "linkedin_message": result["linkedin_message"],
 
-        "generated_docx_url": docx_public_url,
+        "generated_docx_url": docx_storage_reference,
 
-        "generated_pdf_url": pdf_public_url
+        "generated_pdf_url": pdf_storage_reference
     }
 
     return node_result
