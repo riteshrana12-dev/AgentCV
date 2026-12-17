@@ -678,13 +678,13 @@ footer p,footer a { color:var(--muted-foreground); }
 .hero-scroll-cue { color:#bdbdbd; }
 
 /* Paired role and workflow bands: larger, crossed, and free of question-mark clutter. */
-.story-marquee-crossing { position:relative;height:152px;margin:34px 0 0; }
-.story-marquee-crossing .story-marquee { position:absolute;left:-3%;width:106%;height:64px;margin:0;border:1px solid #c9c9c9;border-radius:12px;box-shadow:0 7px 18px rgb(0 0 0 / .07); }
-.story-marquee-crossing .story-marquee--one { top:10px;transform:rotate(-1.25deg);background:#dededc; }
-.story-marquee-crossing .story-marquee--two { top:76px;transform:rotate(1.25deg);border-color:#bdbdbd;background:#c9c9c7; }
+.story-marquee-crossing { position:relative;height:174px;margin:34px 0 0; }
+.story-marquee-crossing .story-marquee { position:absolute;top:54px;left:-3%;width:106%;height:64px;margin:0;border:1.5px solid #101112;border-radius:0;background:#20242d;box-shadow:0 9px 20px rgb(0 0 0 / .2); }
+.story-marquee-crossing .story-marquee--one { z-index:1;transform:rotate(7deg);background:#20242d; }
+.story-marquee-crossing .story-marquee--two { z-index:2;transform:rotate(-7deg);border-color:#1e4fc4;background:#315fe8;box-shadow:0 9px 22px rgb(21 56 145 / .32); }
 .story-marquee-crossing .story-marquee__group { height:64px;gap:40px;padding-right:40px; }
-.story-marquee-crossing .story-marquee__group span { gap:40px;color:#303030;font-size:1rem;font-weight:750;letter-spacing:.1em; }
-.story-marquee-crossing .story-marquee__group b,.story-marquee-crossing .story-marquee--two .story-marquee__group b { color:#777;font-size:1.25rem; }
+.story-marquee-crossing .story-marquee__group span { gap:40px;color:#f6f7fb;font-size:1rem;font-weight:750;letter-spacing:.1em; }
+.story-marquee-crossing .story-marquee__group b { color:#35b8e9;font-size:1.25rem; }.story-marquee-crossing .story-marquee--two .story-marquee__group b { color:#bdeaff; }
 
 /* Grayscale product chapters keep the original workflow details and motion. */
 .home-shell .story-intro,.home-shell .story-about { color:#252525; }
@@ -754,7 +754,7 @@ footer p,footer a { color:var(--muted-foreground); }
   .home-shell > .home-hero { width:calc(100% - 16px);min-height:unset;margin-top:10px !important;padding:34px 20px 40px;border-radius:23px; }
   .home-hero h1 { font-size:clamp(2.7rem,12vw,4.1rem); }.home-hero__lead { font-size:1rem; }
   .home-hero-art { min-height:345px; }
-  .story-marquee-crossing { height:126px;margin-top:24px; }.story-marquee-crossing .story-marquee { height:52px; }.story-marquee-crossing .story-marquee--one { top:8px; }.story-marquee-crossing .story-marquee--two { top:64px; }
+  .story-marquee-crossing { height:142px;margin-top:24px; }.story-marquee-crossing .story-marquee { top:45px;height:52px; }.story-marquee-crossing .story-marquee--one { transform:rotate(6deg); }.story-marquee-crossing .story-marquee--two { transform:rotate(-6deg); }
   .story-marquee-crossing .story-marquee__group { height:52px;gap:22px;padding-right:22px; }.story-marquee-crossing .story-marquee__group span { gap:22px;font-size:.78rem; }
   .story-section { margin:0 8px 16px;padding:60px 20px; }.story-intro { padding:64px 18px 40px; }.story-intro h2,.story-section__heading h2 { font-size:2.5rem; }
   .evaluation-rubric,.evaluation-extras,.resume-deliverables { grid-template-columns:1fr; }.workflow-steps { grid-template-columns:1fr; }
@@ -991,7 +991,7 @@ footer p,footer a { color:var(--muted-foreground); }
 }
 
 @media(max-width:760px) {
-  .site-nav-desktop { display:none; }.site-nav-actions .site-signin { display:none; }.site-mobile-toggle { display:inline-flex; }.site-nav-content { gap:4px; }
+  .site-nav-desktop { display:none; }.site-nav-actions > :not(.theme-toggle) { display:none; }.site-mobile-toggle { display:inline-flex; }.site-nav-content { gap:4px; }
   .phase4-home .landing-hero { width:calc(100% - 24px);grid-template-columns:1fr;gap:8px;min-height:0;margin-top:12px;padding:34px 25px 58px;border-radius:23px; }
   .phase4-home .landing-hero h1 { font-size:clamp(3.4rem,12vw,5.8rem); }.phase4-home .landing-hero-description { margin-top:20px;font-size:1rem; }
   .phase4-home .landing-hero-art { width:min(100%,560px);margin:0 auto; }.phase4-home .landing-resume-preview { min-height:420px; }.phase4-home .landing-resume-paper { width:min(67%,340px);min-height:360px;padding:23px 21px; }.phase4-home .landing-paper-heading { margin:-23px -21px 8px; }.phase4-home .landing-match-sticker { right:0;width:185px; }.phase4-home .landing-voice-sticker { left:0; }
