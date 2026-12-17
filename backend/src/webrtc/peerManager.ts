@@ -221,6 +221,11 @@ function connectAiSocket(bridge: PeerBridge, session: InterviewSessionInit) {
   ).replace(/\/$/, "");
   const aiSocket = new WebSocket(
     `${aiEngineBaseUrl}/${encodeURIComponent(bridge.sessionId)}`,
+    {
+      headers: process.env.WORKER_SECRET
+        ? { "x-worker-secret": process.env.WORKER_SECRET }
+        : {},
+    },
   );
   bridge.aiSocket = aiSocket;
 
@@ -460,9 +465,11 @@ export function destroyBranch(
   sessionId: string,
   peerId?: string,
   reason = "unspecified",
-) {
+): Promise<void> {
   const bridge = bridgeBySession.get(sessionId);
-  if (!bridge || bridge.closing || (peerId && bridge.peerId !== peerId)) return;
+  if (!bridge || bridge.closing || (peerId && bridge.peerId !== peerId)) {
+    return Promise.resolve();
+  }
 
   console.warn(
     `Destroying WebRTC peer for session ${sessionId}: reason=${reason}, ` +
@@ -483,7 +490,7 @@ export function destroyBranch(
     bridge.aiSocket.close();
   }
 
-  void bridge.persistenceQueue
+  return bridge.persistenceQueue
     .catch((error) =>
       console.error(`Interview persistence failed for ${sessionId}:`, error),
     )
@@ -498,4 +505,12 @@ export function destroyBranch(
     .catch((error) =>
       console.error(`Interview cleanup failed for ${sessionId}:`, error),
     );
+}
+
+export async function destroyAllBranches(reason: string): Promise<void> {
+  await Promise.all(
+    [...bridgeBySession.keys()].map((sessionId) =>
+      destroyBranch(sessionId, undefined, reason),
+    ),
+  );
 }
