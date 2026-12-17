@@ -1,8 +1,9 @@
 import jwt from "jsonwebtoken";
 import { Request, Response, NextFunction } from "express";
 import { DecodedToken } from "../types/index";
+import Client from "../config/prismaClient";
 
-export const authMiddleware = (
+export const authMiddleware = async (
   req: Request,
   res: Response,
   next: NextFunction,
@@ -31,8 +32,26 @@ export const authMiddleware = (
   }
 
   const userId = decoded?.userid ?? decoded?.userId ?? decoded?.sub;
-  if (typeof userId !== "string" || !userId) {
+  const sessionId = decoded?.sessionId;
+  if (
+    typeof userId !== "string" ||
+    !userId ||
+    typeof sessionId !== "string" ||
+    !sessionId
+  ) {
     return res.status(401).json({ message: "Unauthorized: Invalid token" });
+  }
+
+  try {
+    const session = await Client.session.findUnique({
+      where: { id: sessionId },
+      select: { userId: true, revoked: true },
+    });
+    if (!session || session.revoked || session.userId !== userId) {
+      return res.status(401).json({ message: "Your session is no longer active." });
+    }
+  } catch {
+    return res.status(503).json({ message: "Authentication is temporarily unavailable." });
   }
 
   req.userId = userId;
