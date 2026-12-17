@@ -37,7 +37,6 @@ from pipecat.processors.aggregators.llm_response_universal import (
     LLMUserAggregatorParams,
 )
 from pipecat.processors.frame_processor import FrameDirection, FrameProcessor
-from pipecat.services.google.llm import GoogleLLMService
 from pipecat.services.groq.stt import GroqSTTService
 from pipecat.audio.vad.silero import SileroVADAnalyzer
 from pipecat.audio.vad.vad_analyzer import VADParams
@@ -46,6 +45,7 @@ from pipecat.turns.user_stop import SpeechTimeoutUserTurnStopStrategy
 from pipecat.turns.user_turn_strategies import UserTurnStrategies
 
 from .brain import MODEL_NAME, _build_interview_prompt
+from .fallback_llm import GeminiWithOpenRouterFallback
 from .schema import InterviewContext, pack_audio_out
 
 logger = logging.getLogger(__name__)
@@ -355,6 +355,7 @@ def create_interview_pipeline(
     """Build the STT -> turn manager -> streaming LLM -> interruptible TTS flow."""
     groq_api_key = os.environ.get("GROQ_API_KEY")
     gemini_api_key = os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
+    openrouter_api_key = os.environ.get("OPENROUTER_API_KEY")
     if not groq_api_key:
         raise RuntimeError("GROQ_API_KEY is required for interview transcription.")
     if not gemini_api_key:
@@ -405,15 +406,25 @@ to one or two short spoken sentences. Do not output analysis, labels, or markdow
             temperature=0.0,
         ),
     )
-    llm = GoogleLLMService(
-        api_key=gemini_api_key,
-        settings=GoogleLLMService.Settings(
-            model=os.environ.get("INTERVIEW_LLM_MODEL", MODEL_NAME),
-            system_instruction=system_prompt,
-            temperature=0.5,
-            max_tokens=512,
-        ),
+    fallback_model = os.environ.get(
+        "OPENROUTER_INTERVIEW_FALLBACK_MODEL", "google/gemma-4-31b-it:free"
     )
+    llm_settings = GeminiWithOpenRouterFallback.Settings(
+        model=os.environ.get("INTERVIEW_LLM_MODEL", MODEL_NAME),
+        system_instruction=system_prompt,
+        temperature=0.5,
+        max_tokens=512,
+    )
+    llm = GeminiWithOpenRouterFallback(
+        gemini_api_key=gemini_api_key,
+        openrouter_api_key=openrouter_api_key,
+        fallback_model=fallback_model,
+        settings=llm_settings,
+    )
+    if not openrouter_api_key:
+        logger.warning(
+            "OPENROUTER_API_KEY is not configured; interview will use Gemini without fallback"
+        )
     transcript_observer = InterviewTranscriptObserver(
         send_event=send_event,
     )
