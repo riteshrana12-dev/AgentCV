@@ -40,6 +40,20 @@ export const mockInterview = async (req: Request, res: Response) => {
     });
   }
 
+  const isPdf =
+    file.mimetype === "application/pdf" &&
+    file.buffer.subarray(0, 5).toString() === "%PDF-";
+  const isDocx =
+    file.mimetype ===
+      "application/vnd.openxmlformats-officedocument.wordprocessingml.document" &&
+    file.buffer.subarray(0, 2).toString() === "PK";
+  if (!isPdf && !isDocx) {
+    return res.status(400).json({
+      success: false,
+      message: "The uploaded file does not match a supported PDF or DOCX document.",
+    });
+  }
+
   try {
     const data = parsedData.data;
     const session = await Client.interviewSession.create({
@@ -67,7 +81,10 @@ export const mockInterview = async (req: Request, res: Response) => {
     formData.append("sessionId", session.id);
 
     const response = await api.post("/interview/create-session", formData, {
-      headers: formData.getHeaders(),
+      headers: {
+        ...formData.getHeaders(),
+        "x-worker-secret": process.env.WORKER_SECRET,
+      },
     });
     const aiContext = response.data as {
       resumeText: string;
