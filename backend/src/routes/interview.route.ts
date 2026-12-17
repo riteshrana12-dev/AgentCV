@@ -18,12 +18,18 @@ import {
   requestInterviewEvaluation,
 } from "../controllers/interviewHistory.controller";
 import { wokerMiddlewareSecret } from "../middleware/worker.middleware";
+import {
+  aiWorkflowRateLimit,
+  resumeUploadConcurrencyLimit,
+} from "../middleware/rateLimit.middleware";
 
 const interviewRouter = Router();
 
 interviewRouter.post(
   "/mock-interview",
   authMiddleware,
+  aiWorkflowRateLimit,
+  resumeUploadConcurrencyLimit,
   multer.single("resume"),
   mockInterview,
 );
@@ -47,6 +53,7 @@ interviewRouter.delete(
 interviewRouter.post(
   "/history/:id/evaluate",
   authMiddleware,
+  aiWorkflowRateLimit,
   requestInterviewEvaluation,
 );
 interviewRouter.post(
