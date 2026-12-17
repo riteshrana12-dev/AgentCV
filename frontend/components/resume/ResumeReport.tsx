@@ -241,7 +241,7 @@ export function ResumeReport({
       {result.jd && (
         <Card>
           <CardHeader className="pb-2"><CardTitle className="text-base">Job description for this session</CardTitle><CardDescription>Saved with this resume analysis.</CardDescription></CardHeader>
-          <CardContent><details><summary className="cursor-pointer text-sm font-medium text-primary">Read job description</summary><p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-muted-foreground">{result.jd}</p></details></CardContent>
+          <CardContent><details><summary className="resume-jd-toggle">Read job description</summary><p className="mt-3 whitespace-pre-wrap break-words text-sm leading-6 text-muted-foreground [overflow-wrap:anywhere]">{result.jd}</p></details></CardContent>
         </Card>
       )}
 

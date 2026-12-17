@@ -129,7 +129,7 @@ function formatLabel(value: string) {
 }
 
 function ScoreValue({ value }: { value: Score }) {
-  return <span className="font-semibold tabular-nums">{value == null ? "Not scored" : `${Math.round(value)}/100`}</span>;
+  return <span className="interview-score-value shrink-0 whitespace-nowrap font-semibold tabular-nums">{value == null ? "Not scored" : `${Math.round(value)}/100`}</span>;
 }
 
 function ScoreGrid({ title, scores }: { title: string; scores: Record<string, Score> | null | undefined }) {
@@ -138,10 +138,10 @@ function ScoreGrid({ title, scores }: { title: string; scores: Record<string, Sc
   return (
     <section>
       {title && <h3 className="mb-3 font-medium">{title}</h3>}
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="grid min-w-0 gap-2">
         {entries.map(([name, value]) => (
-          <div key={name} className="flex items-center justify-between gap-3 rounded-lg border p-3">
-            <span className="text-sm">{formatLabel(name)}</span>
+          <div key={name} className="flex min-w-0 flex-col items-start justify-between gap-2 rounded-lg border p-3 sm:flex-row sm:items-center">
+            <span className="min-w-0 break-words text-sm [overflow-wrap:anywhere]">{formatLabel(name)}</span>
             <ScoreValue value={value} />
           </div>
         ))}
@@ -152,7 +152,7 @@ function ScoreGrid({ title, scores }: { title: string; scores: Record<string, Sc
 
 function TurnEvidence({ turns }: { turns: TurnReferences }) {
   if (!turns?.length) return null;
-  return <p className="mt-2 text-xs text-muted-foreground">Evidence from {turns.map((turn, index) => <span key={turn}>{index > 0 ? ", " : ""}<a className="font-medium text-primary underline underline-offset-2" href={`#transcript-turn-${turn}`}>answer turn {turn}</a></span>)}</p>;
+  return <p className="interview-evidence mt-2 text-xs">Evidence from {turns.map((turn, index) => <span key={turn}>{index > 0 ? ", " : ""}<a className="font-semibold underline underline-offset-2" href={`#transcript-turn-${turn}`}>answer turn {turn}</a></span>)}</p>;
 }
 
 function BulletList({ items, emptyLabel }: { items: string[]; emptyLabel: string }) {
@@ -183,7 +183,7 @@ function TypeAnalysisCard({ title, value }: { title: string; value: Record<strin
   return (
     <Card>
       <CardHeader><CardTitle className="text-base">{title}</CardTitle></CardHeader>
-      <CardContent className="space-y-3">
+      <CardContent className="min-w-0 space-y-3">
         {Object.keys(scores).length > 0 && <ScoreGrid title="" scores={scores} />}
         {notes && <p className="text-sm leading-6 text-muted-foreground">{notes}</p>}
       </CardContent>
@@ -240,7 +240,7 @@ export function InterviewEvaluationReport({ evaluation, turns = [] }: { evaluati
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card><CardHeader><CardTitle className="text-base">Core skill breakdown</CardTitle><CardDescription>Dimension scores use the evaluator&apos;s existing weighted assessment.</CardDescription></CardHeader><CardContent><ScoreGrid title="" scores={evaluation.dimensionScores} /></CardContent></Card>
-        {radarData.length >= 3 ? <Card><CardHeader><CardTitle className="text-base">Skill profile</CardTitle></CardHeader><CardContent className="h-64"><ResponsiveContainer width="100%" height="100%"><RadarChart data={radarData}><PolarGrid /><PolarAngleAxis dataKey="dimension" tick={{ fontSize: 11 }} /><PolarRadiusAxis domain={[0, 100]} tick={{ fontSize: 10 }} /><Radar dataKey="score" stroke="var(--primary)" fill="var(--primary)" fillOpacity={0.22} /><Tooltip formatter={(value) => [`${value}/100`, "Score"]} /></RadarChart></ResponsiveContainer></CardContent></Card> : null}
+        {radarData.length >= 3 ? <Card><CardHeader><CardTitle className="text-base">Skill profile</CardTitle></CardHeader><CardContent className="h-64"><ResponsiveContainer width="100%" height="100%"><RadarChart data={radarData}><PolarGrid /><PolarAngleAxis dataKey="dimension" tick={{ fontSize: 11 }} /><PolarRadiusAxis domain={[0, 100]} tick={{ fontSize: 10 }} /><Radar dataKey="score" stroke="var(--primary)" fill="var(--primary)" fillOpacity={0.22} /><Tooltip formatter={(value) => [`${value}/100`, "Score"]} contentStyle={{ backgroundColor: "var(--popover)", borderColor: "var(--border)", borderRadius: "10px", color: "var(--popover-foreground)", boxShadow: "3px 3px 0 var(--foreground)" }} labelStyle={{ color: "var(--popover-foreground)" }} itemStyle={{ color: "var(--popover-foreground)" }} /></RadarChart></ResponsiveContainer></CardContent></Card> : null}
       </div>
       </div>
 

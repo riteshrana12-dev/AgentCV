@@ -244,7 +244,7 @@ export function InterviewHistoryList() {
             return (
               <Card
                 key={entry.id}
-                className="transition-colors hover:bg-muted/30"
+                className="interview-history-card"
               >
                 <CardContent className="flex flex-col justify-between gap-5 p-5 sm:flex-row sm:items-center sm:p-6">
                   <Link
@@ -286,7 +286,7 @@ export function InterviewHistoryList() {
                   <div className="flex shrink-0 items-center justify-between gap-4 border-t pt-4 sm:justify-end sm:border-0 sm:pt-0">
                     <Link
                       href={detailsHref}
-                      className="flex items-center gap-1 text-sm font-medium text-primary"
+                      className="history-review-link flex items-center gap-1 text-sm font-semibold"
                     >
                       Review <ArrowRight className="size-4" />
                     </Link>

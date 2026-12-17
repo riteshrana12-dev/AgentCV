@@ -100,9 +100,11 @@ export function InterviewComparison({ sessionId, evaluation }: { sessionId: stri
               <p className="mt-1 text-sm capitalize text-muted-foreground">{item.value.performanceLevel?.replaceAll("_", " ") ?? "Not rated"} · {item.value.assessmentCoverage == null ? "coverage unavailable" : `${Math.round(item.value.assessmentCoverage)}% coverage`}</p>
             </div>)}
           </div>
-          <div className="divide-y rounded-xl border">
-            <div className="grid grid-cols-[1fr_auto_auto_auto] gap-3 p-3 text-xs font-semibold text-muted-foreground"><span>Dimension</span><span>Current</span><span>Previous</span><span>Change</span></div>
-            {dimensionNames.map((name) => <div key={name} className="grid grid-cols-[1fr_auto_auto_auto] items-center gap-3 p-3 text-sm"><span className="capitalize">{name.replaceAll(/([a-z])([A-Z])/g, "$1 $2")}</span><span className="tabular-nums">{score(evaluation.dimensionScores?.[name])}</span><span className="tabular-nums">{score(comparison.evaluation.dimensionScores?.[name])}</span><Difference current={evaluation.dimensionScores?.[name]} previous={comparison.evaluation.dimensionScores?.[name]} /></div>)}
+          <div className="interview-comparison-scroll overflow-x-auto rounded-xl border">
+            <div className="min-w-[560px] divide-y">
+              <div className="interview-comparison-row grid grid-cols-[minmax(0,1fr)_5.5rem_5.5rem_7rem] gap-3 p-3 text-xs font-semibold text-muted-foreground"><span>Dimension</span><span className="text-center">Current</span><span className="text-center">Previous</span><span className="text-center">Change</span></div>
+              {dimensionNames.map((name) => <div key={name} className="interview-comparison-row grid grid-cols-[minmax(0,1fr)_5.5rem_5.5rem_7rem] items-center gap-3 p-3 text-sm"><span className="min-w-0 break-words capitalize [overflow-wrap:anywhere]">{name.replaceAll(/([a-z])([A-Z])/g, "$1 $2")}</span><span className="text-center tabular-nums">{score(evaluation.dimensionScores?.[name])}</span><span className="text-center tabular-nums">{score(comparison.evaluation.dimensionScores?.[name])}</span><span className="justify-self-center text-center"><Difference current={evaluation.dimensionScores?.[name]} previous={comparison.evaluation.dimensionScores?.[name]} /></span></div>)}
+            </div>
           </div>
         </>}
       </CardContent>

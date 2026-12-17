@@ -133,7 +133,7 @@ export function ResumeHistoryList({ showHeader = true }: { showHeader?: boolean 
                   </Link>
                   <div className="flex shrink-0 items-center justify-between gap-4 border-t pt-4 sm:justify-end sm:border-0 sm:pt-0">
                     <div className="text-right"><p className="text-xs text-muted-foreground">Tailored ATS estimate</p><p className="text-xl font-semibold tabular-nums">{entry.status === "finished" && typeof score === "number" ? `${score}%` : "—"}</p><small className="text-xs text-muted-foreground">{entry.status === "finished" && delta !== undefined ? `Original ${original}% · ${delta > 0 ? "+" : ""}${delta} pts` : ""}</small></div>
-                    <Link href={historyUrl} className="flex items-center gap-1 text-sm font-medium text-primary">Review <ArrowRight className="size-4" /></Link>
+                    <Link href={historyUrl} className="history-review-link flex items-center gap-1 text-sm font-semibold">Review <ArrowRight className="size-4" /></Link>
                     <Button type="button" variant="ghost" size="icon" aria-label={`Delete ${entry.fileName || "resume history item"}`} title="Delete history item" disabled={!entry.id || deletingId === entry.id} onClick={() => setResumeToDelete(entry)} className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive">{deletingId === entry.id ? <LoaderCircle className="size-4 animate-spin" /> : <Trash2 className="size-4" />}</Button>
                   </div>
                 </CardContent>

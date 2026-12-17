@@ -193,10 +193,10 @@ export function ResumeReportTabs({
               <CardHeader><CardTitle>Experience evidence</CardTitle><CardDescription>Relevant proof points matched to the job requirements.</CardDescription></CardHeader>
               <CardContent className="space-y-3">
                 {experienceEvidence.length ? experienceEvidence.map((item, index) => (
-                  <div key={`${asString(item.source)}-${index}`} className="rounded-lg border p-3">
-                    <div className="mb-1 flex items-center justify-between gap-3"><Badge variant="outline">{asString(item.source) || "Resume"}</Badge><span className="text-xs text-muted-foreground">Relevance {typeof item.relevance_score === "number" ? `${Math.round(item.relevance_score)}%` : "—"}</span></div>
-                    <p className="text-sm font-medium">{asString(item.relevant_requirement)}</p>
-                    <p className="mt-1 text-sm leading-6 text-muted-foreground">{asString(item.evidence)}</p>
+                  <div key={`${asString(item.source)}-${index}`} className="min-w-0 rounded-lg border p-3">
+                    <div className="mb-2 flex min-w-0 flex-wrap items-center justify-between gap-2"><Badge variant="outline" className="max-w-full break-words">{asString(item.source) || "Resume"}</Badge><span className="resume-relevance-score shrink-0 whitespace-nowrap">Relevance {typeof item.relevance_score === "number" ? `${Math.round(item.relevance_score)}%` : "—"}</span></div>
+                    <p className="break-words text-sm font-medium [overflow-wrap:anywhere]">{asString(item.relevant_requirement)}</p>
+                    <p className="mt-1 break-words text-sm leading-6 text-muted-foreground [overflow-wrap:anywhere]">{asString(item.evidence)}</p>
                   </div>
                 )) : <p className="text-sm text-muted-foreground">No experience evidence was returned.</p>}
               </CardContent>
