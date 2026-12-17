@@ -683,8 +683,7 @@ footer p,footer a { color:var(--muted-foreground); }
 .hero-scroll-cue { color:#bdbdbd; }
 
 /* Paired role and workflow bands: larger, crossed, and free of question-mark clutter. */
-.story-marquee-crossing { --marquee-rail:#e4e4e4;--marquee-ink:#111;position:relative;isolation:isolate;height:clamp(540px,calc(460px + 8vw),700px);margin:34px 0 0;overflow:hidden;border-radius:24px;background-color:#111;background-image:linear-gradient(rgb(255 255 255 / .045) 1px,transparent 1px),linear-gradient(90deg,rgb(255 255 255 / .045) 1px,transparent 1px);background-size:54px 54px;box-shadow:inset 0 0 0 2px rgb(255 255 255 / .62),inset 0 0 38px 16px rgb(255 255 255 / .24); }
-.dark .story-marquee-crossing { box-shadow:inset 0 0 0 1px rgb(255 255 255 / .14),inset 0 0 54px 22px rgb(0 0 0 / .92); }
+.story-marquee-crossing { --marquee-rail:#e4e4e4;--marquee-ink:#111;position:relative;isolation:isolate;height:clamp(540px,calc(460px + 8vw),700px);margin:34px 0 0;overflow:hidden;border-radius:24px;background-color:#111;background-image:linear-gradient(rgb(255 255 255 / .045) 1px,transparent 1px),linear-gradient(90deg,rgb(255 255 255 / .045) 1px,transparent 1px);background-size:54px 54px;box-shadow:inset 0 0 0 1px rgb(255 255 255 / .14),inset 0 0 54px 22px rgb(0 0 0 / .92); }
 .story-marquee-crossing .story-marquee { position:absolute;top:110px;left:-3%;width:106%;height:36px;margin:0;overflow:visible;border:0;background:transparent;box-shadow:none;will-change:transform; }
 .story-marquee-crossing .story-marquee--one { --counter-angle:4deg;--track-angle:-4deg;z-index:1;transform:rotate(var(--track-angle)); }
 .story-marquee-crossing .story-marquee--two { --counter-angle:-4deg;--track-angle:4deg;top:calc(110px + min(220px,max(150px,8vw)));z-index:2;transform:rotate(var(--track-angle)); }
