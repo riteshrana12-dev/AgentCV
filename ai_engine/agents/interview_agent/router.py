@@ -1,6 +1,7 @@
 """FastAPI WebSocket entrypoint for the Pipecat-backed interview session."""
 
 import asyncio
+import hmac
 import json
 import logging
 import os
@@ -32,6 +33,12 @@ router = APIRouter()
 @router.websocket("/interview/ws/{session_id}")
 async def interview_ws(websocket: WebSocket, session_id: str):
     """Bridge existing Node/WebRTC messages into a per-session Pipecat worker."""
+    expected_secret = os.getenv("WORKER_SECRET", "")
+    supplied_secret = websocket.headers.get("x-worker-secret", "")
+    if not expected_secret or not hmac.compare_digest(supplied_secret, expected_secret):
+        await websocket.close(code=4401, reason="Unauthorized")
+        return
+
     await websocket.accept()
     context = await receive_init(websocket)
 
