@@ -205,9 +205,16 @@ The services need matching configuration for the URLs and secrets they share:
 - `NEXT_PUBLIC_API_URL` points the browser to the Node API.
 - `FASTAPI_HOST` points Node to FastAPI.
 - `NODEJS_HOST` is the Node API origin used by AI worker callbacks; in production it must be the deployed Node URL, not `localhost`.
-- `WORKER_SECRET` must match between Node, FastAPI, and the RQ worker.
+- `WORKER_SECRET` must match between Node, FastAPI, and the RQ worker. Node sends it on internal FastAPI HTTP and WebSocket requests; keep the AI service's public routes protected by this secret even if CORS is configured.
 - `REDIS_URL` must be available to FastAPI and the worker. For Railway services in the same project, use the Railway private Redis reference.
-- `GEMINI_API_KEY`, `GEMINI_MODEL`, and `GEMINI_FALLBACK_MODELS` configure structured JSON generation. `GROQ_API_KEY` enables the live interview's Groq LLM, Whisper, and TTS integrations.
+- `GEMINI_API_KEY`, `GEMINI_MODEL`, and `GEMINI_FALLBACK_MODELS` configure resume and interview model generation. `OPENROUTER_API_KEY` and `OPENROUTER_INTERVIEW_FALLBACK_MODEL` configure the live interview's optional OpenRouter fallback. `GROQ_API_KEY` enables speech transcription and TTS.
+
+### Production scaling and health checks
+
+- The Node WebRTC peer and signaling maps are process-local. Run one Node API instance while using this HTTP-polled signaling design. Horizontal scaling or routing a session's requests to different instances requires session affinity or moving the peer/signaling ownership to a shared routing architecture; Redis alone cannot move an active Werift peer connection.
+- Configure the Node platform health check to use `/health/ready`; `/health/live` only reports that the process is running. The FastAPI service exposes the same paths, with readiness checking Redis. These checks do not prove that an RQ worker is alive, so monitor the worker process separately.
+- The FastAPI service endpoints are protected by `WORKER_SECRET`; Node and AI Engine must use the same value. Prefer private service networking as an additional boundary.
+- Configure the Supabase `resumes` bucket as private. Resume downloads should use the short-lived signed URLs returned by the owner-checked Node history APIs.
 
 ### Start the stack (WSL / Linux)
 
