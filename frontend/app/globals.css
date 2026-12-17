@@ -62,6 +62,7 @@
 
 :root {
     color-scheme: light;
+    --primary-text: #63780a;
     --font-space-grotesk: "Space Grotesk";
     --font-manrope: "Manrope";
     --font-space-mono: "Space Mono";
@@ -104,6 +105,7 @@
 
 .dark {
     color-scheme: dark;
+    --primary-text: #D4FA52;
     --background: #111111;
     --foreground: #F7F6F0;
     --card: #242424;
@@ -139,6 +141,9 @@
     --sidebar-border: #444444;
     --sidebar-ring: #D4FA52;
 }
+
+/* Use a contrast-safe foreground when the lime brand color is used for text or icons. */
+.text-primary { color:var(--primary-text); }
 
 @layer base {
   * {
