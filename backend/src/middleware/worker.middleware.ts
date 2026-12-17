@@ -1,4 +1,5 @@
 import { Request, Response, NextFunction } from "express";
+import { timingSafeEqual } from "node:crypto";
 
 export const wokerMiddlewareSecret = (
   req: Request,
@@ -6,9 +7,16 @@ export const wokerMiddlewareSecret = (
   next: NextFunction,
 ) => {
   try {
-    const secret = req.headers["x-worker-secret"];
+    const supplied = req.headers["x-worker-secret"];
+    const expected = process.env.WORKER_SECRET;
+    const matches =
+      typeof supplied === "string" &&
+      typeof expected === "string" &&
+      expected.length > 0 &&
+      Buffer.byteLength(supplied) === Buffer.byteLength(expected) &&
+      timingSafeEqual(Buffer.from(supplied), Buffer.from(expected));
 
-    if (secret != process.env.WORKER_SECRET) {
+    if (!matches) {
       return res.status(401).json({
         success: false,
         message: "Unauthorized",
