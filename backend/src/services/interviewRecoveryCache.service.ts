@@ -1,0 +1,213 @@
+import Client from "../config/prismaClient";
+import { redisClient } from "../config/redisClient";
+
+const KEY_PREFIX = "interview:recovery:";
+export const INTERVIEW_RECONNECT_GRACE_SECONDS = 30 * 60;
+
+export type InterviewRecoveryTurn = {
+  idx: number;
+  role: "agent" | "user";
+  text: string;
+};
+
+export type InterviewRecoverySnapshot = {
+  sessionId: string;
+  status: string;
+  startedAt: string;
+  durationMinutes: number;
+  remainingSeconds: number;
+  context: {
+    resume_text: string;
+    jd_text: string;
+    position: string;
+    company_name: string;
+    difficulty: string;
+    interview_type: string;
+    focus_areas: string;
+    duration_minutes: number;
+    githubUsername: string;
+  };
+  turns: InterviewRecoveryTurn[];
+};
+
+function cacheKey(sessionId: string) {
+  return `${KEY_PREFIX}${sessionId}`;
+}
+
+export function interviewReconnectTtlSeconds(
+  snapshot: Pick<InterviewRecoverySnapshot, "startedAt" | "durationMinutes">,
+) {
+  const endWithGrace =
+    new Date(snapshot.startedAt).getTime() +
+    snapshot.durationMinutes * 60_000 +
+    INTERVIEW_RECONNECT_GRACE_SECONDS * 1000;
+  return Math.max(0, Math.ceil((endWithGrace - Date.now()) / 1000));
+}
+
+async function writeSnapshot(snapshot: InterviewRecoverySnapshot) {
+  if (!redisClient.isReady) return;
+  const ttlSeconds = interviewReconnectTtlSeconds(snapshot);
+  const key = cacheKey(snapshot.sessionId);
+  if (ttlSeconds <= 0) {
+    await redisClient.del(key);
+    return;
+  }
+
+  const turnsByIndex = Object.fromEntries(
+    snapshot.turns.map((turn) => [`turn:${turn.idx}`, JSON.stringify(turn)]),
+  );
+  await redisClient.hSet(key, {
+    session: JSON.stringify({
+      sessionId: snapshot.sessionId,
+      status: snapshot.status,
+      startedAt: snapshot.startedAt,
+      durationMinutes: snapshot.durationMinutes,
+      context: snapshot.context,
+    }),
+    ...turnsByIndex,
+  });
+  await redisClient.expire(key, ttlSeconds);
+}
+
+function snapshotFromCache(fields: Record<string, string>): InterviewRecoverySnapshot | null {
+  if (!fields.session) return null;
+
+  try {
+    const session = JSON.parse(fields.session) as Omit<
+      InterviewRecoverySnapshot,
+      "turns" | "remainingSeconds"
+    >;
+    if (interviewReconnectTtlSeconds(session) <= 0) return null;
+    const turns = Object.entries(fields)
+      .filter(([field]) => field.startsWith("turn:"))
+      .map(([, value]) => JSON.parse(value) as InterviewRecoveryTurn)
+      .sort((a, b) => a.idx - b.idx);
+    const remainingSeconds = Math.max(
+      0,
+      Math.ceil(
+        (new Date(session.startedAt).getTime() +
+          session.durationMinutes * 60_000 -
+          Date.now()) /
+          1000,
+      ),
+    );
+
+    return { ...session, turns, remainingSeconds };
+  } catch (error) {
+    console.warn("Ignoring invalid interview recovery cache entry:", error);
+    return null;
+  }
+}
+
+/** Read the active snapshot from Redis; rebuild it from the database on a cache miss. */
+export async function getInterviewRecoverySnapshot(
+  sessionId: string,
+): Promise<InterviewRecoverySnapshot | null> {
+  if (redisClient.isReady) {
+    try {
+      const cached = snapshotFromCache(
+        await redisClient.hGetAll(cacheKey(sessionId)),
+      );
+      if (cached) return cached;
+    } catch (error) {
+      console.warn("Could not read interview recovery cache; using database:", error);
+    }
+  }
+
+  const session = await Client.interviewSession.findUnique({
+    where: { id: sessionId },
+    include: { turns: { orderBy: { idx: "asc" } } },
+  });
+  if (!session) return null;
+
+  const startedAt = session.startedAt.toISOString();
+  const snapshot: InterviewRecoverySnapshot = {
+    sessionId: session.id,
+    status: session.status,
+    startedAt,
+    durationMinutes: session.duration,
+    remainingSeconds: Math.max(
+      0,
+      Math.ceil(
+        (session.startedAt.getTime() + session.duration * 60_000 - Date.now()) /
+          1000,
+      ),
+    ),
+    context: {
+      resume_text: session.resumeText ?? "",
+      jd_text: session.jd ?? "",
+      position: session.position ?? "",
+      company_name: session.companyName ?? "",
+      difficulty: session.difficulty ?? "mid",
+      interview_type: session.interviewType ?? "mixed",
+      focus_areas: session.focusAreas ?? "",
+      duration_minutes: session.duration,
+      githubUsername: session.githubUsername ?? "",
+    },
+    turns: session.turns.map((turn) => ({
+      idx: turn.idx,
+      role: turn.role,
+      text: turn.text,
+    })),
+  };
+
+  if (redisClient.isReady) {
+    try {
+      await writeSnapshot(snapshot);
+    } catch (error) {
+      console.warn("Could not rebuild interview recovery cache:", error);
+    }
+  }
+  return snapshot;
+}
+
+/** Cache a finalized turn only after its durable database write succeeds. */
+export async function cacheInterviewRecoveryTurn(
+  sessionId: string,
+  turn: InterviewRecoveryTurn,
+) {
+  if (!redisClient.isReady) return;
+
+  try {
+    const key = cacheKey(sessionId);
+    const cachedSession = await redisClient.hGet(key, "session");
+    let ttlSeconds = 0;
+    if (cachedSession) {
+      const session = JSON.parse(cachedSession) as Pick<
+        InterviewRecoverySnapshot,
+        "startedAt" | "durationMinutes"
+      >;
+      ttlSeconds = interviewReconnectTtlSeconds(session);
+    } else {
+      const session = await Client.interviewSession.findUnique({
+        where: { id: sessionId },
+        select: { startedAt: true, duration: true },
+      });
+      if (session) {
+        ttlSeconds = interviewReconnectTtlSeconds({
+          startedAt: session.startedAt.toISOString(),
+          durationMinutes: session.duration,
+        });
+      }
+    }
+
+    if (ttlSeconds <= 0) {
+      await redisClient.del(key);
+      return;
+    }
+
+    await redisClient.hSet(key, `turn:${turn.idx}`, JSON.stringify(turn));
+    await redisClient.expire(key, ttlSeconds);
+  } catch (error) {
+    console.warn("Could not update interview recovery cache:", error);
+  }
+}
+
+export async function deleteInterviewRecoverySnapshot(sessionId: string) {
+  if (!redisClient.isReady) return;
+  try {
+    await redisClient.del(cacheKey(sessionId));
+  } catch (error) {
+    console.warn("Could not delete completed interview recovery cache:", error);
+  }
+}
