@@ -71,6 +71,68 @@
 @media(max-width:560px) { .interview-setup-page { gap:18px;padding-top:0; }.interview-setup-hero { display:block;min-height:265px;padding:22px 18px 50px; }.interview-setup-hero h1 { font-size:2.75rem; }.interview-setup-hero > div:first-child > p { max-width:93%;font-size:.78rem; }.interview-setup-hero-art { position:absolute;right:-43px;bottom:1px;width:145px;height:145px;transform:scale(.62);opacity:.8; }.interview-setup-progress { right:auto;left:18px;bottom:16px;font-size:.48rem; }.interview-setup-grid { gap:13px; }.interview-context-fields { grid-template-columns:1fr;gap:14px;padding:16px; }.interview-section-heading { padding:15px 16px; }.interview-section-heading [data-slot="card-title"] { font-size:1.1rem; }.interview-choice-content { gap:17px;padding:16px; }.interview-choice-grid { grid-template-columns:1fr; }.interview-type-choice { min-height:71px;align-items:center; }.interview-choice-copy small { font-size:.59rem; }.interview-level-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }.interview-option-section .interview-label-row { align-items:flex-start; }.interview-option-section .interview-label-row > span { max-width:125px;justify-content:flex-end;text-align:right; }.interview-file-drop { flex-wrap:wrap; }.interview-file-input { width:100%;margin-left:50px; }.interview-setup-summary [data-slot="card-content"] { grid-template-columns:1fr; }.interview-room { margin:-12px -12px 0;min-height:calc(100svh - 12px); }.interview-room-header { min-height:58px;padding-inline:12px; }.interview-room-brand { font-size:.78rem; }.interview-room-brand svg { width:17px; }.interview-room-title { max-width:42vw; }.interview-room-title strong { font-size:.66rem; }.interview-room-title span { font-size:.46rem; }.interview-room-topmeta { gap:8px; }.interview-room-connection { font-size:0; }.interview-room-connection i { width:8px;height:8px; }.interview-room-timer { gap:4px;padding:5px 6px;font-size:.63rem; }.interview-room-layout { gap:11px;padding:11px 10px 16px; }.interview-room-main { min-height:62svh;padding:28px 14px 90px; }.interview-room-overline { top:16px;left:15px;font-size:.48rem; }.interview-room-position { margin-top:2px;font-size:1.6rem; }.interview-room-question { min-height:45px;font-size:.78rem; }.interview-room-controls { bottom:12px;gap:6px;padding:6px; }.interview-room-controls button,.interview-room-controls [data-slot="button"] { min-width:41px;min-height:41px; }.interview-room-controls [data-slot="button"] { padding-inline:10px;font-size:.59rem; }.interview-room-transcript { min-height:300px; }.interview-room-transcript-body { padding:11px; }.interview-room-completion { min-height:calc(100svh - 65px);padding:12px; }.interview-room-completion-card h1 { font-size:1.65rem; } }
 @media(prefers-reduced-motion:reduce) { .interview-room-turn { animation:none; } }
 
+/* Keep the live room fixed while the transcript scrolls independently. */
+@media(min-width:801px) {
+  .interview-room-layout {
+    height:calc(100svh - 83px);
+    min-height:0;
+    grid-template-rows:minmax(0,1fr);
+    overflow:hidden;
+  }
+  .interview-room-main,
+  .interview-room-transcript {
+    height:100%;
+    min-height:0;
+  }
+  .interview-room-transcript-body {
+    min-height:0;
+    overflow-y:auto;
+    overscroll-behavior:contain;
+  }
+}
+
+@media(max-width:1050px) and (min-width:801px) {
+  .interview-room-main { min-height:0; }
+}
+
+@media(max-width:800px) {
+  .interview-room-layout {
+    height:auto;
+    min-height:calc(100svh - 64px);
+    grid-template-rows:auto auto;
+    overflow:visible;
+  }
+  .interview-room-main { height:auto; }
+  .interview-room-transcript {
+    height:45svh;
+    min-height:300px;
+    max-height:560px;
+  }
+  .interview-room-transcript-body {
+    min-height:0;
+    overflow-y:auto;
+    overscroll-behavior:contain;
+  }
+}
+
+/* Keep the completion message content-sized instead of forcing a square panel. */
+.interview-room-completion-card {
+  height:auto;
+  min-height:0;
+  aspect-ratio:auto;
+  overflow:visible;
+}
+.interview-room-completion-card > span { margin-bottom:0; }
+.interview-room-completion-card .interview-room-completion-saved {
+  margin:0;
+  color:#d4fa52;
+  font-size:1rem;
+  font-weight:800;
+}
+@media(max-width:560px) {
+  .interview-room-completion-card { min-height:0; }
+}
+
 /* Keep the completion message readable in a wide, content-sized panel. */
 .interview-room-completion { width:100%;min-height:calc(100svh - 95px);box-sizing:border-box; }
 .interview-room-completion-card { display:flex;width:min(100%,720px);min-height:360px;box-sizing:border-box;flex-direction:column;align-items:center;justify-content:center;gap:12px;aspect-ratio:auto;overflow:visible; }
