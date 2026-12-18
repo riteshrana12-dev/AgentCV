@@ -3,6 +3,10 @@ import Client from "../config/prismaClient";
 import { clearWebRTCSignals, getWebRTCSignals } from "../webrtc/signalStore";
 import { destroyBranch, handleWebRTCSignal } from "../webrtc/peerManager";
 import { getInterviewIceServers } from "../webrtc/iceConfig";
+import {
+  getInterviewRecoverySnapshot,
+  interviewReconnectTtlSeconds,
+} from "../services/interviewRecoveryCache.service";
 
 export const getWebRTCIceConfig = (req: Request, res: Response) => {
   try {
@@ -143,6 +147,101 @@ export const closeWebRTCPeer = async (req: Request, res: Response) => {
     return res.status(404).json({ message: "Interview session not found." });
   }
 
-  destroyBranch(String(sessionId), String(peerId), "browser-close-request");
+  await destroyBranch(
+    String(sessionId),
+    String(peerId),
+    "browser-close-request",
+  );
   return res.json({ ok: true });
+};
+
+export const getInterviewReconnectState = async (
+  req: Request,
+  res: Response,
+) => {
+  const interviewId = req.params.id;
+  const userId = req.userId;
+
+  if (!interviewId || !userId) {
+    return res
+      .status(400)
+      .json({ message: "interviewId and userId are required." });
+  }
+
+  try {
+    const session = await Client.interviewSession.findFirst({
+      where: { id: String(interviewId), userId: userId },
+      select: {
+        id: true,
+        status: true,
+        companyName: true,
+        position: true,
+        difficulty: true,
+        jd: true,
+        resumeText: true,
+        interviewType: true,
+        focusAreas: true,
+        duration: true,
+        githubUsername: true,
+        startedAt: true,
+      },
+    });
+
+    if (!session) {
+      return res.status(404).json({
+        message: "Interview session not found.",
+      });
+    }
+
+    const statusAllowsResume =
+      session.status === "created" || session.status === "in_progress";
+    const reconnectWindowOpen =
+      interviewReconnectTtlSeconds({
+        startedAt: session.startedAt.toISOString(),
+        durationMinutes: session.duration,
+      }) > 0;
+    const resumable = statusAllowsResume && reconnectWindowOpen;
+
+    if (!resumable) {
+      return res.status(200).json({
+        success: true,
+        resumable: false,
+        status: session.status,
+        message: reconnectWindowOpen
+          ? "This interview cannot be resumed."
+          : "The interview reconnect window has expired.",
+      });
+    }
+
+    const recovery = await getInterviewRecoverySnapshot(session.id);
+    const remainingSeconds = recovery?.remainingSeconds ?? 0;
+
+    return res.status(200).json({
+      success: true,
+      message: "connection successfull",
+      sessionId: session.id,
+      resumable: true,
+      status: session.status,
+      turns: recovery?.turns ?? [],
+      remainingSeconds,
+      interviewContext: {
+        resumeText: session.resumeText,
+        jd: session.jd,
+        role: session.position,
+        difficulty: session.difficulty,
+        interviewType: session.interviewType,
+        focusArea: session.focusAreas,
+        duration: session.duration,
+        githubUsername: session.githubUsername,
+        startedAt: session.startedAt,
+      },
+    });
+  } catch (error) {
+    return res.status(500).json({
+      message:
+        error instanceof Error
+          ? error.message
+          : "error in reconnecting please try again.",
+    });
+  }
 };
