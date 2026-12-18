@@ -12,6 +12,7 @@ import tailorRouter from "./routes/jobCallback.route";
 import interviewRouter from "./routes/interview.route";
 import dashboardRouter from "./routes/dashboard.route";
 import Client from "./config/prismaClient";
+import { connectRedis, redisClient } from "./config/redisClient";
 import { destroyAllBranches } from "./webrtc/peerManager";
 
 const app = express();
@@ -64,6 +65,13 @@ server.listen(PORT, "0.0.0.0", () => {
   console.log(`Server is running on port ${PORT}`);
 });
 
+void connectRedis().catch((error) => {
+  console.warn(
+    "Redis is unavailable; interview recovery will use the database until Redis reconnects:",
+    error instanceof Error ? error.message : error,
+  );
+});
+
 let shutdownStarted = false;
 async function shutdown(signal: string) {
   if (shutdownStarted) return;
@@ -88,6 +96,11 @@ async function shutdown(signal: string) {
     await Client.$disconnect().catch((error) => {
       console.error("Could not disconnect Prisma cleanly:", error);
     });
+    if (redisClient.isOpen) {
+      await redisClient.quit().catch((error) => {
+        console.error("Could not disconnect Redis cleanly:", error);
+      });
+    }
   }
 }
 
