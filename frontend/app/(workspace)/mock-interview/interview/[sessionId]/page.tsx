@@ -287,7 +287,8 @@ export default function MockInterview() {
           <motion.section className="interview-room-completion-card" initial={reduceMotion ? false : { opacity: 0, y: 15, scale: .98 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ duration: reduceMotion ? 0 : .45 }}>
             <span><Check /></span><Badge>SESSION SAVED</Badge>
             <h1>Interview completed</h1>
-            <p>{timeExpired ? "Your configured practice time has ended." : "Your conversation is saved in Interview History."} Review the transcript there and request an evaluation whenever you’re ready.</p>
+            <p className="interview-room-completion-saved">Your interview is saved in Interview History.</p>
+            <p>{timeExpired ? "Your configured practice time has ended." : "Your conversation has ended."} Review the transcript there and request an evaluation whenever you’re ready.</p>
             <div>
               {session?.position && <Badge variant="outline">{session.position}</Badge>}
               {session?.interviewType && <Badge variant="outline">{session.interviewType} interview</Badge>}
