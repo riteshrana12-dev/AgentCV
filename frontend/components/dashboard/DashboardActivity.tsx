@@ -31,6 +31,7 @@ export function DashboardActivity({ preview }: { preview: ActivityItem[] }) {
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState("");
   const [refreshKey, setRefreshKey] = useState(0);
+  const [collapsed, setCollapsed] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -90,7 +91,8 @@ export function DashboardActivity({ preview }: { preview: ActivityItem[] }) {
 
   return (
     <section className="dashboard-panel dashboard-activity-panel" aria-labelledby="dashboard-activity-title">
-      <div className="dashboard-panel-heading"><div><p className="dashboard-eyebrow">YOUR TIMELINE</p><h2 id="dashboard-activity-title">Recent activity</h2><p>Resume and interview sessions saved to your history.</p></div><span className="dashboard-heading-mark"><ArrowDown /></span></div>
+      <div className="dashboard-panel-heading"><div><p className="dashboard-eyebrow">YOUR TIMELINE</p><h2 id="dashboard-activity-title">Recent activity</h2><p>Resume and interview sessions saved to your history.</p></div><button type="button" className="dashboard-heading-mark cursor-pointer" aria-label={collapsed ? "Expand recent activity" : "Collapse recent activity"} aria-expanded={!collapsed} aria-controls="dashboard-activity-content" onClick={() => setCollapsed((value) => !value)}><ArrowDown className={collapsed ? "rotate-180" : ""} /></button></div>
+      <div id="dashboard-activity-content" hidden={collapsed}>
       <div className="dashboard-activity-filters" aria-label="Filter activity">
         <label>Type<Select value={type} onValueChange={(value) => { if (value) updateType(value as typeof type); }}><SelectTrigger aria-label="Filter activity by type" className="dashboard-filter-select"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">All activity</SelectItem><SelectItem value="resume">Resume</SelectItem><SelectItem value="interview">Interviews</SelectItem></SelectContent></Select></label>
         <label>Status<Select value={status} onValueChange={(value) => { if (value) updateStatus(value); }}><SelectTrigger aria-label="Filter activity by status" className="dashboard-filter-select"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">All statuses</SelectItem><SelectItem value="completed">Completed</SelectItem><SelectItem value="pending">Pending</SelectItem><SelectItem value="failed">Failed</SelectItem><SelectItem value="created">Created</SelectItem><SelectItem value="in_progress">In progress</SelectItem><SelectItem value="abandoned">Stopped</SelectItem></SelectContent></Select></label>
@@ -123,6 +125,7 @@ export function DashboardActivity({ preview }: { preview: ActivityItem[] }) {
           {hasMore && <div className="dashboard-load-more"><Button variant="outline" size="sm" onClick={loadMore} disabled={loadingMore}>{loadingMore ? "Loading…" : "Load more activity"}<ArrowDown /></Button></div>}
         </>
       )}
+      </div>
     </section>
   );
 }
