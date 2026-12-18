@@ -63,6 +63,8 @@ The report includes ATS scores and breakdowns, matched and missing skills, requi
 5. PyAV decodes/resamples Opus audio, Silero VAD detects candidate speech turns, and Groq Whisper transcribes speech. The agent adapts its next question to the saved conversation.
 6. Generated speech and transcript events return through Node to the browser. Node persists interview turns in PostgreSQL.
 
+For browser refresh recovery, Node keeps a short-lived interview snapshot in Redis while PostgreSQL remains the durable source of truth. Each finalized turn is written to PostgreSQL first and then cached. A replacement AI WebSocket receives the saved turns and remaining time in its init payload; on a Redis miss, Node rebuilds the snapshot from PostgreSQL. The cache expires at the interview deadline plus a 30-minute reconnect grace period, and completed interviews remove the cache entry. The Pipecat WebSocket handler must consume the `resume_state` init field before the agent can continue from those saved turns.
+
 **Transport distinction:** WebRTC connects the browser and Node for live media and UI events. The internal WebSocket connects Node and the Python interview agent. The browser does not send its audio to the AI provider directly.
 
 ### 3. Interview evaluation
@@ -206,7 +208,7 @@ The services need matching configuration for the URLs and secrets they share:
 - `FASTAPI_HOST` points Node to FastAPI.
 - `NODEJS_HOST` is the Node API origin used by AI worker callbacks; in production it must be the deployed Node URL, not `localhost`.
 - `WORKER_SECRET` must match between Node, FastAPI, and the RQ worker. Node sends it on internal FastAPI HTTP and WebSocket requests; keep the AI service's public routes protected by this secret even if CORS is configured.
-- `REDIS_URL` must be available to FastAPI and the worker. For Railway services in the same project, use the Railway private Redis reference.
+- `REDIS_URL` must be available to the Node API, FastAPI, and the RQ worker. Node connects once at startup and needs a Redis URL reachable from its host; if Node is on Render and Redis is on Railway, use Railway's externally reachable connection URL. FastAPI and the worker on the same Railway project can use Railway's private Redis reference. Use `redis://` or `rediss://` schemes, not `http://`.
 - `GEMINI_API_KEY`, `GEMINI_MODEL`, and `GEMINI_FALLBACK_MODELS` configure resume and interview model generation. `OPENROUTER_API_KEY` and `OPENROUTER_INTERVIEW_FALLBACK_MODEL` configure the live interview's optional OpenRouter fallback. `GROQ_API_KEY` enables speech transcription and TTS.
 
 ### Production scaling and health checks
