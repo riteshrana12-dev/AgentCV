@@ -38,7 +38,10 @@ export function getInterviewIceServers(): RTCIceServer[] {
   if (turnUrls.length && sharedSecret) {
     const ttlSeconds = Math.max(
       300,
-      Number.parseInt(process.env.WEBRTC_TURN_CREDENTIAL_TTL_SECONDS ?? "3600", 10) || 3600,
+      Number.parseInt(
+        process.env.WEBRTC_TURN_CREDENTIAL_TTL_SECONDS ?? "3600",
+        10,
+      ) || 3600,
     );
     const expiresAt = Math.floor(Date.now() / 1000) + ttlSeconds;
     // Turnix's LTC/Auth Token mode expects the expiry timestamp as the username.
