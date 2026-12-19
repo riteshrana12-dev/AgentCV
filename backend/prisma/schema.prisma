@@ -11,7 +11,6 @@ datasource db {
   provider = "postgresql"
 }
 
-
 enum SessionStatus {
   created
   in_progress
@@ -20,7 +19,7 @@ enum SessionStatus {
 }
 
 enum TurnRole {
-  agent 
+  agent
   user
 }
 
@@ -33,7 +32,7 @@ enum InterviewType {
 enum Difficulty {
   intern
   junior
-  mid 
+  mid
   senior
 }
 
@@ -53,54 +52,93 @@ enum InterviewPerformanceLevel {
   insufficient_data
 }
 
+enum LearningRoadmapStatus {
+  active
+  completed
+  archived
+}
+
+enum LearningRoadmapGenerationStatus {
+  queued
+  processing
+  completed
+  failed
+}
+
+enum LearningRoadmapGoalStatus {
+  not_started
+  in_progress
+  completed
+}
+
+enum LearningRoadmapPriority {
+  high
+  medium
+  low
+}
+
+enum LearningRoadmapStepType {
+  learn
+  practice
+  reflect
+  reassess
+}
+
+enum LearningRoadmapResourceType {
+  youtube
+  documentation
+  article
+  course
+  other
+}
 
 model User {
-  id                      String   @id @default(uuid())
-  name                    String?
-  email                   String   @unique
-  hashedPassword          String
-  gitHubUsername          String?
-  createdAt               DateTime @default(now())
-  updatedAt               DateTime @updatedAt
-  resumes                 Resume[]
-  interviewSession        InterviewSession[]
-  session                 Session[]
+  id               String             @id @default(uuid())
+  name             String?
+  email            String             @unique
+  hashedPassword   String
+  gitHubUsername   String?
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+  resumes          Resume[]
+  interviewSession InterviewSession[]
+  session          Session[]
+  learningRoadmaps LearningRoadmap[]
 }
 
 model Session {
-  id                  String @id    @default(uuid())
-  refreshTokenHash    String
-  ip                  String?
-  userAgent           String?
-  createdAt           DateTime @default(now())
-  updatedAt           DateTime @updatedAt
-  revoked             Boolean  @default(false)
+  id               String   @id @default(uuid())
+  refreshTokenHash String
+  ip               String?
+  userAgent        String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+  revoked          Boolean  @default(false)
 
-  userId              String
-  user                User @relation(fields: [userId], references: [id], onDelete: Cascade)
-
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
 model Resume {
-  id                      String   @id @default(uuid())
-  originalResumePath      String
-  originalResumeUrl       String
-  fileName                String
-  fileSize                Int
-  fileType                String
-  jd                      String
-  tailoredResumeUrlPdf    String?
-  tailoreResumeUrlDocx    String?
-  atsScore                Int
-  tailoredAtsScore        Int?
-  status                  String
-  createdAt               DateTime @default(now())
-  updatedAt               DateTime @updatedAt
+  id                   String   @id @default(uuid())
+  originalResumePath   String
+  originalResumeUrl    String
+  fileName             String
+  fileSize             Int
+  fileType             String
+  jd                   String
+  tailoredResumeUrlPdf String?
+  tailoreResumeUrlDocx String?
+  atsScore             Int
+  tailoredAtsScore     Int?
+  status               String
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
 
-  userId                  String
-  user                    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  suggestion              Suggestion[]
-  interviewSession        InterviewSession[]
+  userId           String
+  user             User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  suggestion       Suggestion[]
+  interviewSession InterviewSession[]
 
   @@index([userId])
   @@index([userId, status, createdAt])
@@ -121,64 +159,62 @@ model Suggestion {
   resume                  Resume   @relation(fields: [resumeId], references: [id], onDelete: Cascade)
 }
 
-
-
 model InterviewSession {
-  id                      String   @id @default(uuid())
-  companyName             String?
-  position                String
-  difficulty              Difficulty
-  jd                      String
-  resumeText              String?
-  interviewType           InterviewType  
-  focusAreas              String?
-  status                  SessionStatus @default(created)
-  duration                Int
-  githubUsername          String?
+  id             String        @id @default(uuid())
+  companyName    String?
+  position       String
+  difficulty     Difficulty
+  jd             String
+  resumeText     String?
+  interviewType  InterviewType
+  focusAreas     String?
+  status         SessionStatus @default(created)
+  duration       Int
+  githubUsername String?
 
-  recordingUrl            String?
-  startedAt               DateTime @default(now())
-  endedAt                 DateTime @default(now())
-  userId                  String
-  user                    User     @relation(fields: [userId],references: [id], onDelete: Cascade)
-  resumeId                String?
-  resume                  Resume?  @relation(fields: [resumeId],references: [id], onDelete: Cascade)
+  recordingUrl String?
+  startedAt    DateTime @default(now())
+  endedAt      DateTime @default(now())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  resumeId     String?
+  resume       Resume?  @relation(fields: [resumeId], references: [id], onDelete: Cascade)
 
-  turns                   InterviewTurn[]
-  evaluation              InterviewEvaluation?
+  turns      InterviewTurn[]
+  evaluation InterviewEvaluation?
 
   @@index([userId])
   @@index([userId, status, startedAt])
 }
 
 model InterviewTurn {
-  id                      BigInt   @id @default(autoincrement())
-  sessionId               String  
-  idx                     Int
-  role                    TurnRole
-  text                    String
-  wasInterrupted          Boolean  @default(false) 
-  tsMs                    BigInt   
-  createdAt               DateTime @default(now()) 
-  session                 InterviewSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  id             BigInt           @id @default(autoincrement())
+  sessionId      String
+  idx            Int
+  role           TurnRole
+  text           String
+  wasInterrupted Boolean          @default(false)
+  tsMs           BigInt
+  createdAt      DateTime         @default(now())
+  session        InterviewSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
 
   @@index([sessionId])
 }
 
 model InterviewEvaluation {
-  id                    String                    @id @default(uuid())
-  sessionId             String                    @unique
-  session               InterviewSession          @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  id        String           @id @default(uuid())
+  sessionId String           @unique
+  session   InterviewSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
 
-  status                InterviewEvaluationStatus @default(queued)
-  overallScore          Float?
-  performanceLevel      InterviewPerformanceLevel?
-  executiveSummary      String?                   @db.Text
-  assessmentCoverage     Float?
+  status             InterviewEvaluationStatus  @default(queued)
+  overallScore       Float?
+  performanceLevel   InterviewPerformanceLevel?
+  executiveSummary   String?                    @db.Text
+  assessmentCoverage Float?
 
   dimensionScores       Json? // technicalAccuracy, problemSolving, communication, etc.
   totalQuestions        Int?
-  answeredQuestions      Int?
+  answeredQuestions     Int?
   questionEvaluations   Json?
   competencyEvaluations Json?
   communicationAnalysis Json?
@@ -186,23 +222,109 @@ model InterviewEvaluation {
   weaknesses            Json?
   speechAnalytics       Json?
 
-  jobAlignmentScore     Float?
-  jobAlignmentAnalysis  Json? // include coverage here
+  jobAlignmentScore      Float?
+  jobAlignmentAnalysis   Json? // include coverage here
   resumeClaimEvaluations Json?
 
-  typeSpecificAnalysis  Json? // behavioral / system design
-  recommendations       Json?
+  typeSpecificAnalysis Json? // behavioral / system design
+  recommendations      Json?
 
-  jobId                 String?                   @unique
-  modelUsed             String?
-  errorMessage          String?                   @db.Text
-  schemaVersion         String                    @default("1")
-  completedAt           DateTime?
-  createdAt             DateTime                  @default(now())
-  updatedAt             DateTime                  @updatedAt
+  jobId            String?           @unique
+  modelUsed        String?
+  errorMessage     String?           @db.Text
+  schemaVersion    String            @default("1")
+  completedAt      DateTime?
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+  learningRoadmaps LearningRoadmap[]
 
   @@index([status, createdAt])
   @@index([completedAt])
+}
+
+model LearningRoadmap {
+  id                 String               @id @default(uuid())
+  userId             String
+  user               User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  sourceEvaluationId String?
+  sourceEvaluation   InterviewEvaluation? @relation(fields: [sourceEvaluationId], references: [id], onDelete: SetNull)
+
+  title                String
+  summary              String?                         @db.Text
+  status               LearningRoadmapStatus           @default(active)
+  generationStatus     LearningRoadmapGenerationStatus @default(queued)
+  generationError      String?                         @db.Text
+  jobId                String?                         @unique
+  generatedAt          DateTime?
+  targetDurationWeeks  Int?
+  weeklyCommitmentMins Int?
+  completedAt          DateTime?
+  createdAt            DateTime                        @default(now())
+  updatedAt            DateTime                        @updatedAt
+
+  goals LearningRoadmapGoal[]
+
+  @@index([userId, status, updatedAt])
+  @@index([sourceEvaluationId])
+}
+
+model LearningRoadmapGoal {
+  id          String          @id @default(uuid())
+  roadmapId   String
+  roadmap     LearningRoadmap @relation(fields: [roadmapId], references: [id], onDelete: Cascade)
+
+  skill       String
+  title       String
+  rationale   String                    @db.Text
+  evidence    String?                   @db.Text
+  priority    LearningRoadmapPriority   @default(medium)
+  status      LearningRoadmapGoalStatus @default(not_started)
+  sortOrder   Int                       @default(0)
+  completedAt DateTime?
+  createdAt   DateTime                  @default(now())
+  updatedAt   DateTime                  @updatedAt
+
+  steps LearningRoadmapStep[]
+
+  @@index([roadmapId, sortOrder])
+  @@index([roadmapId, status])
+}
+
+model LearningRoadmapStep {
+  id               String              @id @default(uuid())
+  goalId           String
+  goal             LearningRoadmapGoal @relation(fields: [goalId], references: [id], onDelete: Cascade)
+
+  type             LearningRoadmapStepType   @default(learn)
+  title            String
+  description      String                    @db.Text
+  estimatedMinutes Int?
+  documentationTopics String[]               @default([])
+  status           LearningRoadmapGoalStatus @default(not_started)
+  sortOrder        Int                       @default(0)
+  completedAt      DateTime?
+  createdAt        DateTime                  @default(now())
+  updatedAt        DateTime                  @updatedAt
+
+  resources LearningRoadmapResource[]
+
+  @@index([goalId, sortOrder])
+  @@index([goalId, status])
+}
+
+model LearningRoadmapResource {
+  id          String              @id @default(uuid())
+  stepId      String
+  step        LearningRoadmapStep @relation(fields: [stepId], references: [id], onDelete: Cascade)
+
+  type        LearningRoadmapResourceType
+  title       String
+  url         String                      @db.Text
+  description String?                     @db.Text
+  verifiedAt  DateTime?
+  createdAt   DateTime                    @default(now())
+
+  @@index([stepId])
 }
 
 // 4024519889
