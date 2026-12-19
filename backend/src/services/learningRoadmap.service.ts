@@ -1,0 +1,354 @@
+import { z } from "zod";
+import client from "../config/prismaClient";
+import api from "../config/api";
+
+const roadmapResponseSchema = z.object({
+  title: z.string().min(1),
+  summary: z.string().nullable().optional(),
+  targetDurationWeeks: z.number().int().positive().nullable().optional(),
+  weeklyCommitmentMins: z.number().int().positive().nullable().optional(),
+  goals: z
+    .array(
+      z.object({
+        skill: z.string().min(1),
+        title: z.string().min(1),
+        rationale: z.string().min(1),
+        evidence: z.string().nullable().optional(),
+        priority: z.enum(["high", "medium", "low"]).default("medium"),
+        steps: z
+          .array(
+            z.object({
+              type: z
+                .enum(["learn", "practice", "reflect", "reassess"])
+                .default("learn"),
+              title: z.string().min(1),
+              description: z.string().min(1),
+              estimatedMinutes: z
+                .number()
+                .int()
+                .positive()
+                .nullable()
+                .optional(),
+              documentationTopics: z
+                .array(z.string().min(1).max(300))
+                .max(5)
+                .default([]),
+              resources: z
+                .array(
+                  z.object({
+                    type: z.enum([
+                      "youtube",
+                      "documentation",
+                      "article",
+                      "course",
+                      "other",
+                    ]),
+                    title: z.string().min(1),
+                    url: z.string().url(),
+                    description: z.string().nullable().optional(),
+                  }),
+                )
+                .default([]),
+            }),
+          )
+          .min(1),
+      }),
+    )
+    .min(1),
+});
+
+export async function generateLearningRoadmap(
+  userId: string,
+  sessionId: string,
+) {
+  const interview = await client.interviewSession.findFirst({
+    where: { id: sessionId, userId },
+    include: { evaluation: true, turns: { orderBy: { idx: "asc" } } },
+  });
+  if (!interview) throw new Error("INTERVIEW_NOT_FOUND");
+  if (interview.evaluation?.status !== "completed")
+    throw new Error("EVALUATION_NOT_COMPLETED");
+  if (!interview.turns.some((turn) => turn.role === "user" && turn.text.trim()))
+    throw new Error("NO_CANDIDATE_TURNS");
+
+  const existing = await client.learningRoadmap.findFirst({
+    where: {
+      userId,
+      sourceEvaluationId: interview.evaluation.id,
+      generationStatus: { in: ["queued", "processing", "completed"] },
+    },
+    include: {
+      goals: {
+        orderBy: { sortOrder: "asc" },
+        include: {
+          steps: {
+            orderBy: { sortOrder: "asc" },
+            include: { resources: true },
+          },
+        },
+      },
+    },
+  });
+  if (existing) return { roadmap: existing, created: false };
+
+  const roadmap = await client.learningRoadmap.create({
+    data: {
+      userId,
+      sourceEvaluationId: interview.evaluation.id,
+      title: `Learning roadmap: ${interview.position}`,
+      status: "active",
+      generationStatus: "queued",
+    },
+  });
+  try {
+    const nodeHost = process.env.NODEJS_HOST?.replace(/\/+$/, "");
+    const workerSecret = process.env.WORKER_SECRET;
+    if (!nodeHost || !workerSecret)
+      throw new Error("Roadmap callback is not configured.");
+    const callbackUrl = `${nodeHost}/api/v1/learning-roadmaps/${roadmap.id}/callback`;
+    const queueResponse = await api.post(
+      "interview/learning-roadmap",
+      {
+        roadmapId: roadmap.id,
+        interviewSessionId: interview.id,
+        position: interview.position,
+        interviewType: interview.interviewType,
+        interviewLevel: interview.difficulty,
+        jobDescription: interview.jd,
+        evaluation: interview.evaluation,
+        callbackUrl,
+        turns: interview.turns.map(({ idx, role, text, wasInterrupted }) => ({
+          idx,
+          role,
+          text,
+          wasInterrupted,
+        })),
+      },
+      { timeout: 10_000, headers: { "x-worker-secret": workerSecret } },
+    );
+    const jobId = z.string().min(1).parse(queueResponse.data?.jobId);
+    const queuedRoadmap = await client.learningRoadmap.update({
+      where: { id: roadmap.id },
+      data: { generationStatus: "processing", jobId },
+    });
+    return { roadmap: queuedRoadmap, created: true };
+  } catch (error) {
+    await client.learningRoadmap.update({
+      where: { id: roadmap.id },
+      data: {
+        generationStatus: "failed",
+        generationError:
+          error instanceof Error
+            ? error.message.slice(0, 2000)
+            : "Roadmap generation failed.",
+      },
+    });
+    throw error;
+  }
+}
+
+export async function receiveRoadmapGenerationCallback(
+  roadmapId: string,
+  payload: unknown,
+) {
+  const callbackSchema = z.discriminatedUnion("status", [
+    z.object({
+      roadmapId: z.string(),
+      jobId: z.string().optional(),
+      status: z.literal("failed"),
+      errorMessage: z.string().optional(),
+    }),
+    z.object({
+      roadmapId: z.string(),
+      jobId: z.string().optional(),
+      status: z.literal("completed"),
+      roadmap: roadmapResponseSchema,
+    }),
+  ]);
+  const result = callbackSchema.safeParse(payload);
+  if (!result.success || result.data.roadmapId !== roadmapId)
+    throw new Error("INVALID_ROADMAP_CALLBACK");
+  const currentRoadmap = await client.learningRoadmap.findUnique({
+    where: { id: roadmapId },
+    select: { jobId: true },
+  });
+  if (
+    result.data.jobId &&
+    currentRoadmap?.jobId &&
+    result.data.jobId !== currentRoadmap.jobId
+  )
+    throw new Error("INVALID_ROADMAP_CALLBACK");
+  if (result.data.status === "failed") {
+    await client.learningRoadmap.updateMany({
+      where: { id: roadmapId },
+      data: {
+        generationStatus: "failed",
+        generationError:
+          result.data.errorMessage ?? "Roadmap generation failed.",
+      },
+    });
+    return;
+  }
+  const generated = result.data.roadmap;
+  await client.learningRoadmap.update({
+    where: { id: roadmapId },
+    data: {
+      title: generated.title,
+      summary: generated.summary ?? null,
+      targetDurationWeeks: generated.targetDurationWeeks ?? null,
+      weeklyCommitmentMins: generated.weeklyCommitmentMins ?? null,
+      generationStatus: "completed",
+      generationError: null,
+      generatedAt: new Date(),
+      goals: {
+        create: generated.goals.map((goal, i) => ({
+          skill: goal.skill,
+          title: goal.title,
+          rationale: goal.rationale,
+          evidence: goal.evidence ?? null,
+          priority: goal.priority,
+          sortOrder: i,
+          steps: {
+            create: goal.steps.map((step, j) => ({
+              type: step.type,
+              title: step.title,
+              description: step.description,
+              estimatedMinutes: step.estimatedMinutes ?? null,
+              documentationTopics: step.documentationTopics,
+              sortOrder: j,
+              resources: {
+                create: step.resources.map((resource) => ({
+                  ...resource,
+                  description: resource.description ?? null,
+                })),
+              },
+            })),
+          },
+        })),
+      },
+    },
+  });
+}
+
+export async function listLearningRoadmaps(userId: string) {
+  return client.learningRoadmap.findMany({
+    where: { userId },
+    orderBy: { updatedAt: "desc" },
+    include: {
+      goals: {
+        orderBy: { sortOrder: "asc" },
+        include: {
+          steps: {
+            orderBy: { sortOrder: "asc" },
+            include: { resources: true },
+          },
+        },
+      },
+    },
+  });
+}
+
+export async function getLearningRoadmap(userId: string, roadmapId: string) {
+  return client.learningRoadmap.findFirst({
+    where: { id: roadmapId, userId },
+    include: {
+      goals: {
+        orderBy: { sortOrder: "asc" },
+        include: {
+          steps: {
+            orderBy: { sortOrder: "asc" },
+            include: { resources: true },
+          },
+        },
+      },
+    },
+  });
+}
+
+export async function markRoadmapGenerationFailed(
+  userId: string,
+  roadmapId: string,
+  message: string,
+) {
+  await client.learningRoadmap.updateMany({
+    where: {
+      id: roadmapId,
+      userId,
+      generationStatus: { in: ["queued", "processing"] },
+    },
+    data: {
+      generationStatus: "failed",
+      generationError: message.slice(0, 2000),
+    },
+  });
+}
+
+export async function deleteLearningRoadmap(userId: string, roadmapId: string) {
+  const result = await client.learningRoadmap.deleteMany({
+    where: { id: roadmapId, userId },
+  });
+  return result.count > 0;
+}
+
+export async function updateRoadmapProgress(
+  userId: string,
+  roadmapId: string,
+  kind: "goal" | "step",
+  itemId: string,
+  status: "not_started" | "in_progress" | "completed",
+) {
+  const roadmap = await client.learningRoadmap.findFirst({
+    where: { id: roadmapId, userId, generationStatus: "completed" },
+  });
+  if (!roadmap) return null;
+  const completedAt = status === "completed" ? new Date() : null;
+  if (kind === "goal") {
+    const result = await client.learningRoadmapGoal.updateMany({
+      where: { id: itemId, roadmapId },
+      data: { status, completedAt },
+    });
+    if (!result.count) return null;
+  } else {
+    const result = await client.learningRoadmapStep.updateMany({
+      where: { id: itemId, goal: { roadmapId } },
+      data: { status, completedAt },
+    });
+    if (!result.count) return null;
+    const updatedStep = await client.learningRoadmapStep.findUnique({
+      where: { id: itemId },
+      select: { goalId: true },
+    });
+    if (updatedStep) {
+      const goalSteps = await client.learningRoadmapStep.findMany({
+        where: { goalId: updatedStep.goalId },
+        select: { status: true },
+      });
+      const goalStatus = goalSteps.every((step) => step.status === "completed")
+        ? "completed"
+        : goalSteps.some((step) => step.status !== "not_started")
+          ? "in_progress"
+          : "not_started";
+      await client.learningRoadmapGoal.update({
+        where: { id: updatedStep.goalId },
+        data: {
+          status: goalStatus,
+          completedAt: goalStatus === "completed" ? new Date() : null,
+        },
+      });
+    }
+  }
+  const goals = await client.learningRoadmapGoal.findMany({
+    where: { roadmapId },
+    select: { status: true },
+  });
+  const allComplete =
+    goals.length > 0 && goals.every((goal) => goal.status === "completed");
+  await client.learningRoadmap.update({
+    where: { id: roadmapId },
+    data: {
+      status: allComplete ? "completed" : "active",
+      completedAt: allComplete ? new Date() : null,
+    },
+  });
+  return getLearningRoadmap(userId, roadmapId);
+}
