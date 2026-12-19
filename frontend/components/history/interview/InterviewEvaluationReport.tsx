@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Search } from "lucide-react";
+import { LoaderCircle, Map as MapIcon, Search } from "lucide-react";
 import {
   Award,
   BookOpenCheck,
@@ -17,6 +17,7 @@ import {
 import { Radar, RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis, ResponsiveContainer, Tooltip } from "recharts";
 import { motion, useReducedMotion } from "motion/react";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import {
   Card,
   CardContent,
@@ -191,7 +192,19 @@ function TypeAnalysisCard({ title, value }: { title: string; value: Record<strin
   );
 }
 
-export function InterviewEvaluationReport({ evaluation, turns = [] }: { evaluation: InterviewEvaluation; turns?: InterviewTurnSummary[] }) {
+export function InterviewEvaluationReport({
+  evaluation,
+  turns = [],
+  onBuildRoadmap,
+  isBuildingRoadmap = false,
+  canBuildRoadmap = true,
+}: {
+  evaluation: InterviewEvaluation;
+  turns?: InterviewTurnSummary[];
+  onBuildRoadmap?: () => void;
+  isBuildingRoadmap?: boolean;
+  canBuildRoadmap?: boolean;
+}) {
   const [questionSearch, setQuestionSearch] = useState("");
   const [activeSection, setActiveSection] = useState("overview");
   const turnsByIndex = useMemo(() => new Map(turns.map((turn) => [turn.idx, turn])), [turns]);
@@ -400,6 +413,22 @@ export function InterviewEvaluationReport({ evaluation, turns = [] }: { evaluati
       </div>
 
       <div hidden={activeSection !== "roadmap"} className="space-y-5">
+      {onBuildRoadmap && (
+        <div className="flex min-w-0 flex-col gap-4 rounded-xl border bg-primary/[0.06] p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
+          <div className="flex min-w-0 items-start gap-3">
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-xl border bg-[#d4f849] text-[#111] dark:bg-[#d4f849] dark:text-[#111]"><MapIcon className="size-5" /></span>
+            <div className="min-w-0">
+              <h3 className="break-words font-semibold">Turn these insights into a learning plan</h3>
+              <p className="mt-1 break-words text-sm leading-6 text-muted-foreground">Generate a focused roadmap from your evaluation, saved answers, and the role requirements.</p>
+              {!canBuildRoadmap && <p className="mt-2 text-sm font-medium text-muted-foreground">At least one saved candidate answer is needed to build a roadmap.</p>}
+            </div>
+          </div>
+          <Button className="w-full shrink-0 sm:w-auto" variant="accent" onClick={onBuildRoadmap} disabled={isBuildingRoadmap || !canBuildRoadmap}>
+            {isBuildingRoadmap ? <LoaderCircle className="animate-spin" /> : <MapIcon />}
+            {isBuildingRoadmap ? "Preparing roadmap…" : "Build learning roadmap"}
+          </Button>
+        </div>
+      )}
       {recommendations && (
         <Card>
           <CardHeader><CardTitle className="flex items-center gap-2 text-base"><Sparkles className="size-4 text-primary" />Personalized next steps</CardTitle><CardDescription>Practice suggestions based on evidence from this interview.</CardDescription></CardHeader>
