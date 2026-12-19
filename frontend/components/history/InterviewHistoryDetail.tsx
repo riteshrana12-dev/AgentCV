@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import {
   ArrowLeft,
   Ban,
@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import api from "@/config/api";
+import { createRoadmapFromInterview } from "@/services/learningRoadmap.service";
 import { authenticatedFetch } from "@/services/authenticatedFetch";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -37,6 +38,8 @@ import {
   type InterviewEvaluation,
 } from "@/components/history/interview/InterviewEvaluationReport";
 import { InterviewComparison } from "@/components/history/interview/InterviewComparison";
+import { WorkerWorkflowProgress } from "@/components/workflow/WorkerWorkflowProgress";
+import type { WorkerWorkflowProgress as WorkerProgress } from "@/types/workerWorkflow";
 
 type Turn = {
   idx: number;
@@ -87,18 +90,34 @@ function statusLabel(status: string) {
 
 export function InterviewHistoryDetail() {
   const params = useParams();
+  const router = useRouter();
   const sessionId = params.sessionId as string;
   const [interview, setInterview] = useState<InterviewDetails | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [requestingEvaluation, setRequestingEvaluation] = useState(false);
+  const [creatingRoadmap, setCreatingRoadmap] = useState(false);
   const [cancellingEvaluation, setCancellingEvaluation] = useState(false);
   const [evaluationStreamError, setEvaluationStreamError] = useState("");
+  const [evaluationWorkerProgress, setEvaluationWorkerProgress] = useState<WorkerProgress | null>(null);
   const [streamRetry, setStreamRetry] = useState(0);
 
   async function loadInterview() {
     const response = await api.get(`/interview/history/${encodeURIComponent(sessionId)}`);
     setInterview(response.data?.data ?? null);
+  }
+
+  async function openLearningRoadmap() {
+    setCreatingRoadmap(true);
+    try {
+      const roadmap = await createRoadmapFromInterview(sessionId);
+      router.push(`/roadmaps/${encodeURIComponent(roadmap.id)}`);
+    } catch (cause) {
+      const message = (cause as ApiError).response?.data?.message;
+      toast.error(message ?? "Could not start a learning roadmap for this interview.");
+    } finally {
+      setCreatingRoadmap(false);
+    }
   }
 
   useEffect(() => {
@@ -176,11 +195,15 @@ export function InterviewHistoryDetail() {
                 status?: string;
                 message?: string;
                 evaluation?: InterviewEvaluation;
+                workerProgress?: WorkerProgress | null;
               };
               if (event.status === "connected") {
                 setEvaluationStreamError("");
                 boundary = buffer.indexOf("\n\n");
                 continue;
+              }
+              if (event.workerProgress) {
+                setEvaluationWorkerProgress(event.workerProgress);
               }
               if (event.status === "stream_error") {
                 throw new Error(event.message || "Evaluation updates disconnected.");
@@ -301,6 +324,9 @@ export function InterviewHistoryDetail() {
 
   const evaluation = interview.evaluation;
   const canRequestEvaluation = ["completed", "abandoned"].includes(interview.status);
+  const hasRoadmapEvidence = interview.turns.some(
+    (turn) => turn.role === "user" && turn.text.trim().length > 0,
+  );
   const evaluationPending = evaluation?.status === "queued" || evaluation?.status === "processing";
   const canRetryEvaluation = evaluation?.status === "failed" || evaluation?.status === "cancelled";
 
@@ -374,18 +400,8 @@ export function InterviewHistoryDetail() {
           </div>
           {canRequestEvaluation && evaluation?.status !== "completed" && !evaluationPending && (
             <Button onClick={requestEvaluation} disabled={requestingEvaluation}>
-              {requestingEvaluation ? (
-                <LoaderCircle className="animate-spin" />
-              ) : canRetryEvaluation ? (
-                <RotateCw />
-              ) : (
-                <ClipboardCheck />
-              )}
-              {requestingEvaluation
-                ? "Requesting…"
-                : canRetryEvaluation
-                  ? "Retry evaluation"
-                  : "Evaluate interview"}
+              {requestingEvaluation ? <LoaderCircle className="animate-spin" /> : canRetryEvaluation ? <RotateCw /> : <ClipboardCheck />}
+              {requestingEvaluation ? "Requesting…" : canRetryEvaluation ? "Retry evaluation" : "Evaluate interview"}
             </Button>
           )}
         </CardHeader>
@@ -401,15 +417,19 @@ export function InterviewHistoryDetail() {
             </p>
           )}
           {evaluationPending && (
-            <div className="flex items-start gap-3 rounded-xl border bg-muted/20 p-5">
-              <LoaderCircle className="mt-0.5 size-5 animate-spin text-primary" />
-              <div className="flex flex-1 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                  <p className="font-medium">Evaluation {evaluation.status === "queued" ? "queued" : "in progress"}</p>
-                  <p className="mt-1 text-sm text-muted-foreground">
-                    The worker is reviewing your saved answers. This section refreshes automatically.
-                  </p>
-                </div>
+            <div className="space-y-4">
+              <WorkerWorkflowProgress
+                progress={evaluationWorkerProgress}
+                status={evaluation.status === "queued" ? "queued" : "processing"}
+                title="Your interview report is being prepared."
+                queuedMessage="Your saved answers are in the evaluation queue. The worker will assess them against the role and prepare your report."
+                fallbackStages={[
+                  { id: "validate_transcript", label: "Prepare the interview evidence" },
+                  { id: "evaluate_answers", label: "Assess answers and generate feedback" },
+                  { id: "save_report", label: "Validate and save the evaluation report" },
+                ]}
+              />
+              <div className="flex justify-end">
                 <Button
                   type="button"
                   size="sm"
@@ -457,7 +477,13 @@ export function InterviewHistoryDetail() {
           )}
           {evaluation?.status === "completed" && (
             <div className="space-y-5">
-              <InterviewEvaluationReport evaluation={evaluation} turns={interview.turns} />
+              <InterviewEvaluationReport
+                evaluation={evaluation}
+                turns={interview.turns}
+                onBuildRoadmap={openLearningRoadmap}
+                isBuildingRoadmap={creatingRoadmap}
+                canBuildRoadmap={hasRoadmapEvidence}
+              />
               <InterviewComparison sessionId={interview.id} evaluation={evaluation} />
             </div>
           )}
