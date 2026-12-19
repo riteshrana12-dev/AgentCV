@@ -11,6 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from ai_engine.routers import resume_route
 from ai_engine.routers.interview_route import router as interview_evaluation_router
+from ai_engine.routers.roadmap_route import router as learning_roadmap_router
 from ai_engine.routers.session_route import router as interview_route_router
 from ai_engine.agents.interview_agent.router import router as interview_agent_router
 from ai_engine.queues.worker import redis_conn
@@ -50,4 +51,5 @@ app.add_middleware(
 app.include_router(resume_route.router)
 app.include_router(interview_route_router)
 app.include_router(interview_evaluation_router)
+app.include_router(learning_roadmap_router)
 app.include_router(interview_agent_router)
