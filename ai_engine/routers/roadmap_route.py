@@ -1,0 +1,167 @@
+"""Internal endpoints for generating personalized interview learning roadmaps."""
+
+import hmac
+import os
+from typing import Literal
+from urllib.parse import urlsplit
+
+from fastapi import APIRouter, HTTPException, Request, status
+from pydantic import BaseModel, ConfigDict, Field
+from redis.exceptions import RedisError
+from rq.exceptions import NoSuchJobError
+from rq.job import Job
+from ai_engine.queues.worker import (
+    enqueue_roadmap_generation_task,
+    queue_roadmap_generation,
+    redis_conn,
+)
+import logging
+
+logger = logging.getLogger("uvicorn")
+router = APIRouter(prefix="/interview", tags=["Learning Roadmap"])
+
+
+class RoadmapTurn(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    idx: int
+    role: str
+    text: str
+    wasInterrupted: bool = False
+
+
+class InterviewRoadmapRequest(BaseModel):
+    """Interview evidence loaded and ownership-checked by the Node backend."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    interviewSessionId: str = Field(min_length=1)
+    roadmapId: str = Field(min_length=1)
+    position: str | None = None
+    interviewType: Literal["technical", "behavioral", "mixed"] | None = None
+    interviewLevel: str | None = None
+    jobDescription: str = Field(min_length=1)
+    evaluation: dict
+    turns: list[RoadmapTurn]
+    callbackUrl: str = Field(min_length=1)
+
+
+def _validate_callback_url(callback_url: str, roadmap_id: str) -> None:
+    node_host = os.getenv("NODEJS_HOST", "").strip()
+    if not node_host:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Node callback host is not configured.",
+        )
+    try:
+        expected = urlsplit(node_host.rstrip("/"))
+        callback = urlsplit(callback_url)
+    except ValueError as error:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid roadmap callback URL.",
+        ) from error
+
+    if (
+        expected.scheme not in {"http", "https"}
+        or (callback.scheme, callback.hostname, callback.port)
+        != (expected.scheme, expected.hostname, expected.port)
+        or callback.path != f"/api/v1/learning-roadmaps/{roadmap_id}/callback"
+        or callback.query
+        or callback.fragment
+        or callback.username
+        or callback.password
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Callback URL must target the configured Node roadmap callback.",
+        )
+
+
+@router.post("/learning-roadmap", status_code=status.HTTP_202_ACCEPTED)
+def generate_interview_learning_roadmap(
+    request_data: InterviewRoadmapRequest,
+    req: Request,
+):
+    """Queue interview roadmap generation and return its job id."""
+    worker_secret = os.getenv("WORKER_SECRET", "")
+    supplied_secret = req.headers.get("x-worker-secret", "")
+    if not worker_secret or not hmac.compare_digest(supplied_secret, worker_secret):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Unauthorized learning roadmap request.",
+        )
+
+    callback_url = str(request_data.callbackUrl)
+    _validate_callback_url(callback_url, request_data.roadmapId)
+    try:
+        job = queue_roadmap_generation.enqueue(
+            enqueue_roadmap_generation_task,
+            request_data.model_dump(mode="json"),
+            callback_url,
+        )
+    except Exception as error:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Could not queue roadmap generation.",
+        ) from error
+
+    logger.info(
+        "Learning roadmap queued | roadmap_id=%s | job_id=%s",
+        request_data.roadmapId,
+        job.id,
+    )
+
+    return {
+        "status": "queued",
+        "roadmapId": request_data.roadmapId,
+        "jobId": job.id,
+    }
+
+
+@router.get("/roadmap-generation-status/{job_id}")
+def get_roadmap_generation_job_status(job_id: str, request: Request):
+    """Expose safe RQ progress to Node while it streams roadmap status to its owner."""
+    worker_secret = os.getenv("WORKER_SECRET", "")
+    supplied_secret = request.headers.get("x-worker-secret", "")
+    if not worker_secret or not hmac.compare_digest(supplied_secret, worker_secret):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Unauthorized roadmap status request.",
+        )
+
+    try:
+        job = Job.fetch(job_id, connection=redis_conn)
+        if job.origin != queue_roadmap_generation.name:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="The roadmap generation job was not found.",
+            )
+        raw_status = job.get_status(refresh=True)
+        job_status = getattr(raw_status, "value", str(raw_status))
+        return {
+            "status": job_status,
+            "progress": job.meta.get("roadmap_progress"),
+            "message": (
+                "Roadmap generation failed. Check the AI worker logs and try again."
+                if job_status in {"failed", "stopped", "canceled"}
+                else None
+            ),
+        }
+    except NoSuchJobError:
+        logger.info("Roadmap generation job is no longer in Redis | job_id=%s", job_id)
+        return {"status": "missing", "progress": None}
+    except RedisError as error:
+        logger.exception("Could not read roadmap job from Redis | job_id=%s", job_id)
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="The roadmap queue is temporarily unavailable.",
+        ) from error
+    except HTTPException:
+        raise
+    except Exception as error:
+        logger.exception("Could not read roadmap job | job_id=%s", job_id)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Could not read roadmap generation status.",
+        ) from error
