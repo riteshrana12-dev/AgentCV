@@ -50,7 +50,8 @@ export const mockInterview = async (req: Request, res: Response) => {
   if (!isPdf && !isDocx) {
     return res.status(400).json({
       success: false,
-      message: "The uploaded file does not match a supported PDF or DOCX document.",
+      message:
+        "The uploaded file does not match a supported PDF or DOCX document.",
     });
   }
 
