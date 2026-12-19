@@ -24,7 +24,7 @@ type JsonObject = Record<string, unknown>;
 
 function asObject(value: unknown): JsonObject | null {
   return value !== null && typeof value === "object" && !Array.isArray(value)
-    ? value as JsonObject
+    ? (value as JsonObject)
     : null;
 }
 
@@ -43,12 +43,17 @@ function encodeCursor(cursor: Cursor): string {
 function decodeCursor(value?: string): Cursor | null {
   if (!value) return null;
   try {
-    const parsed = JSON.parse(Buffer.from(value, "base64url").toString("utf8")) as Partial<Cursor>;
+    const parsed = JSON.parse(
+      Buffer.from(value, "base64url").toString("utf8"),
+    ) as Partial<Cursor>;
     if (
-      typeof parsed.createdAt !== "string" || Number.isNaN(Date.parse(parsed.createdAt)) ||
+      typeof parsed.createdAt !== "string" ||
+      Number.isNaN(Date.parse(parsed.createdAt)) ||
       (parsed.type !== "resume" && parsed.type !== "interview") ||
-      typeof parsed.id !== "string" || !parsed.id
-    ) throw new Error("Invalid dashboard activity cursor");
+      typeof parsed.id !== "string" ||
+      !parsed.id
+    )
+      throw new Error("Invalid dashboard activity cursor");
     return parsed as Cursor;
   } catch {
     throw new Error("Invalid dashboard activity cursor");
@@ -66,23 +71,28 @@ function cursorCondition(type: Cursor["type"], cursor: Cursor) {
     return { OR: [beforeCursor, sameTimestamp] };
   }
   return {
-    OR: [
-      beforeCursor,
-      { AND: [sameTimestamp, { id: { lt: cursor.id } }] },
-    ],
+    OR: [beforeCursor, { AND: [sameTimestamp, { id: { lt: cursor.id } }] }],
   };
 }
 
 function statusForResume(status?: ActivityQuery["status"]): string | undefined {
   if (!status) return undefined;
   if (status === "completed") return "finished";
-  if (status === "created" || status === "in_progress" || status === "abandoned") return "__not_a_resume_status__";
+  if (
+    status === "created" ||
+    status === "in_progress" ||
+    status === "abandoned"
+  )
+    return "__not_a_resume_status__";
   return status;
 }
 
-function statusForInterview(status?: ActivityQuery["status"]): string | undefined {
+function statusForInterview(
+  status?: ActivityQuery["status"],
+): string | undefined {
   if (!status) return undefined;
-  if (status === "finished" || status === "pending" || status === "failed") return "__not_an_interview_status__";
+  if (status === "finished" || status === "pending" || status === "failed")
+    return "__not_an_interview_status__";
   return status;
 }
 
@@ -94,8 +104,11 @@ async function fetchActivityPage(
   const startDate = rangeStart(query.range);
   const resumeStatus = statusForResume(query.status);
   const interviewStatus = statusForInterview(query.status);
-  const includeResume = query.type !== "interview" && resumeStatus !== "__not_a_resume_status__";
-  const includeInterview = query.type !== "resume" && interviewStatus !== "__not_an_interview_status__";
+  const includeResume =
+    query.type !== "interview" && resumeStatus !== "__not_a_resume_status__";
+  const includeInterview =
+    query.type !== "resume" &&
+    interviewStatus !== "__not_an_interview_status__";
 
   const [resumes, sessions] = await Promise.all([
     includeResume
@@ -103,12 +116,14 @@ async function fetchActivityPage(
           where: {
             userId,
             ...(resumeStatus ? { status: resumeStatus } : {}),
-            ...((startDate || cursor) ? {
-              AND: [
-                ...(startDate ? [{ createdAt: { gte: startDate } }] : []),
-                ...(cursor ? [cursorCondition("resume", cursor)] : []),
-              ],
-            } : {}),
+            ...(startDate || cursor
+              ? {
+                  AND: [
+                    ...(startDate ? [{ createdAt: { gte: startDate } }] : []),
+                    ...(cursor ? [cursorCondition("resume", cursor)] : []),
+                  ],
+                }
+              : {}),
           },
           select: {
             id: true,
@@ -126,13 +141,23 @@ async function fetchActivityPage(
       ? client.interviewSession.findMany({
           where: {
             userId,
-            ...(interviewStatus ? { status: interviewStatus as "created" | "in_progress" | "completed" | "abandoned" } : {}),
-            ...((startDate || cursor) ? {
-              AND: [
-                ...(startDate ? [{ startedAt: { gte: startDate } }] : []),
-                ...(cursor ? [cursorCondition("interview", cursor)] : []),
-              ],
-            } : {}),
+            ...(interviewStatus
+              ? {
+                  status: interviewStatus as
+                    | "created"
+                    | "in_progress"
+                    | "completed"
+                    | "abandoned",
+                }
+              : {}),
+            ...(startDate || cursor
+              ? {
+                  AND: [
+                    ...(startDate ? [{ startedAt: { gte: startDate } }] : []),
+                    ...(cursor ? [cursorCondition("interview", cursor)] : []),
+                  ],
+                }
+              : {}),
           },
           select: {
             id: true,
@@ -159,7 +184,11 @@ async function fetchActivityPage(
       companyName: null,
       position: null,
       status: resume.status,
-      score: resume.status === "finished" ? validScoreOrNull(resume.tailoredAtsScore) ?? validScoreOrNull(resume.atsScore) : null,
+      score:
+        resume.status === "finished"
+          ? (validScoreOrNull(resume.tailoredAtsScore) ??
+            validScoreOrNull(resume.atsScore))
+          : null,
       createdAt: resume.createdAt.toISOString(),
       updatedAt: resume.updatedAt.toISOString(),
     })),
@@ -171,7 +200,10 @@ async function fetchActivityPage(
       companyName: session.companyName,
       position: session.position,
       status: session.status,
-      score: session.evaluation?.status === "completed" ? validScoreOrNull(session.evaluation.overallScore) : null,
+      score:
+        session.evaluation?.status === "completed"
+          ? validScoreOrNull(session.evaluation.overallScore)
+          : null,
       createdAt: session.startedAt.toISOString(),
       updatedAt: session.endedAt.toISOString(),
     })),
@@ -190,9 +222,14 @@ async function fetchActivityPage(
   return {
     items: pageItems,
     hasMore,
-    nextCursor: hasMore && last
-      ? encodeCursor({ createdAt: last.createdAt, type: last.type, id: last.sourceId })
-      : null,
+    nextCursor:
+      hasMore && last
+        ? encodeCursor({
+            createdAt: last.createdAt,
+            type: last.type,
+            id: last.sourceId,
+          })
+        : null,
   };
 }
 
@@ -213,7 +250,9 @@ type InterviewWeaknessRow = {
   evaluation_id: string;
 };
 
-async function getSkillGaps(userId: string): Promise<DashboardOverview["skillGaps"]> {
+async function getSkillGaps(
+  userId: string,
+): Promise<DashboardOverview["skillGaps"]> {
   const rows = await client.$queryRaw<SkillGapRow[]>(Prisma.sql`
     WITH gap_rows AS (
       SELECT r.id AS source_id, r."createdAt" AS created_at,
@@ -265,7 +304,9 @@ async function getSkillGaps(userId: string): Promise<DashboardOverview["skillGap
   }));
 }
 
-async function getInterviewWeaknesses(userId: string): Promise<DashboardOverview["interviewWeaknesses"]> {
+async function getInterviewWeaknesses(
+  userId: string,
+): Promise<DashboardOverview["interviewWeaknesses"]> {
   const rows = await client.$queryRaw<InterviewWeaknessRow[]>(Prisma.sql`
     WITH weakness_rows AS (
       SELECT e.id AS evaluation_id, e."sessionId" AS session_id, e."updatedAt" AS updated_at,
@@ -324,7 +365,15 @@ function collectRecommendations(
   const all: Recommendation[] = [];
   const add = (item: Recommendation) => {
     const key = normalizeRecommendation(`${item.skill} ${item.action}`);
-    if (!key || all.some((existing) => normalizeRecommendation(`${existing.skill} ${existing.action}`) === key)) return;
+    if (
+      !key ||
+      all.some(
+        (existing) =>
+          normalizeRecommendation(`${existing.skill} ${existing.action}`) ===
+          key,
+      )
+    )
+      return;
     all.push(item);
   };
 
@@ -333,23 +382,38 @@ function collectRecommendations(
     if (!suggestion) continue;
     const analysis = asObject(suggestion.analysis);
     const strategic = asString(analysis?.strategic_recommendation);
-    if (strategic) add({
-      id: `resume:${resume.id}:strategy`, skill: "Resume strategy", priority: null,
-      action: strategic, source: "resume", sourceId: resume.id, sourceRecordId: resume.id,
-      createdAt: resume.updatedAt.toISOString(),
-    });
+    if (strategic)
+      add({
+        id: `resume:${resume.id}:strategy`,
+        skill: "Resume strategy",
+        priority: null,
+        action: strategic,
+        source: "resume",
+        sourceId: resume.id,
+        sourceRecordId: resume.id,
+        createdAt: resume.updatedAt.toISOString(),
+      });
     const projectAdvice = asString(suggestion.projectSuggestionAdvice);
-    if (projectAdvice) add({
-      id: `resume:${resume.id}:project`,
-      skill: asString(suggestion.projectRecommendation) ?? "Project recommendations",
-      priority: null, action: projectAdvice, source: "resume", sourceId: resume.id,
-      sourceRecordId: resume.id, createdAt: resume.updatedAt.toISOString(),
-    });
+    if (projectAdvice)
+      add({
+        id: `resume:${resume.id}:project`,
+        skill:
+          asString(suggestion.projectRecommendation) ??
+          "Project recommendations",
+        priority: null,
+        action: projectAdvice,
+        source: "resume",
+        sourceId: resume.id,
+        sourceRecordId: resume.id,
+        createdAt: resume.updatedAt.toISOString(),
+      });
   }
 
   for (const evaluation of evaluationRows) {
     const recommendations = asObject(evaluation.recommendations);
-    const roadmap = Array.isArray(recommendations?.roadmap) ? recommendations.roadmap : [];
+    const roadmap = Array.isArray(recommendations?.roadmap)
+      ? recommendations.roadmap
+      : [];
     for (const [index, entry] of roadmap.entries()) {
       const row = asObject(entry);
       const skill = asString(row?.skill);
@@ -357,13 +421,22 @@ function collectRecommendations(
       if (!skill || !action) continue;
       const priority = asString(row?.priority);
       add({
-        id: `interview:${evaluation.id}:roadmap:${index}`, skill,
-        priority: priority && ["low", "medium", "high"].includes(priority.toLowerCase()) ? priority.toLowerCase() : null,
-        action, source: "interview", sourceId: evaluation.sessionId,
-        sourceRecordId: evaluation.id, createdAt: evaluation.updatedAt.toISOString(),
+        id: `interview:${evaluation.id}:roadmap:${index}`,
+        skill,
+        priority:
+          priority && ["low", "medium", "high"].includes(priority.toLowerCase())
+            ? priority.toLowerCase()
+            : null,
+        action,
+        source: "interview",
+        sourceId: evaluation.sessionId,
+        sourceRecordId: evaluation.id,
+        createdAt: evaluation.updatedAt.toISOString(),
       });
     }
-    const weaknesses = Array.isArray(evaluation.weaknesses) ? evaluation.weaknesses : [];
+    const weaknesses = Array.isArray(evaluation.weaknesses)
+      ? evaluation.weaknesses
+      : [];
     for (const [index, entry] of weaknesses.entries()) {
       const row = asObject(entry);
       const skill = asString(row?.title);
@@ -371,28 +444,46 @@ function collectRecommendations(
       if (!skill || !action) continue;
       const severity = asString(row?.severity);
       add({
-        id: `interview:${evaluation.id}:weakness:${index}`, skill,
-        priority: severity && ["low", "medium", "high"].includes(severity.toLowerCase()) ? severity.toLowerCase() : null,
-        action, source: "interview", sourceId: evaluation.sessionId,
-        sourceRecordId: evaluation.id, createdAt: evaluation.updatedAt.toISOString(),
+        id: `interview:${evaluation.id}:weakness:${index}`,
+        skill,
+        priority:
+          severity && ["low", "medium", "high"].includes(severity.toLowerCase())
+            ? severity.toLowerCase()
+            : null,
+        action,
+        source: "interview",
+        sourceId: evaluation.sessionId,
+        sourceRecordId: evaluation.id,
+        createdAt: evaluation.updatedAt.toISOString(),
       });
     }
-    const nextSteps = Array.isArray(recommendations?.nextSteps) ? recommendations.nextSteps : [];
+    const nextSteps = Array.isArray(recommendations?.nextSteps)
+      ? recommendations.nextSteps
+      : [];
     for (const [index, entry] of nextSteps.entries()) {
       const action = asString(entry);
       if (!action) continue;
       add({
-        id: `interview:${evaluation.id}:next-step:${index}`, skill: "Interview preparation",
-        priority: null, action, source: "interview", sourceId: evaluation.sessionId,
-        sourceRecordId: evaluation.id, createdAt: evaluation.updatedAt.toISOString(),
+        id: `interview:${evaluation.id}:next-step:${index}`,
+        skill: "Interview preparation",
+        priority: null,
+        action,
+        source: "interview",
+        sourceId: evaluation.sessionId,
+        sourceRecordId: evaluation.id,
+        createdAt: evaluation.updatedAt.toISOString(),
       });
     }
   }
 
-  return all.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)).slice(0, 8);
+  return all
+    .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
+    .slice(0, 8);
 }
 
-export async function getDashboardOverview(userId: string): Promise<DashboardOverview> {
+export async function getDashboardOverview(
+  userId: string,
+): Promise<DashboardOverview> {
   const [
     resumeCounts,
     resumeScores,
@@ -410,14 +501,22 @@ export async function getDashboardOverview(userId: string): Promise<DashboardOve
     recommendationEvaluationRows,
     recentActivity,
   ] = await Promise.all([
-    client.resume.groupBy({ by: ["status"], where: { userId }, _count: { _all: true } }),
+    client.resume.groupBy({
+      by: ["status"],
+      where: { userId },
+      _count: { _all: true },
+    }),
     Promise.all([
       client.resume.aggregate({
         where: { userId, status: "finished", atsScore: { gte: 0, lte: 100 } },
         _avg: { atsScore: true },
       }),
       client.resume.aggregate({
-        where: { userId, status: "finished", tailoredAtsScore: { not: null, gte: 0, lte: 100 } },
+        where: {
+          userId,
+          status: "finished",
+          tailoredAtsScore: { not: null, gte: 0, lte: 100 },
+        },
         _avg: { tailoredAtsScore: true },
       }),
     ]),
@@ -427,10 +526,20 @@ export async function getDashboardOverview(userId: string): Promise<DashboardOve
       WHERE "userId" = ${userId} AND status = 'finished'
         AND "atsScore" BETWEEN 0 AND 100 AND "tailoredAtsScore" BETWEEN 0 AND 100
     `),
-    client.interviewSession.groupBy({ by: ["status"], where: { userId }, _count: { _all: true } }),
-    client.interviewEvaluation.count({ where: { session: { userId }, status: "completed" } }),
+    client.interviewSession.groupBy({
+      by: ["status"],
+      where: { userId },
+      _count: { _all: true },
+    }),
+    client.interviewEvaluation.count({
+      where: { session: { userId }, status: "completed" },
+    }),
     client.interviewEvaluation.aggregate({
-      where: { session: { userId }, status: "completed", overallScore: { not: null, gte: 0, lte: 100 } },
+      where: {
+        session: { userId },
+        status: "completed",
+        overallScore: { not: null, gte: 0, lte: 100 },
+      },
       _avg: { overallScore: true },
     }),
     client.$queryRaw<Array<{ seconds: number | string | null }>>(Prisma.sql`
@@ -442,41 +551,89 @@ export async function getDashboardOverview(userId: string): Promise<DashboardOve
       where: { userId },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       select: {
-        id: true, status: true, atsScore: true, tailoredAtsScore: true, createdAt: true, updatedAt: true,
+        id: true,
+        status: true,
+        atsScore: true,
+        tailoredAtsScore: true,
+        createdAt: true,
+        updatedAt: true,
         suggestion: { select: { matchedSkills: true, missingSkills: true } },
       },
     }),
     client.interviewSession.findFirst({
-      where: { userId }, orderBy: [{ startedAt: "desc" }, { id: "desc" }],
+      where: { userId },
+      orderBy: [{ startedAt: "desc" }, { id: "desc" }],
       select: {
-        id: true, position: true, companyName: true, interviewType: true, difficulty: true,
-        status: true, startedAt: true, endedAt: true,
-        evaluation: { select: { status: true, overallScore: true, performanceLevel: true, assessmentCoverage: true, completedAt: true } },
+        id: true,
+        position: true,
+        companyName: true,
+        interviewType: true,
+        difficulty: true,
+        status: true,
+        startedAt: true,
+        endedAt: true,
+        evaluation: {
+          select: {
+            status: true,
+            overallScore: true,
+            performanceLevel: true,
+            assessmentCoverage: true,
+            completedAt: true,
+          },
+        },
       },
     }),
     client.interviewEvaluation.findFirst({
-      where: { session: { userId }, status: "completed" }, orderBy: [{ completedAt: "desc" }, { id: "desc" }],
+      where: { session: { userId }, status: "completed" },
+      orderBy: [{ completedAt: "desc" }, { id: "desc" }],
       select: {
-        id: true, sessionId: true, status: true, overallScore: true, performanceLevel: true,
-        assessmentCoverage: true, completedAt: true,
+        id: true,
+        sessionId: true,
+        status: true,
+        overallScore: true,
+        performanceLevel: true,
+        assessmentCoverage: true,
+        completedAt: true,
         session: { select: { position: true, companyName: true } },
       },
     }),
     getSkillGaps(userId),
     getInterviewWeaknesses(userId),
     client.resume.findMany({
-      where: { userId, status: "finished" }, orderBy: [{ updatedAt: "desc" }, { id: "desc" }], take: 50,
-      select: { id: true, updatedAt: true, suggestion: { select: { projectRecommendation: true, projectSuggestionAdvice: true, analysis: true } } },
+      where: { userId, status: "finished" },
+      orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
+      take: 50,
+      select: {
+        id: true,
+        updatedAt: true,
+        suggestion: {
+          select: {
+            projectRecommendation: true,
+            projectSuggestionAdvice: true,
+            analysis: true,
+          },
+        },
+      },
     }),
     client.interviewEvaluation.findMany({
-      where: { session: { userId }, status: "completed" }, orderBy: [{ updatedAt: "desc" }, { id: "desc" }], take: 50,
-      select: { id: true, sessionId: true, updatedAt: true, weaknesses: true, recommendations: true },
+      where: { session: { userId }, status: "completed" },
+      orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
+      take: 50,
+      select: {
+        id: true,
+        sessionId: true,
+        updatedAt: true,
+        weaknesses: true,
+        recommendations: true,
+      },
     }),
     fetchActivityPage(userId, { type: "all", range: "all", limit: 6 }),
   ]);
 
-  const countBy = (rows: Array<{ status: string; _count: { _all: number } }>, status: string) =>
-    rows.find((row) => row.status === status)?._count._all ?? 0;
+  const countBy = (
+    rows: Array<{ status: string; _count: { _all: number } }>,
+    status: string,
+  ) => rows.find((row) => row.status === status)?._count._all ?? 0;
   const actualDuration = finiteNumber(durationRows[0]?.seconds);
   const originalAverage = resumeScores[0]._avg.atsScore;
   const tailoredAverage = resumeScores[1]._avg.tailoredAtsScore;
@@ -485,73 +642,136 @@ export async function getDashboardOverview(userId: string): Promise<DashboardOve
   const matchedSkills = recentSuggestion?.matchedSkills ?? [];
   const missingSkills = asObject(recentSuggestion?.missingSkills);
   const trulyMissing = Array.isArray(missingSkills?.truly_missing)
-    ? missingSkills.truly_missing.filter((value): value is string => typeof value === "string" && Boolean(value.trim()))
+    ? missingSkills.truly_missing.filter(
+        (value): value is string =>
+          typeof value === "string" && Boolean(value.trim()),
+      )
     : [];
   const partialMissing = Array.isArray(missingSkills?.partially_supported)
-    ? missingSkills.partially_supported.filter((value) => asString(asObject(value)?.skill)).length
+    ? missingSkills.partially_supported.filter((value) =>
+        asString(asObject(value)?.skill),
+      ).length
     : 0;
   const interviewDuration = latestInterview
-    ? actualInterviewDurationSeconds(latestInterview.status, latestInterview.startedAt, latestInterview.endedAt)
+    ? actualInterviewDurationSeconds(
+        latestInterview.status,
+        latestInterview.startedAt,
+        latestInterview.endedAt,
+      )
     : null;
 
   return {
     summary: {
-      totalResumeAnalyses: resumeCounts.reduce((sum, row) => sum + row._count._all, 0),
+      totalResumeAnalyses: resumeCounts.reduce(
+        (sum, row) => sum + row._count._all,
+        0,
+      ),
       completedResumeAnalyses: countBy(resumeCounts, "finished"),
       pendingResumeAnalyses: countBy(resumeCounts, "pending"),
       failedResumeAnalyses: countBy(resumeCounts, "failed"),
-      totalInterviews: interviewCounts.reduce((sum, row) => sum + row._count._all, 0),
+      totalInterviews: interviewCounts.reduce(
+        (sum, row) => sum + row._count._all,
+        0,
+      ),
       completedInterviews: countBy(interviewCounts, "completed"),
-      inProgressInterviews: countBy(interviewCounts, "in_progress") + countBy(interviewCounts, "created"),
+      inProgressInterviews:
+        countBy(interviewCounts, "in_progress") +
+        countBy(interviewCounts, "created"),
       evaluatedInterviews: evaluatedCount,
       averageOriginalAtsScore: validScoreOrNull(originalAverage),
       averageTailoredAtsScore: validScoreOrNull(tailoredAverage),
       averageAtsImprovement: pairedAverage,
-      averageInterviewScore: validScoreOrNull(interviewAverage._avg.overallScore),
-      totalInterviewDurationSeconds: actualDuration === null ? null : Math.round(actualDuration),
+      averageInterviewScore: validScoreOrNull(
+        interviewAverage._avg.overallScore,
+      ),
+      totalInterviewDurationSeconds:
+        actualDuration === null ? null : Math.round(actualDuration),
     },
-    latestResumeAnalysis: latestResume ? {
-      id: latestResume.id,
-      originalAtsScore: latestResume.status === "finished" ? validScoreOrNull(latestResume.atsScore) : null,
-      tailoredAtsScore: latestResume.status === "finished" ? validScoreOrNull(latestResume.tailoredAtsScore) : null,
-      atsImprovement: latestResume.status === "finished" && isValidScore(latestResume.atsScore) && isValidScore(latestResume.tailoredAtsScore)
-        ? latestResume.tailoredAtsScore - latestResume.atsScore
-        : null,
-      status: latestResume.status,
-      matchedSkillCount: matchedSkills.length,
-      missingSkillCount: trulyMissing.length + partialMissing,
-      createdAt: latestResume.createdAt.toISOString(),
-      updatedAt: latestResume.updatedAt.toISOString(),
-    } : null,
-    latestInterview: latestInterview ? {
-      id: latestInterview.id,
-      position: latestInterview.position,
-      companyName: latestInterview.companyName,
-      interviewType: latestInterview.interviewType,
-      difficulty: latestInterview.difficulty,
-      status: latestInterview.status,
-      evaluationStatus: latestInterview.evaluation?.status ?? null,
-      actualDurationSeconds: interviewDuration,
-      overallScore: latestInterview.evaluation?.status === "completed" ? validScoreOrNull(latestInterview.evaluation.overallScore) : null,
-      performanceLevel: latestInterview.evaluation?.status === "completed" ? latestInterview.evaluation.performanceLevel : null,
-      assessmentCoverage: latestInterview.evaluation?.status === "completed" ? validScoreOrNull(latestInterview.evaluation.assessmentCoverage) : null,
-      createdAt: latestInterview.startedAt.toISOString(),
-      completedAt: latestInterview.status === "completed" || latestInterview.status === "abandoned" ? latestInterview.endedAt.toISOString() : null,
-    } : null,
-    latestAvailableEvaluation: latestEvaluation ? {
-      id: latestEvaluation.id,
-      sessionId: latestEvaluation.sessionId,
-      position: latestEvaluation.session.position,
-      companyName: latestEvaluation.session.companyName,
-      status: latestEvaluation.status,
-      overallScore: latestEvaluation.status === "completed" ? validScoreOrNull(latestEvaluation.overallScore) : null,
-      performanceLevel: latestEvaluation.status === "completed" ? latestEvaluation.performanceLevel : null,
-      assessmentCoverage: latestEvaluation.status === "completed" ? validScoreOrNull(latestEvaluation.assessmentCoverage) : null,
-      completedAt: latestEvaluation.status === "completed" ? latestEvaluation.completedAt?.toISOString() ?? null : null,
-    } : null,
+    latestResumeAnalysis: latestResume
+      ? {
+          id: latestResume.id,
+          originalAtsScore:
+            latestResume.status === "finished"
+              ? validScoreOrNull(latestResume.atsScore)
+              : null,
+          tailoredAtsScore:
+            latestResume.status === "finished"
+              ? validScoreOrNull(latestResume.tailoredAtsScore)
+              : null,
+          atsImprovement:
+            latestResume.status === "finished" &&
+            isValidScore(latestResume.atsScore) &&
+            isValidScore(latestResume.tailoredAtsScore)
+              ? latestResume.tailoredAtsScore - latestResume.atsScore
+              : null,
+          status: latestResume.status,
+          matchedSkillCount: matchedSkills.length,
+          missingSkillCount: trulyMissing.length + partialMissing,
+          createdAt: latestResume.createdAt.toISOString(),
+          updatedAt: latestResume.updatedAt.toISOString(),
+        }
+      : null,
+    latestInterview: latestInterview
+      ? {
+          id: latestInterview.id,
+          position: latestInterview.position,
+          companyName: latestInterview.companyName,
+          interviewType: latestInterview.interviewType,
+          difficulty: latestInterview.difficulty,
+          status: latestInterview.status,
+          evaluationStatus: latestInterview.evaluation?.status ?? null,
+          actualDurationSeconds: interviewDuration,
+          overallScore:
+            latestInterview.evaluation?.status === "completed"
+              ? validScoreOrNull(latestInterview.evaluation.overallScore)
+              : null,
+          performanceLevel:
+            latestInterview.evaluation?.status === "completed"
+              ? latestInterview.evaluation.performanceLevel
+              : null,
+          assessmentCoverage:
+            latestInterview.evaluation?.status === "completed"
+              ? validScoreOrNull(latestInterview.evaluation.assessmentCoverage)
+              : null,
+          createdAt: latestInterview.startedAt.toISOString(),
+          completedAt:
+            latestInterview.status === "completed" ||
+            latestInterview.status === "abandoned"
+              ? latestInterview.endedAt.toISOString()
+              : null,
+        }
+      : null,
+    latestAvailableEvaluation: latestEvaluation
+      ? {
+          id: latestEvaluation.id,
+          sessionId: latestEvaluation.sessionId,
+          position: latestEvaluation.session.position,
+          companyName: latestEvaluation.session.companyName,
+          status: latestEvaluation.status,
+          overallScore:
+            latestEvaluation.status === "completed"
+              ? validScoreOrNull(latestEvaluation.overallScore)
+              : null,
+          performanceLevel:
+            latestEvaluation.status === "completed"
+              ? latestEvaluation.performanceLevel
+              : null,
+          assessmentCoverage:
+            latestEvaluation.status === "completed"
+              ? validScoreOrNull(latestEvaluation.assessmentCoverage)
+              : null,
+          completedAt:
+            latestEvaluation.status === "completed"
+              ? (latestEvaluation.completedAt?.toISOString() ?? null)
+              : null,
+        }
+      : null,
     skillGaps,
     interviewWeaknesses,
-    recommendations: collectRecommendations(recommendationResumeRows, recommendationEvaluationRows),
+    recommendations: collectRecommendations(
+      recommendationResumeRows,
+      recommendationEvaluationRows,
+    ),
     recentActivity: recentActivity.items,
   };
 }
@@ -572,11 +792,18 @@ type InterviewBucket = {
   average_score: number | string | null;
 };
 
-export async function getDashboardAnalytics(userId: string, range: "7d" | "30d" | "90d" | "all"): Promise<DashboardAnalytics> {
+export async function getDashboardAnalytics(
+  userId: string,
+  range: "7d" | "30d" | "90d" | "all",
+): Promise<DashboardAnalytics> {
   const interval = intervalForRange(range);
   const start = rangeStart(range);
-  const dateFilterResume = start ? Prisma.sql`AND r."createdAt" >= ${start}` : Prisma.empty;
-  const dateFilterInterview = start ? Prisma.sql`AND s."startedAt" >= ${start}` : Prisma.empty;
+  const dateFilterResume = start
+    ? Prisma.sql`AND r."createdAt" >= ${start}`
+    : Prisma.empty;
+  const dateFilterInterview = start
+    ? Prisma.sql`AND s."startedAt" >= ${start}`
+    : Prisma.empty;
   const resumePromise = client.$queryRaw<ResumeBucket[]>(Prisma.sql`
     SELECT to_char(date_trunc(${interval}, r."createdAt" AT TIME ZONE 'UTC'), 'YYYY-MM-DD') AS bucket,
       COUNT(*)::int AS total,
@@ -603,13 +830,15 @@ export async function getDashboardAnalytics(userId: string, range: "7d" | "30d" 
     where: { userId, ...(start ? { startedAt: { gte: start } } : {}) },
     _count: { _all: true },
   });
-  const competencyPromise = client.$queryRaw<Array<{
-    interview_type: InterviewType;
-    difficulty: Difficulty;
-    competency: string;
-    average_score: number | string;
-    sample_count: number | string;
-  }>>(Prisma.sql`
+  const competencyPromise = client.$queryRaw<
+    Array<{
+      interview_type: InterviewType;
+      difficulty: Difficulty;
+      competency: string;
+      average_score: number | string;
+      sample_count: number | string;
+    }>
+  >(Prisma.sql`
     SELECT s."interviewType" AS interview_type, s.difficulty, scores.key AS competency,
       AVG(scores.value::double precision) AS average_score, COUNT(*)::int AS sample_count
     FROM "InterviewEvaluation" e
@@ -624,16 +853,27 @@ export async function getDashboardAnalytics(userId: string, range: "7d" | "30d" 
     GROUP BY s."interviewType", s.difficulty, scores.key
     ORDER BY s."interviewType", s.difficulty, scores.key
   `);
-  const [resumeRows, interviewRows, typeRows, competencyRows] = await Promise.all([
-    resumePromise, interviewPromise, typePromise, competencyPromise,
-  ]);
+  const [resumeRows, interviewRows, typeRows, competencyRows] =
+    await Promise.all([
+      resumePromise,
+      interviewPromise,
+      typePromise,
+      competencyPromise,
+    ]);
 
   const now = new Date();
-  const firstBucket = [resumeRows[0]?.bucket, interviewRows[0]?.bucket].filter(Boolean).sort()[0];
-  const allStart = range === "all" && firstBucket ? new Date(`${firstBucket}T00:00:00.000Z`) : start;
+  const firstBucket = [resumeRows[0]?.bucket, interviewRows[0]?.bucket]
+    .filter(Boolean)
+    .sort()[0];
+  const allStart =
+    range === "all" && firstBucket
+      ? new Date(`${firstBucket}T00:00:00.000Z`)
+      : start;
   const keys = buildBucketKeys(range, interval, allStart, now);
   const resumeByBucket = new Map(resumeRows.map((row) => [row.bucket, row]));
-  const interviewByBucket = new Map(interviewRows.map((row) => [row.bucket, row]));
+  const interviewByBucket = new Map(
+    interviewRows.map((row) => [row.bucket, row]),
+  );
 
   return {
     range,
@@ -676,6 +916,9 @@ export async function getDashboardAnalytics(userId: string, range: "7d" | "30d" 
   };
 }
 
-export async function getDashboardActivity(userId: string, query: ActivityQuery): Promise<DashboardActivityPage> {
+export async function getDashboardActivity(
+  userId: string,
+  query: ActivityQuery,
+): Promise<DashboardActivityPage> {
   return fetchActivityPage(userId, query);
 }
