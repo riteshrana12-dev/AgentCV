@@ -1,6 +1,10 @@
 import { Router } from "express";
 import { authMiddleware } from "../middleware/auth.middleware";
-import { dashboardActivity, dashboardAnalytics, dashboardOverview } from "../controllers/dashboard.controller";
+import {
+  dashboardActivity,
+  dashboardAnalytics,
+  dashboardOverview,
+} from "../controllers/dashboard.controller";
 
 const dashboardRouter = Router();
 
