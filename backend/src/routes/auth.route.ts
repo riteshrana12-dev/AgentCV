@@ -1,6 +1,16 @@
 import { Router } from "express";
-import { getCurrentUser, oauthSignin, refreshSession, signin, signout, signup } from "../controllers/auth.controller";
-import { authMiddleware, trustedOriginMiddleware } from "../middleware/auth.middleware";
+import {
+  getCurrentUser,
+  oauthSignin,
+  refreshSession,
+  signin,
+  signout,
+  signup,
+} from "../controllers/auth.controller";
+import {
+  authMiddleware,
+  trustedOriginMiddleware,
+} from "../middleware/auth.middleware";
 import { authRateLimit } from "../middleware/rateLimit.middleware";
 
 const authRouter = Router();
