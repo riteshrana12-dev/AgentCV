@@ -1,9 +1,10 @@
 import { createClient } from "redis";
 
 const configuredUrl = process.env.REDIS_URL?.trim();
-const usableUrl = configuredUrl && /^rediss?:\/\//i.test(configuredUrl)
-  ? configuredUrl
-  : undefined;
+const usableUrl =
+  configuredUrl && /^rediss?:\/\//i.test(configuredUrl)
+    ? configuredUrl
+    : undefined;
 
 export const redisClient = createClient({
   url: usableUrl,
@@ -20,7 +21,9 @@ export async function connectRedis(): Promise<boolean> {
   if (redisClient.isReady) return true;
 
   if (!configuredUrl) {
-    console.warn("REDIS_URL is not configured; interview recovery cache is disabled.");
+    console.warn(
+      "REDIS_URL is not configured; interview recovery cache is disabled.",
+    );
     return false;
   }
   if (!usableUrl) {
