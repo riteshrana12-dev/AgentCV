@@ -28,7 +28,13 @@ const evaluationCallbackSchema = z.discriminatedUnion("status", [
       completedAt: z.string().datetime({ offset: true }),
       overallScore: nullableScore,
       performanceLevel: z
-        .enum(["exceptional", "strong", "competent", "developing", "insufficient_data"])
+        .enum([
+          "exceptional",
+          "strong",
+          "competent",
+          "developing",
+          "insufficient_data",
+        ])
         .nullable(),
       executiveSummary: z.string(),
       assessmentCoverage: nullableScore,
@@ -50,7 +56,9 @@ const evaluationCallbackSchema = z.discriminatedUnion("status", [
     .passthrough(),
 ]);
 
-function toPrismaJson(value: unknown): Prisma.InputJsonValue | typeof Prisma.DbNull {
+function toPrismaJson(
+  value: unknown,
+): Prisma.InputJsonValue | typeof Prisma.DbNull {
   return value === null || value === undefined
     ? Prisma.DbNull
     : (value as Prisma.InputJsonValue);
@@ -58,48 +66,111 @@ function toPrismaJson(value: unknown): Prisma.InputJsonValue | typeof Prisma.DbN
 
 export const listInterviewHistory = async (req: Request, res: Response) => {
   try {
-    const page = Math.max(1, Math.min(100000, Number.parseInt(String(req.query.page ?? "1"), 10) || 1));
-    const limit = Math.max(1, Math.min(50, Number.parseInt(String(req.query.limit ?? "20"), 10) || 20));
-    const status = typeof req.query.status === "string" && ["created", "in_progress", "completed", "abandoned"].includes(req.query.status) && req.query.status !== "all" ? req.query.status : undefined;
-    const type = typeof req.query.type === "string" && ["technical", "behavioral", "mixed"].includes(req.query.type) && req.query.type !== "all" ? req.query.type : undefined;
-    const rangeDays = typeof req.query.range === "string" && ["7", "30", "90"].includes(req.query.range) ? Number(req.query.range) : null;
-    const search = typeof req.query.search === "string" ? req.query.search.trim().slice(0, 100) : "";
+    const page = Math.max(
+      1,
+      Math.min(100000, Number.parseInt(String(req.query.page ?? "1"), 10) || 1),
+    );
+    const limit = Math.max(
+      1,
+      Math.min(50, Number.parseInt(String(req.query.limit ?? "20"), 10) || 20),
+    );
+    const status =
+      typeof req.query.status === "string" &&
+      ["created", "in_progress", "completed", "abandoned"].includes(
+        req.query.status,
+      ) &&
+      req.query.status !== "all"
+        ? req.query.status
+        : undefined;
+    const type =
+      typeof req.query.type === "string" &&
+      ["technical", "behavioral", "mixed"].includes(req.query.type) &&
+      req.query.type !== "all"
+        ? req.query.type
+        : undefined;
+    const rangeDays =
+      typeof req.query.range === "string" &&
+      ["7", "30", "90"].includes(req.query.range)
+        ? Number(req.query.range)
+        : null;
+    const search =
+      typeof req.query.search === "string"
+        ? req.query.search.trim().slice(0, 100)
+        : "";
     const where = {
       userId: req.userId!,
-      ...(status ? { status: status as "created" | "in_progress" | "completed" | "abandoned" } : {}),
-      ...(type ? { interviewType: type as "technical" | "behavioral" | "mixed" } : {}),
-      ...(rangeDays ? { startedAt: { gte: new Date(Date.now() - rangeDays * 24 * 60 * 60 * 1000) } } : {}),
-      ...(search ? { OR: [{ position: { contains: search, mode: "insensitive" as const } }, { companyName: { contains: search, mode: "insensitive" as const } }] } : {}),
+      ...(status
+        ? {
+            status: status as
+              | "created"
+              | "in_progress"
+              | "completed"
+              | "abandoned",
+          }
+        : {}),
+      ...(type
+        ? { interviewType: type as "technical" | "behavioral" | "mixed" }
+        : {}),
+      ...(rangeDays
+        ? {
+            startedAt: {
+              gte: new Date(Date.now() - rangeDays * 24 * 60 * 60 * 1000),
+            },
+          }
+        : {}),
+      ...(search
+        ? {
+            OR: [
+              { position: { contains: search, mode: "insensitive" as const } },
+              {
+                companyName: { contains: search, mode: "insensitive" as const },
+              },
+            ],
+          }
+        : {}),
     };
-    const [interviewSessions, total] = await Promise.all([client.interviewSession.findMany({
-      where,
-      select: {
-        id: true,
-        companyName: true,
-        position: true,
-        difficulty: true,
-        interviewType: true,
-        focusAreas: true,
-        status: true,
-        duration: true,
-        startedAt: true,
-        endedAt: true,
-        _count: { select: { turns: true } },
-        evaluation: {
-          select: {
-            status: true,
-            overallScore: true,
-            performanceLevel: true,
-            executiveSummary: true,
-            completedAt: true,
+    const [interviewSessions, total] = await Promise.all([
+      client.interviewSession.findMany({
+        where,
+        select: {
+          id: true,
+          companyName: true,
+          position: true,
+          difficulty: true,
+          interviewType: true,
+          focusAreas: true,
+          status: true,
+          duration: true,
+          startedAt: true,
+          endedAt: true,
+          _count: { select: { turns: true } },
+          evaluation: {
+            select: {
+              status: true,
+              overallScore: true,
+              performanceLevel: true,
+              executiveSummary: true,
+              completedAt: true,
+            },
           },
         },
+        orderBy: { startedAt: "desc" },
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+      client.interviewSession.count({ where }),
+    ]);
+    return res.status(200).json({
+      data: interviewSessions,
+      pagination: {
+        page,
+        limit,
+        total,
+        totalPages: Math.ceil(total / limit),
+        hasNextPage: page * limit < total,
+        hasPreviousPage: page > 1,
       },
-      orderBy: { startedAt: "desc" },
-      skip: (page - 1) * limit,
-      take: limit,
-    }), client.interviewSession.count({ where })]);
-    return res.status(200).json({ data: interviewSessions, pagination: { page, limit, total, totalPages: Math.ceil(total / limit), hasNextPage: page * limit < total, hasPreviousPage: page > 1 } });
+    });
   } catch (error) {
     console.error("Could not load interview history:", error);
     return res
@@ -165,7 +236,9 @@ export const interviewEvaluationEventStream = async (
       select: { id: true },
     });
     if (!ownedSession) {
-      return res.status(404).json({ message: "Interview session was not found." });
+      return res
+        .status(404)
+        .json({ message: "Interview session was not found." });
     }
 
     res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
@@ -201,16 +274,19 @@ export const interviewEvaluationEventStream = async (
           select: { evaluation: true },
         });
         if (!session) {
-          res.write(`data: ${JSON.stringify({
-            status: "failed",
-            message: "Interview session was not found.",
-          })}\n\n`);
+          res.write(
+            `data: ${JSON.stringify({
+              status: "failed",
+              message: "Interview session was not found.",
+            })}\n\n`,
+          );
           closeStream();
           return;
         }
 
         let evaluation = session.evaluation;
         if (evaluation) {
+          let workerProgress: unknown = null;
           const failEvaluationIfActive = async (errorMessage: string) => {
             await client.interviewEvaluation.updateMany({
               where: {
@@ -229,7 +305,8 @@ export const interviewEvaluationEventStream = async (
           const stuckMessage =
             evaluation.status === "queued" && evaluationAgeMs > 10 * 60_000
               ? "No interview evaluation worker picked up this job within 10 minutes. Check that a worker is online for the interview_evaluation queue, then retry."
-              : evaluation.status === "processing" && evaluationAgeMs > 15 * 60_000
+              : evaluation.status === "processing" &&
+                  evaluationAgeMs > 15 * 60_000
                 ? "The interview evaluation worker did not report a result in time. Check the worker logs, then retry."
                 : null;
           if (stuckMessage) {
@@ -246,7 +323,9 @@ export const interviewEvaluationEventStream = async (
               } catch (cancelError) {
                 console.warn(
                   "Could not stop stale interview evaluation job:",
-                  cancelError instanceof Error ? cancelError.message : cancelError,
+                  cancelError instanceof Error
+                    ? cancelError.message
+                    : cancelError,
                 );
               }
             }
@@ -254,7 +333,8 @@ export const interviewEvaluationEventStream = async (
           }
 
           if (
-            (evaluation.status === "queued" || evaluation.status === "processing") &&
+            (evaluation.status === "queued" ||
+              evaluation.status === "processing") &&
             evaluation.jobId
           ) {
             try {
@@ -267,6 +347,7 @@ export const interviewEvaluationEventStream = async (
                   timeout: 5_000,
                 },
               );
+              workerProgress = workerStatus.data?.progress ?? null;
               if (
                 workerStatus.data?.status === "failed" ||
                 workerStatus.data?.status === "finished" ||
@@ -311,7 +392,9 @@ export const interviewEvaluationEventStream = async (
                 } catch (cancelError) {
                   console.warn(
                     "Could not stop evaluation after worker status returned 404:",
-                    cancelError instanceof Error ? cancelError.message : cancelError,
+                    cancelError instanceof Error
+                      ? cancelError.message
+                      : cancelError,
                   );
                 }
                 await failEvaluationIfActive(
@@ -320,18 +403,23 @@ export const interviewEvaluationEventStream = async (
               }
               console.warn(
                 "Could not read interview evaluation worker status:",
-                statusError instanceof Error ? statusError.message : statusError,
+                statusError instanceof Error
+                  ? statusError.message
+                  : statusError,
               );
             }
           }
 
-          const fingerprint = `${evaluation.status}:${evaluation.updatedAt.toISOString()}`;
+          const fingerprint = `${evaluation.status}:${evaluation.updatedAt.toISOString()}:${JSON.stringify(workerProgress)}`;
           if (fingerprint !== lastFingerprint) {
             lastFingerprint = fingerprint;
-            res.write(`data: ${JSON.stringify({
-              status: evaluation.status,
-              evaluation,
-            })}\n\n`);
+            res.write(
+              `data: ${JSON.stringify({
+                status: evaluation.status,
+                evaluation,
+                workerProgress,
+              })}\n\n`,
+            );
           }
           if (
             evaluation.status === "completed" ||
@@ -347,10 +435,13 @@ export const interviewEvaluationEventStream = async (
       } catch (error) {
         console.error("Interview evaluation event stream failed:", error);
         if (!closed) {
-          res.write(`data: ${JSON.stringify({
-            status: "stream_error",
-            message: "Could not read evaluation status. Reconnect to try again.",
-          })}\n\n`);
+          res.write(
+            `data: ${JSON.stringify({
+              status: "stream_error",
+              message:
+                "Could not read evaluation status. Reconnect to try again.",
+            })}\n\n`,
+          );
           closeStream();
         }
       }
@@ -405,7 +496,10 @@ export const deleteInterviewHistoryItem = async (
   }
 };
 
-export const requestInterviewEvaluation = async (req: Request, res: Response) => {
+export const requestInterviewEvaluation = async (
+  req: Request,
+  res: Response,
+) => {
   try {
     const callbackHost = process.env.NODEJS_HOST?.replace(/\/+$/, "");
     const workerSecret = process.env.WORKER_SECRET;
@@ -451,7 +545,8 @@ export const requestInterviewEvaluation = async (req: Request, res: Response) =>
 
     if (!["completed", "abandoned"].includes(interviewSession.status)) {
       return res.status(409).json({
-        message: "Finish or stop the interview before requesting its evaluation.",
+        message:
+          "Finish or stop the interview before requesting its evaluation.",
       });
     }
 
@@ -556,7 +651,8 @@ export const requestInterviewEvaluation = async (req: Request, res: Response) =>
         data: {
           status: "failed",
           jobId: submittedJobId,
-          errorMessage: "Interview evaluation could not be queued. Please try again.",
+          errorMessage:
+            "Interview evaluation could not be queued. Please try again.",
         },
       });
       return res.status(503).json({
@@ -571,7 +667,10 @@ export const requestInterviewEvaluation = async (req: Request, res: Response) =>
   }
 };
 
-export const cancelInterviewEvaluation = async (req: Request, res: Response) => {
+export const cancelInterviewEvaluation = async (
+  req: Request,
+  res: Response,
+) => {
   try {
     const sessionId = String(req.params.id);
     const evaluation = await client.interviewEvaluation.findFirst({
@@ -579,26 +678,32 @@ export const cancelInterviewEvaluation = async (req: Request, res: Response) => 
     });
 
     if (!evaluation) {
-      return res.status(404).json({ message: "No interview evaluation was found." });
+      return res
+        .status(404)
+        .json({ message: "No interview evaluation was found." });
     }
     if (evaluation.status === "cancelled") {
       return res.status(200).json({ status: "cancelled", data: evaluation });
     }
     if (evaluation.status === "completed" || evaluation.status === "failed") {
       return res.status(409).json({
-        message: "This evaluation has already finished and can no longer be cancelled.",
+        message:
+          "This evaluation has already finished and can no longer be cancelled.",
         status: evaluation.status,
       });
     }
     if (!evaluation.jobId) {
       return res.status(409).json({
-        message: "The evaluation job is still being submitted. Please try again shortly.",
+        message:
+          "The evaluation job is still being submitted. Please try again shortly.",
       });
     }
 
     const workerSecret = process.env.WORKER_SECRET;
     if (!workerSecret) {
-      return res.status(503).json({ message: "Evaluation cancellation is not configured." });
+      return res
+        .status(503)
+        .json({ message: "Evaluation cancellation is not configured." });
     }
 
     let workerStatus: string;
@@ -611,14 +716,17 @@ export const cancelInterviewEvaluation = async (req: Request, res: Response) => 
       workerStatus = response.data?.status;
     } catch (workerError) {
       if (axios.isAxiosError(workerError)) {
-        console.error("AI service rejected interview evaluation cancellation:", {
-          sessionId,
-          jobId: evaluation.jobId,
-          status: workerError.response?.status,
-          detail: workerError.response?.data?.detail,
-          code: workerError.code,
-          message: workerError.message,
-        });
+        console.error(
+          "AI service rejected interview evaluation cancellation:",
+          {
+            sessionId,
+            jobId: evaluation.jobId,
+            status: workerError.response?.status,
+            detail: workerError.response?.data?.detail,
+            code: workerError.code,
+            message: workerError.message,
+          },
+        );
         return res.status(502).json({
           message:
             "The evaluation service could not stop this job. It may still be running; refresh and try again.",
@@ -629,13 +737,23 @@ export const cancelInterviewEvaluation = async (req: Request, res: Response) => 
 
     if (workerStatus === "finished" || workerStatus === "failed") {
       return res.status(409).json({
-        message: "The evaluation finished before cancellation was processed. Refresh the report.",
+        message:
+          "The evaluation finished before cancellation was processed. Refresh the report.",
         status: workerStatus,
       });
     }
-    if (!["cancelled", "cancellation_requested", "missing", "canceled", "stopped"].includes(workerStatus)) {
+    if (
+      ![
+        "cancelled",
+        "cancellation_requested",
+        "missing",
+        "canceled",
+        "stopped",
+      ].includes(workerStatus)
+    ) {
       return res.status(409).json({
-        message: "The evaluation is no longer cancellable. Refresh its status and try again if needed.",
+        message:
+          "The evaluation is no longer cancellable. Refresh its status and try again if needed.",
       });
     }
 
@@ -651,10 +769,13 @@ export const cancelInterviewEvaluation = async (req: Request, res: Response) => 
       },
     });
 
-    const latest = await client.interviewEvaluation.findUnique({ where: { sessionId } });
+    const latest = await client.interviewEvaluation.findUnique({
+      where: { sessionId },
+    });
     if (updated.count === 0 && latest?.status !== "cancelled") {
       return res.status(409).json({
-        message: "The evaluation finished before cancellation was processed. Refresh the report.",
+        message:
+          "The evaluation finished before cancellation was processed. Refresh the report.",
         status: latest?.status,
       });
     }
@@ -663,7 +784,8 @@ export const cancelInterviewEvaluation = async (req: Request, res: Response) => 
   } catch (error) {
     console.error("Could not cancel interview evaluation:", error);
     return res.status(503).json({
-      message: "Could not update the evaluation status. Refresh the page and try again.",
+      message:
+        "Could not update the evaluation status. Refresh the page and try again.",
     });
   }
 };
@@ -701,7 +823,9 @@ export const receiveInterviewEvaluationCallback = async (
       select: { id: true },
     });
     if (!session) {
-      return res.status(404).json({ message: "Interview session was not found." });
+      return res
+        .status(404)
+        .json({ message: "Interview session was not found." });
     }
 
     const currentEvaluation = await client.interviewEvaluation.findUnique({
@@ -765,9 +889,7 @@ export const receiveInterviewEvaluationCallback = async (
       data: evaluationData,
     });
 
-    return res
-      .status(200)
-      .json({ status: "completed", received: true });
+    return res.status(200).json({ status: "completed", received: true });
   } catch (error) {
     console.error("Could not save interview evaluation callback:", error);
     return res.status(500).json({
