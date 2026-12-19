@@ -30,19 +30,34 @@ export const uploadResume = async (req: Request, res: Response) => {
       });
     }
 
-    const isPdf = file.mimetype === "application/pdf" && file.buffer.subarray(0, 5).toString() === "%PDF-";
-    const isDocx = file.mimetype === "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-      && file.buffer.subarray(0, 2).toString() === "PK";
+    const isPdf =
+      file.mimetype === "application/pdf" &&
+      file.buffer.subarray(0, 5).toString() === "%PDF-";
+    const isDocx =
+      file.mimetype ===
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document" &&
+      file.buffer.subarray(0, 2).toString() === "PK";
     if (!isPdf && !isDocx) {
-      return res.status(400).json({ success: false, message: "The uploaded file does not match a supported PDF or DOCX document." });
+      return res.status(400).json({
+        success: false,
+        message:
+          "The uploaded file does not match a supported PDF or DOCX document.",
+      });
     }
 
-    const safeOriginalName = file.originalname.split(/[\\/]/).pop()?.replace(/[^\w.() -]/g, "_") || "resume";
+    const safeOriginalName =
+      file.originalname
+        .split(/[\\/]/)
+        .pop()
+        ?.replace(/[^\w.() -]/g, "_") || "resume";
     const fileName = `original/${uuid()}-${safeOriginalName}`;
     uploadedPath = fileName;
     const { error } = await supabase.storage
       .from("resumes")
-      .upload(fileName, file.buffer, { contentType: file.mimetype, upsert: false });
+      .upload(fileName, file.buffer, {
+        contentType: file.mimetype,
+        upsert: false,
+      });
 
     if (error) {
       return res.status(400).json({
@@ -90,16 +105,28 @@ export const uploadResume = async (req: Request, res: Response) => {
       },
     });
   } catch (error: any) {
-    console.error("Error creating resume analysis job:", error?.message ?? "unknown error");
+    console.error(
+      "Error creating resume analysis job:",
+      error?.message ?? "unknown error",
+    );
     if (createdResumeId) {
-      await Client.resume.updateMany({ where: { id: createdResumeId, userId: req.userId! }, data: { status: "failed" } }).catch(() => undefined);
+      await Client.resume
+        .updateMany({
+          where: { id: createdResumeId, userId: req.userId! },
+          data: { status: "failed" },
+        })
+        .catch(() => undefined);
     }
     if (uploadedPath) {
-      await supabase.storage.from("resumes").remove([uploadedPath]).catch(() => undefined);
+      await supabase.storage
+        .from("resumes")
+        .remove([uploadedPath])
+        .catch(() => undefined);
     }
     return res.status(500).json({
       success: false,
-      message: "The analysis could not be started. Check the file and try again.",
+      message:
+        "The analysis could not be started. Check the file and try again.",
     });
   }
 };
