@@ -11,10 +11,16 @@ const tailorResumeSchema = z.object({
   ats_score: z.number(),
   tailored_ats_score: z.number(),
   score_delta: z.number().optional(),
-  resume_recommendation: z.enum(["original", "tailored", "comparable"]).optional(),
+  resume_recommendation: z
+    .enum(["original", "tailored", "comparable"])
+    .optional(),
   recommendation_reason: z.string().optional(),
-  unsupported_claims: z.array(z.object({ claim: z.string(), reason: z.string() })).optional(),
-  supported_improvements: z.array(z.object({ improvement: z.string(), evidence: z.string() })).optional(),
+  unsupported_claims: z
+    .array(z.object({ claim: z.string(), reason: z.string() }))
+    .optional(),
+  supported_improvements: z
+    .array(z.object({ improvement: z.string(), evidence: z.string() }))
+    .optional(),
   tailored_formatting_alerts: z.array(z.string()).optional(),
   score_breakdown: z.record(z.string(), z.number()),
   tailored_score_breakdown: z.record(z.string(), z.number()),
@@ -99,15 +105,19 @@ const tailorResumeSchema = z.object({
 const tailorResumeResult = async (req: Request, res: Response) => {
   try {
     if (req.body?.status === "failed") {
-      const failure = z.object({
-        resume_id: z.string().uuid(),
-        status: z.literal("failed"),
-        error_code: z.enum(["AI_UNAVAILABLE", "PROCESSING_FAILED"]),
-        message: z.string().max(300),
-      }).safeParse(req.body);
+      const failure = z
+        .object({
+          resume_id: z.string().uuid(),
+          status: z.literal("failed"),
+          error_code: z.enum(["AI_UNAVAILABLE", "PROCESSING_FAILED"]),
+          message: z.string().max(300),
+        })
+        .safeParse(req.body);
 
       if (!failure.success) {
-        return res.status(400).json({ error: "Invalid failure callback payload" });
+        return res
+          .status(400)
+          .json({ error: "Invalid failure callback payload" });
       }
 
       await client.resume.update({
@@ -158,22 +168,21 @@ const tailorResumeResult = async (req: Request, res: Response) => {
     const resolvedUnsupportedClaims = unsupported_claims ?? [];
     const resolvedRecommendation = resolvedUnsupportedClaims.length
       ? "original"
-      : resume_recommendation ?? (
-          resolvedScoreDelta > ATS_SCORE_TIE_MARGIN
-            ? "tailored"
-            : resolvedScoreDelta < -ATS_SCORE_TIE_MARGIN
-              ? "original"
-              : "comparable"
-        );
-    const resolvedRecommendationReason = recommendation_reason ?? (
-      resolvedUnsupportedClaims.length
+      : (resume_recommendation ??
+        (resolvedScoreDelta > ATS_SCORE_TIE_MARGIN
+          ? "tailored"
+          : resolvedScoreDelta < -ATS_SCORE_TIE_MARGIN
+            ? "original"
+            : "comparable"));
+    const resolvedRecommendationReason =
+      recommendation_reason ??
+      (resolvedUnsupportedClaims.length
         ? `Use the original resume for now. The tailored version contains ${resolvedUnsupportedClaims.length} claim(s) that need evidence review.`
         : resolvedRecommendation === "tailored"
           ? `The tailored version scores ${resolvedScoreDelta} points higher under the shared scoring rubric.`
           : resolvedRecommendation === "original"
             ? `The original scores ${Math.abs(resolvedScoreDelta)} points higher under the shared scoring rubric.`
-            : `The scores are within the ${ATS_SCORE_TIE_MARGIN}-point comparison margin and are best treated as comparable.`
-    );
+            : `The scores are within the ${ATS_SCORE_TIE_MARGIN}-point comparison margin and are best treated as comparable.`);
     const resolvedSupportedImprovements = supported_improvements ?? [];
     const resolvedTailoredFormattingAlerts = tailored_formatting_alerts ?? [];
 
