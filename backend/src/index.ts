@@ -11,6 +11,8 @@ import authRouter from "./routes/auth.route";
 import tailorRouter from "./routes/jobCallback.route";
 import interviewRouter from "./routes/interview.route";
 import dashboardRouter from "./routes/dashboard.route";
+import learningRoadmapRouter from "./routes/learningRoadmap.route";
+import historyRouter from "./routes/history.route";
 import Client from "./config/prismaClient";
 import { connectRedis, redisClient } from "./config/redisClient";
 import { destroyAllBranches } from "./webrtc/peerManager";
@@ -57,6 +59,8 @@ app.use("/api/v1/upload", resumeRouter);
 app.use("/api/v1/resume", tailorRouter);
 app.use("/api/v1/interview", interviewRouter);
 app.use("/api/v1/dashboard", dashboardRouter);
+app.use("/api/v1/learning-roadmaps", learningRoadmapRouter);
+app.use("/api/v1/history", historyRouter);
 
 const PORT = Number(process.env.PORT) || 3001;
 const server = createServer(app);
