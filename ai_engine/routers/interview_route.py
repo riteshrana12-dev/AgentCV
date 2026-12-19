@@ -183,15 +183,17 @@ def get_interview_evaluation_job_status(job_id: str, request: Request):
         return {
             "status": "failed",
             "message": failure_message,
+            "progress": job.meta.get("interview_progress"),
         }
 
     if job_status == "finished":
         return {
             "status": "finished",
             "message": "The worker finished, but the evaluation report was not saved.",
+            "progress": job.meta.get("interview_progress"),
         }
 
-    return {"status": job_status}
+    return {"status": job_status, "progress": job.meta.get("interview_progress")}
 
 
 @router.post("/evaluation-cancel")
