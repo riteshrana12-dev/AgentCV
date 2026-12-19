@@ -403,11 +403,7 @@ function attachDataChannel(bridge: PeerBridge, channel: RTCDataChannel) {
       `WebRTC data channel closed for session ${bridge.sessionId}: ` +
         `ice=${bridge.peer.iceConnectionState}, connection=${bridge.peer.connectionState}`,
     );
-    void destroyBranch(
-      bridge.sessionId,
-      bridge.peerId,
-      "data-channel-closed",
-    );
+    void destroyBranch(bridge.sessionId, bridge.peerId, "data-channel-closed");
   };
   channel.onerror = (error) => {
     console.error(`WebRTC data channel error for ${bridge.sessionId}:`, error);
