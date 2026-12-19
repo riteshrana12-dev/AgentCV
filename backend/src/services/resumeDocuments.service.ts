@@ -30,23 +30,34 @@ export async function signedResumeUrl(path: string | null | undefined) {
     .from(BUCKET)
     .createSignedUrl(path, 60 * 30);
   if (error) {
-    console.error("Could not create a signed resume document URL:", error.message);
+    console.error(
+      "Could not create a signed resume document URL:",
+      error.message,
+    );
     return null;
   }
   return data.signedUrl;
 }
 
-export async function withSignedResumeDocuments<T extends {
-  originalResumePath?: string | null;
-  originalResumeUrl?: string | null;
-  tailoredResumeUrlPdf?: string | null;
-  tailoreResumeUrlDocx?: string | null;
-}>(resume: T) {
-  const [originalResumeUrl, tailoredResumeUrlPdf, tailoreResumeUrlDocx] = await Promise.all([
-    signedResumeUrl(resume.originalResumePath),
-    signedResumeUrl(storagePath(resume.tailoredResumeUrlPdf)),
-    signedResumeUrl(storagePath(resume.tailoreResumeUrlDocx)),
-  ]);
+export async function withSignedResumeDocuments<
+  T extends {
+    originalResumePath?: string | null;
+    originalResumeUrl?: string | null;
+    tailoredResumeUrlPdf?: string | null;
+    tailoreResumeUrlDocx?: string | null;
+  },
+>(resume: T) {
+  const [originalResumeUrl, tailoredResumeUrlPdf, tailoreResumeUrlDocx] =
+    await Promise.all([
+      signedResumeUrl(resume.originalResumePath),
+      signedResumeUrl(storagePath(resume.tailoredResumeUrlPdf)),
+      signedResumeUrl(storagePath(resume.tailoreResumeUrlDocx)),
+    ]);
 
-  return { ...resume, originalResumeUrl, tailoredResumeUrlPdf, tailoreResumeUrlDocx };
+  return {
+    ...resume,
+    originalResumeUrl,
+    tailoredResumeUrlPdf,
+    tailoreResumeUrlDocx,
+  };
 }
