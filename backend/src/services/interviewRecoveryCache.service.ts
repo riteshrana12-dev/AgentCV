@@ -69,7 +69,9 @@ async function writeSnapshot(snapshot: InterviewRecoverySnapshot) {
   await redisClient.expire(key, ttlSeconds);
 }
 
-function snapshotFromCache(fields: Record<string, string>): InterviewRecoverySnapshot | null {
+function snapshotFromCache(
+  fields: Record<string, string>,
+): InterviewRecoverySnapshot | null {
   if (!fields.session) return null;
 
   try {
@@ -110,7 +112,10 @@ export async function getInterviewRecoverySnapshot(
       );
       if (cached) return cached;
     } catch (error) {
-      console.warn("Could not read interview recovery cache; using database:", error);
+      console.warn(
+        "Could not read interview recovery cache; using database:",
+        error,
+      );
     }
   }
 
