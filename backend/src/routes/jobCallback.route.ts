@@ -2,7 +2,11 @@ import { Router } from "express";
 import { authMiddleware } from "../middleware/auth.middleware";
 import tailorResumeResult from "../controllers/tailorResume.controller";
 import tailorResumeEventStream from "../controllers/tailorResumeEventStream.controller";
-import { deleteResumeHistoryItem, getResumeHistoryItem, listResumeHistory } from "../controllers/resumeHistory.controller";
+import {
+  deleteResumeHistoryItem,
+  getResumeHistoryItem,
+  listResumeHistory,
+} from "../controllers/resumeHistory.controller";
 import { wokerMiddlewareSecret } from "../middleware/worker.middleware";
 const tailorRouter = Router();
 
