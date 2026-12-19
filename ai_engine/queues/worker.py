@@ -12,6 +12,7 @@ import logging
 
 from ai_engine.agents.graph import compiled_workflow
 from ai_engine.agents.interview_agent.interview_evaluator import interview_evaluation
+from ai_engine.agents.roadmap_agent import generate_roadmap
 from ai_engine.schemas.interview_evaluation_schema import InterviewSession
 from ai_engine.services.llm_service.exceptions import LLMServiceError
 from ai_engine.queues.resume_progress import write_progress
@@ -31,6 +32,7 @@ redis_url = os.getenv("REDIS_URL", "redis://localhost:6379/0")
 redis_conn = Redis.from_url(redis_url, decode_responses=True)
 queue_resume_evaluation = Queue("resume_tailoring", connection=redis_conn, default_timeout=600)
 queue_interview_evaluation = Queue("interview_evaluation", connection=redis_conn , default_timeout=600)
+queue_roadmap_generation = Queue("roadmap_generation",connection=redis_conn, default_timeout=600 )
 
 _RESUME_STAGES = [
     {"id": "evaluate_ats", "label": "Evaluate role fit and ATS alignment"},
@@ -39,10 +41,109 @@ _RESUME_STAGES = [
     {"id": "generator_docs", "label": "Generate application documents"},
     {"id": "re_evaluate_ats", "label": "Recheck scores and factual support"},
 ]
+_INTERVIEW_STAGES = [
+    {"id": "validate_transcript", "label": "Prepare the interview evidence"},
+    {"id": "evaluate_answers", "label": "Assess answers and generate feedback"},
+    {"id": "save_report", "label": "Validate and save the evaluation report"},
+]
+_ROADMAP_STAGES = [
+    {"id": "generate_plan", "label": "Build a personalized learning plan"},
+    {"id": "find_resources", "label": "Find relevant learning videos"},
+    {"id": "prepare_result", "label": "Save the roadmap and resources"},
+]
+
+
+def _write_job_progress(job, workflow: str, stages: list[dict], stage: str, message: str):
+    """Store user-safe worker progress in RQ metadata and log each stage."""
+    if not job:
+        return
+    current_index = next(
+        (index for index, item in enumerate(stages) if item["id"] == stage),
+        -1,
+    )
+    progress = {
+        "stage": stage,
+        "message": message,
+        "stages": [
+            {
+                **item,
+                "status": (
+                    "completed" if index < current_index
+                    else "running" if index == current_index
+                    else "pending"
+                ),
+            }
+            for index, item in enumerate(stages)
+        ],
+    }
+    logger.info(
+        "Worker stage started | workflow=%s | job_id=%s | stage=%s",
+        workflow,
+        job.id,
+        stage,
+    )
+    try:
+        job.meta[f"{workflow}_progress"] = progress
+        job.save_meta()
+    except Exception:
+        logger.exception(
+            "Could not persist worker progress | workflow=%s | job_id=%s",
+            workflow,
+            job.id,
+        )
+
+
+def _complete_job_progress(job, workflow: str, stages: list[dict], message: str):
+    if not job:
+        return
+    logger.info("Worker job completed | workflow=%s | job_id=%s", workflow, job.id)
+    try:
+        job.meta[f"{workflow}_progress"] = {
+            "stage": None,
+            "message": message,
+            "stages": [{**item, "status": "completed"} for item in stages],
+        }
+        job.save_meta()
+    except Exception:
+        logger.exception(
+            "Could not persist completed worker progress | workflow=%s | job_id=%s",
+            workflow,
+            job.id,
+        )
+
+
+def _fail_job_progress(job, workflow: str, stages: list[dict], message: str):
+    if not job:
+        return
+    logger.error("Worker job failed | workflow=%s | job_id=%s", workflow, job.id)
+    try:
+        progress = job.meta.get(f"{workflow}_progress") or {}
+        progress["message"] = message
+        progress["stages"] = [
+            {
+                **stage,
+                "status": "failed" if stage.get("status") == "running" else stage.get("status", "pending"),
+            }
+            for stage in stages
+        ]
+        job.meta[f"{workflow}_progress"] = progress
+        job.save_meta()
+    except Exception:
+        logger.exception(
+            "Could not persist failed worker progress | workflow=%s | job_id=%s",
+            workflow,
+            job.id,
+        )
 
 
 def _report_resume_progress(resume_id: str, **fields):
     """Progress is observability; Redis reporting must never fail the AI job."""
+    logger.info(
+        "Resume worker progress | resume_id=%s | status=%s | stage=%s",
+        resume_id,
+        fields.get("status"),
+        fields.get("stage"),
+    )
     try:
         job = get_current_job()
         snapshot = write_progress(
@@ -56,8 +157,11 @@ def _report_resume_progress(resume_id: str, **fields):
     except Exception:
         logger.exception("Could not persist resume progress | resume_id=%s", resume_id)
 
+
 def enqueue_resume_tailoring_task(state: dict, callback_url: str):
     resume_id = str(state.get("resume_id", ""))
+    job = get_current_job()
+    logger.info("Resume worker started | resume_id=%s | job_id=%s", resume_id, job.id if job else None)
     stages = [{**stage, "status": "pending"} for stage in _RESUME_STAGES]
     _report_resume_progress(
         resume_id,
@@ -111,6 +215,8 @@ def enqueue_resume_tailoring_task(state: dict, callback_url: str):
                 "Resume analysis could not be completed. Please try again."
             )
             failure_code = "PROCESSING_FAILED"
+
+        logger.error("Resume worker failed | resume_id=%s | job_id=%s", resume_id, job.id if job else None)
 
         failure_payload = {
             "resume_id": state.get("resume_id"),
@@ -197,7 +303,7 @@ def enqueue_resume_tailoring_task(state: dict, callback_url: str):
         message="Your resume analysis is ready.",
         stages=[{**stage, "status": "completed"} for stage in _RESUME_STAGES],
     )
-
+    logger.info("Resume worker callback delivered | resume_id=%s | job_id=%s", resume_id, job.id if job else None)
 
     return payload
 
@@ -272,14 +378,31 @@ def enqueue_interview_evaluation_task(
         raise RuntimeError("WORKER_SECRET is required for interview callbacks")
 
     headers = {"x-worker-secret": worker_secret}
+    logger.info("Interview evaluation worker started | session_id=%s | job_id=%s", session_id, job_id)
 
     try:
+        _write_job_progress(
+            job, "interview", _INTERVIEW_STAGES,
+            "validate_transcript", "Preparing saved interview turns for evaluation.",
+        )
         session = InterviewSession.model_validate(interview_data)
         if not session_id or session.id != session_id:
             raise ValueError("Interview session data is missing a valid session id")
 
+        _write_job_progress(
+            job, "interview", _INTERVIEW_STAGES,
+            "evaluate_answers", "Assessing the candidate's answers against the role.",
+        )
         report = _evaluate_interview_with_transient_retry(session)
+        _write_job_progress(
+            job, "interview", _INTERVIEW_STAGES,
+            "save_report", "Validating the report and sending it to your history.",
+        )
     except Exception:
+        _fail_job_progress(
+            job, "interview", _INTERVIEW_STAGES,
+            "The evaluation could not be completed. You can retry it.",
+        )
         logger.exception(
             "Interview evaluation job failed | session_id=%s | job_id=%s",
             session_id,
@@ -324,6 +447,10 @@ def enqueue_interview_evaluation_task(
             headers,
         )
     except Exception:
+        _fail_job_progress(
+            job, "interview", _INTERVIEW_STAGES,
+            "The evaluation report could not be saved. You can retry it.",
+        )
         logger.exception(
             "Could not deliver interview evaluation to Node | session_id=%s",
             session.id,
@@ -335,4 +462,75 @@ def enqueue_interview_evaluation_task(
         session.id,
         job_id,
     )
+    _complete_job_progress(job, "interview", _INTERVIEW_STAGES, "Interview evaluation is ready.")
     return callback_payload
+
+
+def enqueue_roadmap_generation_task(
+    roadmap_generation_data: dict,
+    callback_url: str,
+) -> dict:
+    """Generate an evidence-based roadmap, resolve video queries, and callback Node."""
+    roadmap_id = str(roadmap_generation_data.get("roadmapId", ""))
+    job = get_current_job()
+    job_id = job.id if job else None
+    worker_secret = os.getenv("WORKER_SECRET")
+    if not worker_secret:
+        raise RuntimeError("WORKER_SECRET is required for roadmap callbacks")
+    if not roadmap_id:
+        raise ValueError("Roadmap generation data is missing roadmapId")
+
+    headers = {"x-worker-secret": worker_secret}
+    logger.info("Roadmap worker started | roadmap_id=%s | job_id=%s", roadmap_id, job_id)
+    try:
+        def report_progress(stage: str, message: str):
+            _write_job_progress(job, "roadmap", _ROADMAP_STAGES, stage, message)
+
+        _write_job_progress(
+            job, "roadmap", _ROADMAP_STAGES,
+            "generate_plan", "Building a learning plan from interview evidence.",
+        )
+        callback_payload = {
+            "roadmapId": roadmap_id,
+            "jobId": job_id,
+            "status": "completed",
+            "roadmap": generate_roadmap(roadmap_generation_data, report_progress),
+        }
+        _write_job_progress(
+            job, "roadmap", _ROADMAP_STAGES,
+            "prepare_result", "Sending the roadmap and resources to your history.",
+        )
+        _post_interview_evaluation_callback(callback_url, callback_payload, headers)
+        logger.info(
+            "Learning roadmap callback delivered | roadmap_id=%s | job_id=%s",
+            roadmap_id,
+            job_id,
+        )
+        _complete_job_progress(job, "roadmap", _ROADMAP_STAGES, "Your learning roadmap is ready.")
+        return callback_payload
+    except Exception:
+        _fail_job_progress(
+            job, "roadmap", _ROADMAP_STAGES,
+            "The roadmap could not be completed. You can retry generation.",
+        )
+        logger.exception(
+            "Learning roadmap generation failed | roadmap_id=%s | job_id=%s",
+            roadmap_id,
+            job_id,
+        )
+        failure_payload = {
+            "roadmapId": roadmap_id,
+            "jobId": job_id,
+            "status": "failed",
+            "errorMessage": (
+                "A personalized learning plan could not be generated. Please try again later."
+            ),
+        }
+        try:
+            _post_interview_evaluation_callback(callback_url, failure_payload, headers)
+        except Exception:
+            logger.exception(
+                "Could not report failed roadmap generation to Node | roadmap_id=%s",
+                roadmap_id,
+            )
+        raise
