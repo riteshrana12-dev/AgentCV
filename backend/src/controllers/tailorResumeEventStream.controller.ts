@@ -7,10 +7,15 @@ const POLL_INTERVAL_MS = 2_500;
 
 function writeProgress(res: Response, snapshot: Record<string, unknown>) {
   const sequence = Number(snapshot.sequence ?? 0);
-  res.write(`id: ${sequence}\nevent: progress\ndata: ${JSON.stringify(snapshot)}\n\n`);
+  res.write(
+    `id: ${sequence}\nevent: progress\ndata: ${JSON.stringify(snapshot)}\n\n`,
+  );
 }
 
-const tailorResumeEventStream = async (req: Request, res: Response): Promise<void> => {
+const tailorResumeEventStream = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
   const resumeId = String(req.params.id);
   const owner = await Client.resume.findFirst({
     where: { id: resumeId, userId: req.userId! },
@@ -82,7 +87,8 @@ const tailorResumeEventStream = async (req: Request, res: Response): Promise<voi
           analysisId: resumeId,
           sequence: lastSequence + 1,
           status: "failed",
-          message: "AI services could not complete this analysis right now. Please try again in a few minutes.",
+          message:
+            "AI services could not complete this analysis right now. Please try again in a few minutes.",
           timestamp: new Date().toISOString(),
           stages: [],
         });
@@ -93,13 +99,17 @@ const tailorResumeEventStream = async (req: Request, res: Response): Promise<voi
 
       let snapshot: Record<string, unknown> | null = null;
       try {
-        const response = await api.get(`/resume/job-status/${encodeURIComponent(resumeId)}`, {
-          headers: { "x-worker-secret": process.env.WORKER_SECRET },
-          timeout: 8_000,
-        });
+        const response = await api.get(
+          `/resume/job-status/${encodeURIComponent(resumeId)}`,
+          {
+            headers: { "x-worker-secret": process.env.WORKER_SECRET },
+            timeout: 8_000,
+          },
+        );
         snapshot = response.data as Record<string, unknown>;
       } catch (error) {
-        const status = (error as { response?: { status?: number } }).response?.status;
+        const status = (error as { response?: { status?: number } }).response
+          ?.status;
         if (status !== 404) {
           console.warn("Resume progress snapshot is temporarily unavailable", {
             resumeId,
@@ -117,12 +127,17 @@ const tailorResumeEventStream = async (req: Request, res: Response): Promise<voi
           lastSnapshot = serialized;
         }
         if (snapshot.status === "failed") {
-          await Client.resume.updateMany({
-            where: { id: resumeId, userId: req.userId!, status: "pending" },
-            data: { status: "failed" },
-          }).catch((error) => {
-            console.error("Could not persist failed resume worker state:", error);
-          });
+          await Client.resume
+            .updateMany({
+              where: { id: resumeId, userId: req.userId!, status: "pending" },
+              data: { status: "failed" },
+            })
+            .catch((error) => {
+              console.error(
+                "Could not persist failed resume worker state:",
+                error,
+              );
+            });
           res.end();
           stop();
           return;
@@ -135,7 +150,8 @@ const tailorResumeEventStream = async (req: Request, res: Response): Promise<voi
           sequence: ++lastSequence,
           status: "queued",
           stage: null,
-          message: "Waiting for the processing worker to report its current state.",
+          message:
+            "Waiting for the processing worker to report its current state.",
           timestamp: new Date().toISOString(),
           stages: [],
         };
@@ -145,7 +161,9 @@ const tailorResumeEventStream = async (req: Request, res: Response): Promise<voi
     } catch (error) {
       console.error("Resume progress stream poll failed:", error);
       if (!closed && !res.writableEnded) {
-        res.write(`event: connection\ndata: ${JSON.stringify({ status: "connection_error", message: "Progress updates are temporarily unavailable." })}\n\n`);
+        res.write(
+          `event: connection\ndata: ${JSON.stringify({ status: "connection_error", message: "Progress updates are temporarily unavailable." })}\n\n`,
+        );
       }
     }
 
