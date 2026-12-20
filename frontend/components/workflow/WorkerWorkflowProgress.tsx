@@ -10,15 +10,18 @@ export function WorkerWorkflowProgress({
   queuedMessage,
   title = "Your AI workflow is at work.",
   fallbackStages = [],
+  showIndeterminateProgress = false,
 }: {
   progress: Progress | null;
   status: "queued" | "processing" | "failed";
   queuedMessage: string;
   title?: string;
   fallbackStages?: { id: string; label: string }[];
+  showIndeterminateProgress?: boolean;
 }) {
   const reduceMotion = useReducedMotion();
   const stages = progress?.stages ?? fallbackStages.map((stage) => ({ ...stage, status: "pending" as const }));
+  const showProgressBar = showIndeterminateProgress && status === "processing" && !progress?.stages?.length;
   const heading = status === "failed"
     ? "This run needs attention"
     : status === "queued"
@@ -46,7 +49,28 @@ export function WorkerWorkflowProgress({
         </div>
       </div>
 
-      {stages.length > 0 && (
+      {showProgressBar && (
+        <div className="mt-6 space-y-2" aria-live="polite">
+          <div
+            role="progressbar"
+            aria-label="Roadmap generation in progress"
+            aria-valuetext="The worker is preparing the roadmap."
+            className="h-2 overflow-hidden rounded-full border border-foreground/30 bg-muted"
+          >
+            <motion.div
+              className="h-full w-1/3 rounded-full bg-primary"
+              initial={false}
+              animate={reduceMotion ? { x: "0%" } : { x: ["-100%", "300%"] }}
+              transition={reduceMotion ? { duration: 0 } : { duration: 1.5, ease: "linear", repeat: Infinity }}
+            />
+          </div>
+          <p className="text-sm text-muted-foreground">
+            The worker is building the plan and looking for learning videos. This page updates automatically when each stage reports progress.
+          </p>
+        </div>
+      )}
+
+      {!showProgressBar && stages.length > 0 && (
         <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {stages.map((stage, index) => (
             <motion.div
