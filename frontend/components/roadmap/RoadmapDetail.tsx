@@ -405,6 +405,7 @@ export function RoadmapDetail() {
                 }
                 title="Your roadmap is taking shape."
                 queuedMessage="The worker will build your plan from the interview evidence, then search for learning videos."
+                showIndeterminateProgress
                 fallbackStages={[
                   {
                     id: "generate_plan",
