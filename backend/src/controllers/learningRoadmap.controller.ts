@@ -37,18 +37,23 @@ export async function createLearningRoadmap(req: Request, res: Response) {
   } catch (error) {
     const message = error instanceof Error ? error.message : "";
     if (message === "INTERVIEW_NOT_FOUND")
-      return res.status(404).json({ message: "Interview not found." });
+      return res
+        .status(404)
+        .json({ error: message, message: "Interview not found." });
     if (message === "EVALUATION_NOT_COMPLETED")
       return res.status(409).json({
+        error: message,
         message:
           "Complete the interview evaluation before generating a roadmap.",
       });
     if (message === "NO_CANDIDATE_TURNS")
       return res.status(422).json({
+        error: message,
         message: "There is not enough interview evidence to build a roadmap.",
       });
     console.error("Could not generate learning roadmap:", error);
     return res.status(503).json({
+      error: message,
       message:
         "The learning roadmap could not be generated right now. Please try again.",
     });
