@@ -5,7 +5,7 @@ import Link from "next/link";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { gsap } from "gsap";
 import {
-  ArrowDownRight, ArrowRight, AudioLines, Check, FileCheck2, FileSearch,
+  ArrowDownRight, ArrowRight, AudioLines, BookOpenText, Check, FileCheck2, FileSearch,
   GitBranch, MessageCircleMore, Mic2, ScanSearch, Sparkles, Target,
 } from "lucide-react";
 import { HomeProductShowcase } from "@/components/marketing/HomeProductShowcase";
@@ -182,6 +182,47 @@ function HowItWorks() {
   );
 }
 
+function RoadmapFeature() {
+  const reduceMotion = useReducedMotion();
+  const stages = [
+    { number: "01", title: "Start with interview evidence", text: "Generate a roadmap from the completed interview evaluation, so the plan starts with the skills and gaps surfaced in your practice.", icon: ScanSearch, color: "bg-[#D4FA52]" },
+    { number: "02", title: "Get focused learning goals", text: "Each goal includes its skill, priority, rationale, and the interview evidence behind it, with practical steps and estimated time.", icon: Target, color: "bg-[#C7B5FF]" },
+    { number: "03", title: "Learn and track your steps", text: "Review documentation topics and optional video links, mark steps complete, and return to saved progress whenever you need.", icon: BookOpenText, color: "bg-[#FFAD85]" },
+  ];
+
+  return (
+    <section className="mx-auto w-full max-w-7xl px-5 py-20 sm:px-8 lg:px-12 lg:py-28" aria-labelledby="roadmap-feature-title">
+      <div className="grid gap-8 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] lg:items-end">
+        <div>
+          <Badge variant="outline" className="gap-2"><Target className="size-4" /> After the interview</Badge>
+          <h2 id="roadmap-feature-title" className="mt-5 max-w-xl text-4xl font-bold leading-[1.02] tracking-[-0.05em] sm:text-5xl">Turn feedback into a <span className="text-primary">learning plan.</span></h2>
+        </div>
+        <p className="max-w-2xl text-base leading-7 text-muted-foreground sm:text-lg">When you request a roadmap, AgentCV uses your completed interview evaluation to shape a practical plan. It keeps the reasoning visible and lets you track the learning steps over time.</p>
+      </div>
+      <div className="mt-10 grid gap-4 md:grid-cols-3">
+        {stages.map(({ number, title, text, icon: Icon, color }, index) => (
+          <motion.article
+            key={number}
+            initial={reduceMotion ? false : { opacity: 0, y: 20 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true, amount: 0.2 }}
+            transition={{ duration: reduceMotion ? 0 : 0.38, delay: reduceMotion ? 0 : index * 0.1 }}
+            className="group min-w-0 rounded-2xl border-2 border-foreground bg-card p-5 shadow-[var(--shadow-offset)] transition-transform duration-200 hover:-translate-y-1 sm:p-6"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <span className="font-mono text-sm font-bold tracking-wide text-muted-foreground">{number} / ROADMAP</span>
+              <span className={`grid size-12 shrink-0 place-items-center rounded-xl border-2 border-foreground text-[#171717] shadow-[3px_3px_0_#171717] ${color}`}><Icon className="size-5" /></span>
+            </div>
+            <h3 className="mt-7 text-xl font-bold tracking-tight sm:text-2xl">{title}</h3>
+            <p className="mt-3 text-sm leading-6 text-muted-foreground sm:text-base">{text}</p>
+            <div className="mt-6 h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden="true"><motion.div initial={reduceMotion ? false : { scaleX: 0 }} whileInView={{ scaleX: 1 }} viewport={{ once: true }} transition={{ duration: reduceMotion ? 0 : 0.65, delay: reduceMotion ? 0 : 0.15 + index * 0.1 }} className={`h-full origin-left ${color}`} /></div>
+          </motion.article>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 function LandingFaq() {
   return (
     <section className="landing-faq" id="faq" aria-labelledby="faq-title">
@@ -279,6 +320,7 @@ export function LandingPage() {
 
       <CapabilityGrid />
       <HowItWorks />
+      <RoadmapFeature />
       <ProductPreview />
       <div className="landing-detailed-workflows"><HomeProductShowcase /></div>
       <LandingFaq />
