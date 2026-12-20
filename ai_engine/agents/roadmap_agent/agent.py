@@ -3,6 +3,7 @@
 import asyncio
 import json
 import logging
+import re
 from typing import Any, Callable
 
 from ai_engine.agents.system_prompts.roadmap_generation_prompt import (
@@ -34,7 +35,12 @@ def generate_roadmap(
         "find_resources",
         "Finding relevant learning videos for roadmap steps.",
     )
-    _attach_video_resources(plan, progress_callback)
+    _attach_video_resources(
+        plan,
+        progress_callback,
+        position=str(roadmap_data.get("position") or ""),
+        job_description=str(roadmap_data.get("jobDescription") or ""),
+    )
     _report_progress(
         progress_callback,
         "prepare_result",
@@ -88,6 +94,9 @@ def _generate_plan(roadmap_data: dict[str, Any]) -> LearningRoadmapPlan:
 def _attach_video_resources(
     plan: LearningRoadmapPlan,
     progress_callback: ProgressCallback | None = None,
+    *,
+    position: str = "",
+    job_description: str = "",
 ) -> None:
     """Resolve up to six focused learning queries into actual YouTube links."""
     steps_with_queries = []
@@ -97,7 +106,14 @@ def _attach_video_resources(
                 continue
             query = (step.resourceQueries[0] if step.resourceQueries else "").strip()
             if not query:
-                query = f"{goal.skill} {step.title} tutorial"
+                query = f"{goal.skill} {step.title}"
+            query = _contextualize_video_query(
+                query,
+                position=position,
+                skill=goal.skill,
+                step_title=step.title,
+                job_description=job_description,
+            )
             steps_with_queries.append((step, query))
             if len(steps_with_queries) == 6:
                 break
@@ -153,6 +169,55 @@ def _attach_video_resources(
         # Resource search is optional; a good learning plan should survive a
         # YouTube quota, network, or configuration problem.
         logger.exception("Could not initialize YouTube roadmap search")
+
+
+def _contextualize_video_query(
+    query: str,
+    *,
+    position: str,
+    skill: str,
+    step_title: str,
+    job_description: str,
+) -> str:
+    """Add role/domain terms so broad skills don't match an unrelated field."""
+    role_context = " ".join((position, skill, step_title, job_description[:4000])).lower()
+    software_terms = (
+        "software", "developer", "frontend", "front-end",
+        "backend", "back-end", "full stack", "full-stack", "web", "react", "node.js",
+        "python", "javascript", "typescript", "api", "database", "devops", "cloud",
+        "data analyst", "data engineer", "machine learning", "ml engineer", "ai engineer",
+        "platform engineer", "qa engineer", "test engineer", "security engineer",
+        "site reliability", "quality assurance", "sre",
+    )
+    software_role = any(term in role_context for term in software_terms)
+
+    core_terms = [query, skill, step_title]
+    if position.strip():
+        core_terms.append(position)
+    if software_role:
+        domain = (
+            "software architecture and system design"
+            if re.search(r"\b(architecture|system design|distributed systems)\b", " ".join(core_terms), re.I)
+            else "software engineering"
+        )
+        core_terms.insert(0, domain)
+    elif any(term in role_context for term in ("civil engineer", "structural", "construction", "building design")):
+        core_terms.insert(0, "civil engineering")
+
+    # Preserve phrase order while dropping repeated words from model-generated
+    # queries and context, which makes the search focused instead of noisy.
+    words = re.findall(r"[\w+#./-]+", " ".join(core_terms))
+    result: list[str] = []
+    seen: set[str] = set()
+    for word in words:
+        normalized = word.casefold()
+        if normalized == "tutorial":
+            continue
+        if normalized in seen:
+            continue
+        seen.add(normalized)
+        result.append(word)
+    return " ".join(result[:16] + ["tutorial"])
 
 
 def _serialize_plan(plan: LearningRoadmapPlan) -> dict[str, Any]:
