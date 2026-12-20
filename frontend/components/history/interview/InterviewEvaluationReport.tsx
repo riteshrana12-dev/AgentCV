@@ -253,7 +253,50 @@ export function InterviewEvaluationReport({
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card><CardHeader><CardTitle className="text-base">Core skill breakdown</CardTitle><CardDescription>Dimension scores use the evaluator&apos;s existing weighted assessment.</CardDescription></CardHeader><CardContent><ScoreGrid title="" scores={evaluation.dimensionScores} /></CardContent></Card>
-        {radarData.length >= 3 ? <Card><CardHeader><CardTitle className="text-base">Skill profile</CardTitle></CardHeader><CardContent className="h-64"><ResponsiveContainer width="100%" height="100%"><RadarChart data={radarData}><PolarGrid /><PolarAngleAxis dataKey="dimension" tick={{ fontSize: 11 }} /><PolarRadiusAxis domain={[0, 100]} tick={{ fontSize: 10 }} /><Radar dataKey="score" stroke="var(--primary)" fill="var(--primary)" fillOpacity={0.22} /><Tooltip formatter={(value) => [`${value}/100`, "Score"]} contentStyle={{ backgroundColor: "var(--popover)", borderColor: "var(--border)", borderRadius: "10px", color: "var(--popover-foreground)", boxShadow: "3px 3px 0 var(--foreground)" }} labelStyle={{ color: "var(--popover-foreground)" }} itemStyle={{ color: "var(--popover-foreground)" }} /></RadarChart></ResponsiveContainer></CardContent></Card> : null}
+        {radarData.length >= 3 ? (
+          <Card className="min-w-0">
+            <CardHeader>
+              <CardTitle className="text-base">Skill profile</CardTitle>
+            </CardHeader>
+            <CardContent className="h-[22rem] min-w-0 overflow-visible px-2 pb-4 sm:h-[25rem] sm:px-5">
+              <ResponsiveContainer width="100%" height="100%">
+                <RadarChart
+                  data={radarData}
+                  outerRadius="68%"
+                  margin={{ top: 20, right: 32, bottom: 20, left: 32 }}
+                >
+                  <PolarGrid />
+                  <PolarAngleAxis
+                    dataKey="dimension"
+                    tick={{ fontSize: 11, fill: "var(--foreground)" }}
+                  />
+                  <PolarRadiusAxis
+                    domain={[0, 100]}
+                    tick={{ fontSize: 10, fill: "var(--muted-foreground)" }}
+                  />
+                  <Radar
+                    dataKey="score"
+                    stroke="var(--primary)"
+                    fill="var(--primary)"
+                    fillOpacity={0.22}
+                  />
+                  <Tooltip
+                    formatter={(value) => [`${value}/100`, "Score"]}
+                    contentStyle={{
+                      backgroundColor: "var(--popover)",
+                      borderColor: "var(--border)",
+                      borderRadius: "10px",
+                      color: "var(--popover-foreground)",
+                      boxShadow: "3px 3px 0 var(--foreground)",
+                    }}
+                    labelStyle={{ color: "var(--popover-foreground)" }}
+                    itemStyle={{ color: "var(--popover-foreground)" }}
+                  />
+                </RadarChart>
+              </ResponsiveContainer>
+            </CardContent>
+          </Card>
+        ) : null}
       </div>
       </div>
 
