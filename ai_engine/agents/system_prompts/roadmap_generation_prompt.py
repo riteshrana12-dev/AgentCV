@@ -38,6 +38,12 @@ of the candidate's potential.
   `resourceQueries` search phrase; the application will use its YouTube search
   tool to fetch real results. If no useful video query fits a step, return an
   empty array.
+- Make every `resourceQueries` phrase specific to the candidate's target
+  profession and technology. For software roles, use unambiguous terms such as
+  "software architecture", "web application architecture", or the named
+  framework/platform; never return a broad phrase like "architecture tutorial"
+  that could refer to buildings or civil engineering. Include the skill and the
+  concrete learning activity when they help distinguish the topic.
 - Do not include personal data that is irrelevant to the learning plan.
 
 # INPUT
