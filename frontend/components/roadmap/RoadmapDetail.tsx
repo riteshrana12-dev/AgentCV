@@ -2,7 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { useParams, useRouter } from "next/navigation";
+import { motion, useReducedMotion } from "motion/react";
 import {
   ArrowLeft,
   BookOpenText,
@@ -13,6 +15,8 @@ import {
   LoaderCircle,
   Map,
   RefreshCw,
+  Sparkles,
+  Target,
   Trash2,
   Video,
 } from "lucide-react";
@@ -77,6 +81,22 @@ function formatMinutes(value: number | null) {
     : `${value} min`;
 }
 
+function youtubeThumbnailUrl(url: string) {
+  try {
+    const parsed = new URL(url);
+    const videoId =
+      parsed.searchParams.get("v") ||
+      (parsed.hostname === "youtu.be"
+        ? parsed.pathname.split("/").filter(Boolean)[0]
+        : null);
+    return videoId
+      ? `https://i.ytimg.com/vi/${encodeURIComponent(videoId)}/hqdefault.jpg`
+      : null;
+  } catch {
+    return null;
+  }
+}
+
 function roadmapCounts(roadmap: LearningRoadmap) {
   const steps = roadmap.goals.flatMap((goal) => goal.steps);
   return {
@@ -89,6 +109,7 @@ function roadmapCounts(roadmap: LearningRoadmap) {
 export function RoadmapDetail() {
   const params = useParams<{ roadmapId: string }>();
   const router = useRouter();
+  const reduceMotion = useReducedMotion();
   const roadmapId = params.roadmapId;
   const [roadmap, setRoadmap] = useState<LearningRoadmap | null>(null);
   const [loading, setLoading] = useState(true);
@@ -280,12 +301,26 @@ export function RoadmapDetail() {
   if (loading) {
     return (
       <div
-        className="mx-auto w-full max-w-5xl space-y-5"
+        className="mx-auto w-full max-w-5xl space-y-6"
         aria-label="Loading learning roadmap"
       >
         <Skeleton className="h-10 w-40" />
-        <Skeleton className="h-48 w-full" />
-        <Skeleton className="h-72 w-full" />
+        <Card className="overflow-hidden border-2">
+          <CardHeader className="gap-4">
+            <Skeleton className="h-6 w-44" />
+            <Skeleton className="h-12 w-3/4" />
+            <Skeleton className="h-16 w-full" />
+          </CardHeader>
+          <CardContent className="grid gap-3 sm:grid-cols-3">
+            {[0, 1, 2].map((item) => <Skeleton key={item} className="h-20 w-full" />)}
+          </CardContent>
+        </Card>
+        {[0, 1].map((item) => (
+          <Card key={item} className="overflow-hidden border-2">
+            <CardHeader className="gap-3"><Skeleton className="h-8 w-2/3" /><Skeleton className="h-12 w-full" /></CardHeader>
+            <CardContent className="grid gap-3 md:grid-cols-2"><Skeleton className="h-32 w-full" /><Skeleton className="h-32 w-full" /></CardContent>
+          </Card>
+        ))}
       </div>
     );
   }
@@ -403,68 +438,66 @@ export function RoadmapDetail() {
         </Button>
       </div>
 
-      <Card className="min-w-0 overflow-hidden border-foreground shadow-[var(--shadow-offset)]">
-        <CardHeader className="gap-5 bg-primary/[0.08] p-5 sm:p-8">
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge className="border-foreground bg-[#d4f849] text-[#111] hover:bg-[#d4f849] dark:bg-[#d4f849] dark:text-[#111]">
-              <Map className="mr-1 size-3" /> Personalized roadmap
-            </Badge>
-            <Badge
-              variant={roadmap.status === "completed" ? "success" : "outline"}
-            >
-              {statusText(roadmap.status)}
-            </Badge>
-          </div>
-          <div className="min-w-0">
-            <CardTitle className="break-words text-3xl leading-tight sm:text-4xl">
-              {roadmap.title}
-            </CardTitle>
-            {roadmap.summary && (
-              <CardDescription className="mt-3 max-w-3xl break-words text-base leading-7">
-                {roadmap.summary}
-              </CardDescription>
-            )}
-          </div>
-          <div className="grid min-w-0 gap-3 sm:grid-cols-3">
-            <div className="min-w-0 rounded-xl border bg-background/80 p-3">
-              <p className="text-xs text-muted-foreground">Plan length</p>
-              <p className="mt-1 break-words font-semibold">
-                {roadmap.targetDurationWeeks
-                  ? `${roadmap.targetDurationWeeks} weeks`
-                  : "Flexible"}
-              </p>
+      <motion.section
+        initial={reduceMotion ? false : { opacity: 0, y: 12 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: reduceMotion ? 0 : 0.35 }}
+        aria-label="Roadmap overview"
+      >
+        <Card className="min-w-0 overflow-hidden border-2 border-foreground shadow-[var(--shadow-offset)]">
+          <CardHeader className="relative gap-5 overflow-hidden border-b-2 border-foreground bg-[#F7F6F0] p-5 text-[#171717] dark:bg-[#242424] dark:text-[#f7f6f0] sm:p-8">
+            <div aria-hidden="true" className="absolute -right-10 -top-12 size-40 rounded-full border-[18px] border-[#C7B5FF]/60 sm:size-56" />
+            <div className="relative z-[1] flex flex-wrap items-center gap-2">
+              <Badge className="border-2 border-foreground bg-[#D4FA52] text-[#171717] hover:bg-[#D4FA52]">
+                <Map className="mr-1 size-3" /> Personalized roadmap
+              </Badge>
+              <Badge variant={roadmap.status === "completed" ? "success" : "outline"}>
+                {statusText(roadmap.status)}
+              </Badge>
             </div>
-            <div className="min-w-0 rounded-xl border bg-background/80 p-3">
-              <p className="text-xs text-muted-foreground">Weekly commitment</p>
-              <p className="mt-1 break-words font-semibold">
-                {roadmap.weeklyCommitmentMins
-                  ? formatMinutes(roadmap.weeklyCommitmentMins)
-                  : "Set your pace"}
+            <div className="relative z-[1] min-w-0">
+              <p className="mb-2 flex items-center gap-2 font-mono text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">
+                <Sparkles className="size-4 text-primary" /> Your learning journey
               </p>
+              <CardTitle className="max-w-4xl break-words text-3xl leading-[1.05] tracking-tight sm:text-4xl lg:text-5xl">
+                {roadmap.title}
+              </CardTitle>
+              {roadmap.summary && (
+                <CardDescription className="mt-4 max-w-3xl break-words text-base leading-7 sm:text-lg">
+                  {roadmap.summary}
+                </CardDescription>
+              )}
             </div>
-            <div className="min-w-0 rounded-xl border bg-background/80 p-3">
-              <p className="text-xs text-muted-foreground">Your progress</p>
-              <p className="mt-1 break-words font-semibold tabular-nums">
-                {counts?.completed ?? 0} of {counts?.steps ?? 0} steps ·{" "}
-                {progressPercent}%
-              </p>
-              <div className="mt-2 h-2 overflow-hidden rounded-full bg-muted">
-                <div
-                  className="h-full rounded-full bg-primary transition-[width]"
-                  style={{ width: `${progressPercent}%` }}
-                />
+            <div className="relative z-[1] grid min-w-0 gap-3 sm:grid-cols-3">
+              <OverviewMetric accent="bg-[#D4FA52]" icon={<Map className="size-4" />} label="Plan length">
+                {roadmap.targetDurationWeeks ? `${roadmap.targetDurationWeeks} weeks` : "Flexible"}
+              </OverviewMetric>
+              <OverviewMetric accent="bg-[#C7B5FF]" icon={<Clock3 className="size-4" />} label="Weekly commitment">
+                {roadmap.weeklyCommitmentMins ? formatMinutes(roadmap.weeklyCommitmentMins) : "Set your pace"}
+              </OverviewMetric>
+              <div className="min-w-0 rounded-xl border-2 border-foreground bg-[#FFAD85] p-3 text-[#171717] shadow-[3px_3px_0_#171717] sm:p-4">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs font-semibold uppercase tracking-wide">Your progress</p>
+                  <span className="font-mono text-sm font-bold tabular-nums">{progressPercent}%</span>
+                </div>
+                <p className="mt-1 break-words font-semibold tabular-nums">
+                  {counts?.completed ?? 0} of {counts?.steps ?? 0} steps
+                </p>
+                <div role="progressbar" aria-label="Roadmap completion" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progressPercent} className="mt-3 h-3 overflow-hidden rounded-full border-2 border-foreground bg-[#F7F6F0]">
+                  <div className="h-full bg-[#171717] transition-[width] duration-300 ease-out motion-reduce:transition-none" style={{ width: `${progressPercent}%` }} />
+                </div>
               </div>
             </div>
-          </div>
-        </CardHeader>
-      </Card>
-
+          </CardHeader>
+        </Card>
+      </motion.section>
       {roadmap.goals.map((goal, index) => (
         <GoalCard
           key={goal.id}
           goal={goal}
           index={index}
           updatingIds={updatingIds}
+          reduceMotion={!!reduceMotion}
           onProgress={(item, status) => void setProgress("step", item, status)}
         />
       ))}
@@ -515,103 +548,88 @@ export function RoadmapDetail() {
   );
 }
 
-function GoalCard({
-  goal,
-  index,
-  updatingIds,
-  onProgress,
-}: {
+function OverviewMetric({ accent, icon, label, children }: { accent: string; icon: React.ReactNode; label: string; children: React.ReactNode }) {
+  return (
+    <div className={`min-w-0 rounded-xl border-2 border-foreground p-3 text-[#171717] shadow-[3px_3px_0_#171717] sm:p-4 ${accent}`}>
+      <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide">{icon} {label}</p>
+      <p className="mt-2 break-words font-mono text-lg font-bold sm:text-xl">{children}</p>
+    </div>
+  );
+}
+
+function GoalCard({ goal, index, updatingIds, reduceMotion, onProgress }: {
   goal: RoadmapGoal;
   index: number;
   updatingIds: Set<string>;
+  reduceMotion: boolean;
   onProgress: (step: RoadmapStep, status: RoadmapProgressStatus) => void;
 }) {
-  const accent =
-    index % 3 === 0
-      ? "border-l-[#d4f849]"
-      : index % 3 === 1
-        ? "border-l-[#b8b3f8]"
-        : "border-l-[#ffa678]";
-  const completeSteps = goal.steps.filter(
-    (step) => step.status === "completed",
-  ).length;
+  const accent = index % 3 === 0 ? "bg-[#D4FA52]" : index % 3 === 1 ? "bg-[#C7B5FF]" : "bg-[#FFAD85]";
+  const completeSteps = goal.steps.filter((step) => step.status === "completed").length;
 
   return (
-    <Card className={`min-w-0 border-l-4 ${accent}`}>
-      <CardHeader className="min-w-0 gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div className="min-w-0 space-y-2">
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge variant="outline">
-              Goal {String(index + 1).padStart(2, "0")}
-            </Badge>
-            <Badge className={priorityClass(goal.priority)}>
-              {goal.priority} priority
-            </Badge>
-          </div>
-          <CardTitle className="break-words text-xl">{goal.title}</CardTitle>
-          <CardDescription className="break-words leading-6">
-            {goal.rationale}
-          </CardDescription>
-        </div>
-        <Badge
-          variant={goal.status === "completed" ? "success" : "secondary"}
-          className="shrink-0"
-        >
-          {completeSteps}/{goal.steps.length} steps
-        </Badge>
-      </CardHeader>
-      <CardContent className="min-w-0 space-y-5">
-        <div className="grid min-w-0 gap-4 md:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]">
-          <div className="min-w-0 space-y-3">
-            <div className="flex flex-wrap items-center gap-2">
-              <Badge variant="outline">{goal.skill}</Badge>
+    <motion.section
+      layout
+      initial={reduceMotion ? false : { opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: reduceMotion ? 0 : 0.28, delay: reduceMotion ? 0 : Math.min(index * 0.05, 0.2) }}
+      className="min-w-0"
+      aria-labelledby={`goal-${goal.id}-title`}
+    >
+      <Card className="min-w-0 overflow-hidden border-2 border-foreground shadow-[var(--shadow-offset-sm)]">
+        <div className="grid min-w-0 md:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]">
+          <div className={`min-w-0 border-b-2 border-foreground p-5 text-[#171717] sm:p-6 md:border-b-0 md:border-r-2 ${accent}`}>
+            <div className="flex items-start justify-between gap-3">
+              <span className="font-mono text-4xl font-bold tracking-tight sm:text-5xl" aria-hidden="true">{String(index + 1).padStart(2, "0")}</span>
+              <Badge className={priorityClass(goal.priority)}>{goal.priority} priority</Badge>
+            </div>
+            <p className="mt-4 font-mono text-xs font-semibold uppercase tracking-[0.16em]">Learning milestone</p>
+            <CardTitle id={`goal-${goal.id}-title`} className="mt-2 break-words text-2xl leading-tight tracking-tight">{goal.title}</CardTitle>
+            <CardDescription className="mt-3 break-words leading-6 text-[#171717]/80 dark:text-[#171717]/80">{goal.rationale}</CardDescription>
+            <div className="mt-5 flex flex-wrap items-center gap-2">
+              <Badge variant="outline" className="border-foreground bg-[#F7F6F0] text-[#171717]">{goal.skill}</Badge>
+              <Badge variant={goal.status === "completed" ? "success" : "secondary"} className="border-foreground">{completeSteps}/{goal.steps.length} steps</Badge>
             </div>
             {goal.evidence && (
-              <div className="min-w-0 rounded-xl border bg-muted/30 p-4">
-                <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                  Why this is in your plan
-                </p>
-                <p className="mt-2 break-words text-sm leading-6">
-                  {goal.evidence}
-                </p>
+              <div className="mt-5 min-w-0 border-t border-[#171717]/30 pt-4">
+                <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-wide"><Target className="size-4 shrink-0" /> Why this is in your plan</p>
+                <p className="mt-2 break-words text-sm leading-6">{goal.evidence}</p>
               </div>
             )}
           </div>
-          <div className="min-w-0 space-y-3">
-            <h3 className="font-semibold">Your steps</h3>
+          <div className="min-w-0 space-y-3 p-4 sm:p-6">
+            <div className="flex items-center gap-2 border-b pb-3">
+              <span className="grid size-9 place-items-center rounded-lg border-2 border-foreground bg-secondary"><Check className="size-4" /></span>
+              <div><h3 className="font-semibold">Your steps</h3><p className="text-xs text-muted-foreground">Work through each item at your pace.</p></div>
+            </div>
             {goal.steps.map((step) => (
               <StepCard
                 key={step.id}
                 step={step}
                 updating={updatingIds.has(step.id)}
-                onToggle={() =>
-                  onProgress(
-                    step,
-                    step.status === "completed" ? "not_started" : "completed",
-                  )
-                }
+                reduceMotion={reduceMotion}
+                onToggle={() => onProgress(step, step.status === "completed" ? "not_started" : "completed")}
               />
             ))}
           </div>
         </div>
-      </CardContent>
-    </Card>
+      </Card>
+    </motion.section>
   );
 }
-
-function StepCard({
-  step,
-  updating,
-  onToggle,
-}: {
+function StepCard({ step, updating, reduceMotion, onToggle }: {
   step: RoadmapStep;
   updating: boolean;
+  reduceMotion: boolean;
   onToggle: () => void;
 }) {
   const done = step.status === "completed";
   return (
-    <article
-      className={`min-w-0 rounded-xl border p-4 transition-colors ${done ? "bg-primary/[0.07]" : "bg-card"}`}
+    <motion.article
+      layout
+      whileTap={reduceMotion ? undefined : { scale: 0.995 }}
+      transition={{ duration: reduceMotion ? 0 : 0.18 }}
+      className={`min-w-0 rounded-xl border-2 p-4 transition-colors duration-200 ${done ? "border-foreground bg-primary/[0.09]" : "border-border bg-card hover:border-foreground/70"}`}
     >
       <div className="flex min-w-0 items-start gap-3">
         <button
@@ -621,94 +639,72 @@ function StepCard({
           aria-label={`${done ? "Mark incomplete" : "Mark complete"}: ${step.title}`}
           disabled={updating}
           onClick={onToggle}
-          className={`mt-0.5 inline-flex size-6 shrink-0 items-center justify-center rounded-md border-2 transition-colors focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring disabled:opacity-50 ${done ? "border-foreground bg-primary text-primary-foreground" : "border-muted-foreground/50 bg-background hover:border-foreground"}`}
+          className={`mt-0.5 inline-flex size-6 shrink-0 items-center justify-center rounded-md border-2 transition-colors focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring disabled:opacity-50 ${done ? "border-foreground bg-[#D4FA52] text-[#171717]" : "border-muted-foreground/50 bg-background hover:border-foreground"}`}
         >
-          {updating ? (
-            <LoaderCircle className="size-3.5 animate-spin" />
-          ) : done ? (
-            <Check className="size-4" />
+          {updating ? <LoaderCircle className="size-3.5 animate-spin" /> : done ? (
+            <motion.span key="checked" initial={reduceMotion ? false : { scale: 0.45, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ duration: reduceMotion ? 0 : 0.18 }}>
+              <Check className="size-4" />
+            </motion.span>
           ) : null}
         </button>
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <Badge variant="outline" className="capitalize">
-                  {step.type}
-                </Badge>
+                <Badge variant="outline" className="capitalize">{step.type}</Badge>
                 {formatMinutes(step.estimatedMinutes) && (
-                  <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-                    <Clock3 className="size-3.5" />
-                    {formatMinutes(step.estimatedMinutes)}
+                  <span className="inline-flex items-center gap-1 font-mono text-xs text-muted-foreground">
+                    <Clock3 className="size-3.5" /> {formatMinutes(step.estimatedMinutes)}
                   </span>
                 )}
               </div>
-              <h4
-                className={`mt-2 break-words font-semibold ${done ? "text-muted-foreground line-through" : ""}`}
-              >
-                {step.title}
-              </h4>
+              <h4 className={`mt-2 break-words font-semibold leading-snug ${done ? "text-muted-foreground line-through decoration-foreground/50" : ""}`}>{step.title}</h4>
             </div>
-            {done && (
-              <CheckCircle2
-                className="mt-1 size-4 shrink-0 text-primary"
-                aria-label="Completed"
-              />
-            )}
+            {done && <CheckCircle2 className="mt-1 size-4 shrink-0 text-primary" aria-label="Completed" />}
           </div>
-          <p className="mt-2 break-words text-sm leading-6 text-muted-foreground">
-            {step.description}
-          </p>
+          <p className="mt-2 break-words text-sm leading-6 text-muted-foreground">{step.description}</p>
 
           {!!step.documentationTopics?.length && (
-            <div className="mt-4 min-w-0 rounded-lg border bg-[#b8b3f8]/20 p-3 dark:bg-[#b8b3f8]/15">
+            <div className="mt-4 min-w-0 rounded-lg border-2 border-foreground bg-[#C7B5FF]/35 p-3 text-[#171717] dark:bg-[#C7B5FF]/25 dark:text-foreground">
               <p className="flex items-center gap-2 text-sm font-semibold">
-                <BookOpenText className="size-4 shrink-0" /> Documentation
-                topics to read
+                <BookOpenText className="size-4 shrink-0" /> Documentation topics to read
               </p>
               <ul className="mt-2 space-y-1.5 pl-5 text-sm leading-6 marker:text-foreground">
-                {step.documentationTopics.map((topic) => (
-                  <li
-                    key={topic}
-                    className="break-words [overflow-wrap:anywhere]"
-                  >
-                    {topic}
-                  </li>
-                ))}
+                {step.documentationTopics.map((topic) => <li key={topic} className="break-words [overflow-wrap:anywhere]">{topic}</li>)}
               </ul>
             </div>
           )}
 
           {!!step.resources?.length && (
             <div className="mt-4 min-w-0 space-y-2">
-              <p className="flex items-center gap-2 text-sm font-semibold">
-                <Video className="size-4 shrink-0" /> Learning videos
-              </p>
-              {step.resources.map((resource) => (
-                <a
-                  key={resource.id ?? resource.url}
-                  href={resource.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="group/resource flex min-w-0 items-start justify-between gap-3 rounded-lg border bg-muted/30 p-3 text-sm transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring"
-                >
-                  <span className="min-w-0">
-                    <span className="block break-words font-medium group-hover/resource:underline [overflow-wrap:anywhere]">
-                      {resource.title}
-                    </span>
-                    {resource.description && (
-                      <span className="mt-1 block break-words text-xs leading-5 text-muted-foreground [overflow-wrap:anywhere]">
-                        {resource.description}
+              <p className="flex items-center gap-2 text-sm font-semibold"><Video className="size-4 shrink-0" /> Learning videos</p>
+              {step.resources.map((resource) => {
+                const thumbnailUrl = resource.type === "youtube" ? youtubeThumbnailUrl(resource.url) : null;
+                return (
+                  <a
+                    key={resource.id ?? resource.url}
+                    href={resource.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="group/resource flex min-w-0 items-start gap-3 rounded-lg border-2 border-border bg-muted/30 p-3 text-sm transition-colors hover:border-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring"
+                  >
+                    {thumbnailUrl && (
+                      <span className="block aspect-video w-28 shrink-0 overflow-hidden rounded-md border border-foreground/30 bg-muted sm:w-40">
+                        <Image src={thumbnailUrl} alt="" width={160} height={90} sizes="(max-width: 640px) 112px, 160px" className="size-full object-cover transition-transform duration-200 group-hover/resource:scale-105 motion-reduce:transition-none" />
                       </span>
                     )}
-                  </span>
-                  <ExternalLink className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-                </a>
-              ))}
+                    <span className="min-w-0 flex-1">
+                      <span className="block break-words font-medium group-hover/resource:underline [overflow-wrap:anywhere]">{resource.title}</span>
+                      {resource.description && <span className="mt-1 block break-words text-xs leading-5 text-muted-foreground [overflow-wrap:anywhere]">{resource.description}</span>}
+                    </span>
+                    <ExternalLink className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+                  </a>
+                );
+              })}
             </div>
           )}
         </div>
       </div>
-    </article>
+    </motion.article>
   );
 }
