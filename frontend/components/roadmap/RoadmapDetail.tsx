@@ -115,7 +115,8 @@ export function RoadmapDetail() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [streamError, setStreamError] = useState("");
-  const [workerProgress, setWorkerProgress] = useState<WorkerWorkflowProgress | null>(null);
+  const [workerProgress, setWorkerProgress] =
+    useState<WorkerWorkflowProgress | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
@@ -301,7 +302,7 @@ export function RoadmapDetail() {
   if (loading) {
     return (
       <div
-        className="mx-auto w-full max-w-5xl space-y-6"
+        className="mx-auto w-full max-w-7xl space-y-6"
         aria-label="Loading learning roadmap"
       >
         <Skeleton className="h-10 w-40" />
@@ -312,13 +313,21 @@ export function RoadmapDetail() {
             <Skeleton className="h-16 w-full" />
           </CardHeader>
           <CardContent className="grid gap-3 sm:grid-cols-3">
-            {[0, 1, 2].map((item) => <Skeleton key={item} className="h-20 w-full" />)}
+            {[0, 1, 2].map((item) => (
+              <Skeleton key={item} className="h-20 w-full" />
+            ))}
           </CardContent>
         </Card>
         {[0, 1].map((item) => (
           <Card key={item} className="overflow-hidden border-2">
-            <CardHeader className="gap-3"><Skeleton className="h-8 w-2/3" /><Skeleton className="h-12 w-full" /></CardHeader>
-            <CardContent className="grid gap-3 md:grid-cols-2"><Skeleton className="h-32 w-full" /><Skeleton className="h-32 w-full" /></CardContent>
+            <CardHeader className="gap-3">
+              <Skeleton className="h-8 w-2/3" />
+              <Skeleton className="h-12 w-full" />
+            </CardHeader>
+            <CardContent className="grid gap-3 md:grid-cols-2">
+              <Skeleton className="h-32 w-full" />
+              <Skeleton className="h-32 w-full" />
+            </CardContent>
           </Card>
         ))}
       </div>
@@ -327,7 +336,7 @@ export function RoadmapDetail() {
 
   if (loadError || !roadmap) {
     return (
-      <div className="mx-auto w-full max-w-4xl space-y-5">
+      <div className="mx-auto w-full max-w-7xl space-y-5">
         <Button variant="ghost" render={<Link href="/roadmaps" />}>
           <ArrowLeft /> All roadmaps
         </Button>
@@ -351,11 +360,11 @@ export function RoadmapDetail() {
   if (roadmap.generationStatus !== "completed") {
     const failed = roadmap.generationStatus === "failed";
     return (
-      <div className="mx-auto w-full max-w-4xl space-y-6">
+      <div className="mx-auto w-full max-w-7xl space-y-6">
         <Button variant="ghost" render={<Link href="/roadmaps" />}>
           <ArrowLeft /> All roadmaps
         </Button>
-        <Card className="overflow-hidden border-foreground shadow-[var(--shadow-offset)]">
+        <Card className="min-w-0 border-2 border-foreground shadow-[var(--shadow-offset)]">
           <CardHeader className="gap-4 border-b bg-muted/30 sm:flex-row sm:items-start sm:justify-between">
             <div className="min-w-0 space-y-2">
               <Badge variant={failed ? "destructive" : "secondary"}>
@@ -364,7 +373,7 @@ export function RoadmapDetail() {
               <CardTitle className="break-words text-2xl">
                 {roadmap.title}
               </CardTitle>
-              <CardDescription className="leading-6">
+              <CardDescription className="max-w-full whitespace-normal break-words leading-6 [overflow-wrap:anywhere]">
                 {failed
                   ? "The roadmap could not be completed."
                   : "Your interview evidence is being turned into a practical career plan."}
@@ -389,13 +398,26 @@ export function RoadmapDetail() {
             ) : (
               <WorkerWorkflowProgressView
                 progress={workerProgress}
-                status={roadmap.generationStatus === "queued" ? "queued" : "processing"}
+                status={
+                  roadmap.generationStatus === "queued"
+                    ? "queued"
+                    : "processing"
+                }
                 title="Your roadmap is taking shape."
                 queuedMessage="The worker will build your plan from the interview evidence, then search for learning videos."
                 fallbackStages={[
-                  { id: "generate_plan", label: "Build a personalized learning plan" },
-                  { id: "find_resources", label: "Find relevant learning videos" },
-                  { id: "prepare_result", label: "Save the roadmap and resources" },
+                  {
+                    id: "generate_plan",
+                    label: "Build a personalized learning plan",
+                  },
+                  {
+                    id: "find_resources",
+                    label: "Find relevant learning videos",
+                  },
+                  {
+                    id: "prepare_result",
+                    label: "Save the roadmap and resources",
+                  },
                 ]}
               />
             )}
@@ -422,14 +444,15 @@ export function RoadmapDetail() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-5xl space-y-6">
+    <div className="mx-auto w-full max-w-7xl space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Button variant="ghost" render={<Link href="/roadmaps" />}>
           <ArrowLeft /> All roadmaps
         </Button>
         <Button
-          variant="ghost"
-          className="text-muted-foreground hover:text-destructive"
+          // variant="ghost"
+          variant="outline"
+          className="border-2 border-foreground text-muted-foreground shadow-[2px_2px_0_var(--foreground)] hover:border-destructive hover:bg-destructive/10 hover:text-destructive active:translate-x-0.5 active:translate-y-0.5 active:shadow-none"
           onClick={() => setDeleteDialogOpen(true)}
           disabled={deleting}
         >
@@ -444,63 +467,123 @@ export function RoadmapDetail() {
         transition={{ duration: reduceMotion ? 0 : 0.35 }}
         aria-label="Roadmap overview"
       >
-        <Card className="min-w-0 overflow-hidden border-2 border-foreground shadow-[var(--shadow-offset)]">
-          <CardHeader className="relative gap-5 overflow-hidden border-b-2 border-foreground bg-[#F7F6F0] p-5 text-[#171717] dark:bg-[#242424] dark:text-[#f7f6f0] sm:p-8">
-            <div aria-hidden="true" className="absolute -right-10 -top-12 size-40 rounded-full border-[18px] border-[#C7B5FF]/60 sm:size-56" />
+        <Card className="min-w-0 overflow-hidden border-2 border-foreground bg-[#D4FA52] text-[#171717] shadow-[5px_5px_0_#171717] sm:shadow-[6px_6px_0_#171717]">
+          <CardHeader className="relative gap-5 bg-[#D4FA52] p-5 text-[#171717] sm:p-7 lg:p-9">
+            <div
+              aria-hidden="true"
+              className="absolute -right-10 -top-12 size-40 rounded-full border-[18px] border-[#C7B5FF]/60 sm:size-56"
+            />
             <div className="relative z-[1] flex flex-wrap items-center gap-2">
-              <Badge className="border-2 border-foreground bg-[#D4FA52] text-[#171717] hover:bg-[#D4FA52]">
+              <Badge className="border-2 border-foreground bg-[#F7F6F0] text-[#171717] shadow-[2px_2px_0_#171717] hover:bg-white">
                 <Map className="mr-1 size-3" /> Personalized roadmap
               </Badge>
-              <Badge variant={roadmap.status === "completed" ? "success" : "outline"}>
+              <Badge
+                variant={roadmap.status === "completed" ? "success" : "outline"}
+                className="border-2 border-foreground bg-[#C7B5FF] text-[#171717] shadow-[2px_2px_0_#171717] hover:bg-[#C7B5FF]"
+              >
                 {statusText(roadmap.status)}
               </Badge>
             </div>
-            <div className="relative z-[1] min-w-0">
-              <p className="mb-2 flex items-center gap-2 font-mono text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">
-                <Sparkles className="size-4 text-primary" /> Your learning journey
-              </p>
-              <CardTitle className="max-w-4xl break-words text-3xl leading-[1.05] tracking-tight sm:text-4xl lg:text-5xl">
-                {roadmap.title}
-              </CardTitle>
-              {roadmap.summary && (
-                <CardDescription className="mt-4 max-w-3xl break-words text-base leading-7 sm:text-lg">
-                  {roadmap.summary}
-                </CardDescription>
-              )}
+            <div className="relative z-[1] grid min-w-0 gap-5 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center">
+              <div className="min-w-0">
+                <p className="mb-2 flex items-center gap-2 font-mono text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">
+                  <Sparkles className="size-4 text-primary" /> Your learning
+                  journey
+                </p>
+                <CardTitle className="max-w-full break-words text-[clamp(1.75rem,4vw,3rem)] leading-[1.15] tracking-tight">
+                  {roadmap.title}
+                </CardTitle>
+                {roadmap.summary && (
+                  <CardDescription className="mt-4 max-w-full whitespace-normal break-words text-base leading-7 text-[#171717]/80 [overflow-wrap:anywhere] sm:text-lg">
+                    {roadmap.summary}
+                  </CardDescription>
+                )}
+              </div>
+              <div
+                aria-hidden="true"
+                className="hidden size-24 shrink-0 place-items-center rounded-2xl border-2 border-foreground bg-[#C7B5FF] shadow-[4px_4px_0_#171717] lg:grid xl:size-28"
+              >
+                <Map className="size-12 xl:size-14" />
+              </div>
             </div>
-            <div className="relative z-[1] grid min-w-0 gap-3 sm:grid-cols-3">
-              <OverviewMetric accent="bg-[#D4FA52]" icon={<Map className="size-4" />} label="Plan length">
-                {roadmap.targetDurationWeeks ? `${roadmap.targetDurationWeeks} weeks` : "Flexible"}
+            <div className="relative z-[1] grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+              <OverviewMetric
+                accent="bg-[#F7F6F0]"
+                icon={<Map className="size-4" />}
+                label="Plan length"
+              >
+                {roadmap.targetDurationWeeks
+                  ? `${roadmap.targetDurationWeeks} weeks`
+                  : "Flexible"}
               </OverviewMetric>
-              <OverviewMetric accent="bg-[#C7B5FF]" icon={<Clock3 className="size-4" />} label="Weekly commitment">
-                {roadmap.weeklyCommitmentMins ? formatMinutes(roadmap.weeklyCommitmentMins) : "Set your pace"}
+              <OverviewMetric
+                accent="bg-[#C7B5FF]"
+                icon={<Clock3 className="size-4" />}
+                label="Weekly commitment"
+              >
+                {roadmap.weeklyCommitmentMins
+                  ? formatMinutes(roadmap.weeklyCommitmentMins)
+                  : "Set your pace"}
               </OverviewMetric>
-              <div className="min-w-0 rounded-xl border-2 border-foreground bg-[#FFAD85] p-3 text-[#171717] shadow-[3px_3px_0_#171717] sm:p-4">
+              <div className="min-w-0 rounded-xl border-2 border-foreground bg-[#F7F6F0] p-3 text-[#171717] shadow-[3px_3px_0_#171717] sm:col-span-2 sm:p-4 xl:col-span-1">
                 <div className="flex items-center justify-between gap-2">
-                  <p className="text-xs font-semibold uppercase tracking-wide">Your progress</p>
-                  <span className="font-mono text-sm font-bold tabular-nums">{progressPercent}%</span>
+                  <p className="text-xs font-semibold uppercase tracking-wide">
+                    Your progress
+                  </p>
+                  <span className="font-mono text-sm font-bold tabular-nums">
+                    {progressPercent}%
+                  </span>
                 </div>
                 <p className="mt-1 break-words font-semibold tabular-nums">
                   {counts?.completed ?? 0} of {counts?.steps ?? 0} steps
                 </p>
-                <div role="progressbar" aria-label="Roadmap completion" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progressPercent} className="mt-3 h-3 overflow-hidden rounded-full border-2 border-foreground bg-[#F7F6F0]">
-                  <div className="h-full bg-[#171717] transition-[width] duration-300 ease-out motion-reduce:transition-none" style={{ width: `${progressPercent}%` }} />
+                <div
+                  role="progressbar"
+                  aria-label="Roadmap completion"
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={progressPercent}
+                  className="mt-3 h-4 overflow-hidden rounded-md border-2 border-foreground bg-[#242424]/15"
+                >
+                  <div
+                    className="h-full bg-[#D4FA52] transition-[width] duration-300 ease-out motion-reduce:transition-none"
+                    style={{ width: `${progressPercent}%` }}
+                  />
                 </div>
               </div>
             </div>
           </CardHeader>
         </Card>
       </motion.section>
-      {roadmap.goals.map((goal, index) => (
-        <GoalCard
-          key={goal.id}
-          goal={goal}
-          index={index}
-          updatingIds={updatingIds}
-          reduceMotion={!!reduceMotion}
-          onProgress={(item, status) => void setProgress("step", item, status)}
-        />
-      ))}
+      {roadmap.goals.length > 0 && (
+        <section className="min-w-0 space-y-4" aria-label="Learning milestones">
+          <div className="flex flex-wrap items-end justify-between gap-2">
+            <div>
+              <p className="font-mono text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">
+                The plan
+              </p>
+              <h2 className="mt-1 text-2xl font-bold tracking-tight sm:text-3xl">
+                Learning milestones
+              </h2>
+            </div>
+          </div>
+          <div className="grid min-w-0 grid-cols-1 gap-5">
+            {roadmap.goals.map((goal, index) => (
+              <div key={goal.id} className="min-w-0">
+                <GoalCard
+                  goal={goal}
+                  index={index}
+                  updatingIds={updatingIds}
+                  reduceMotion={!!reduceMotion}
+                  onProgress={(item, status) =>
+                    void setProgress("step", item, status)
+                  }
+                />
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       {roadmap.goals.length === 0 && (
         <Card>
@@ -529,7 +612,9 @@ export function RoadmapDetail() {
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel disabled={deleting}>Keep roadmap</AlertDialogCancel>
+            <AlertDialogCancel disabled={deleting}>
+              Keep roadmap
+            </AlertDialogCancel>
             <AlertDialogAction
               onClick={(event) => {
                 event.preventDefault();
@@ -548,11 +633,27 @@ export function RoadmapDetail() {
   );
 }
 
-function OverviewMetric({ accent, icon, label, children }: { accent: string; icon: React.ReactNode; label: string; children: React.ReactNode }) {
+function OverviewMetric({
+  accent,
+  icon,
+  label,
+  children,
+}: {
+  accent: string;
+  icon: React.ReactNode;
+  label: string;
+  children: React.ReactNode;
+}) {
   return (
-    <div className={`min-w-0 rounded-xl border-2 border-foreground p-3 text-[#171717] shadow-[3px_3px_0_#171717] sm:p-4 ${accent}`}>
-      <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide">{icon} {label}</p>
-      <p className="mt-2 break-words font-mono text-lg font-bold sm:text-xl">{children}</p>
+    <div
+      className={`min-w-0 rounded-xl border-2 border-foreground p-3 text-[#171717] shadow-[3px_3px_0_#171717] sm:p-4 ${accent}`}
+    >
+      <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide">
+        {icon} {label}
+      </p>
+      <p className="mt-2 break-words font-mono text-lg font-bold sm:text-xl">
+        {children}
+      </p>
     </div>
   );
 }
@@ -564,54 +665,44 @@ function GoalCard({ goal, index, updatingIds, reduceMotion, onProgress }: {
   reduceMotion: boolean;
   onProgress: (step: RoadmapStep, status: RoadmapProgressStatus) => void;
 }) {
-  const accent = index % 3 === 0 ? "bg-[#D4FA52]" : index % 3 === 1 ? "bg-[#C7B5FF]" : "bg-[#FFAD85]";
+  const accent = index % 3 === 0 ? "bg-[#C7B5FF]" : index % 3 === 1 ? "bg-[#FFAD85]" : "bg-[#D4FA52]";
   const completeSteps = goal.steps.filter((step) => step.status === "completed").length;
 
   return (
-    <motion.section
-      layout
-      initial={reduceMotion ? false : { opacity: 0, y: 12 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: reduceMotion ? 0 : 0.28, delay: reduceMotion ? 0 : Math.min(index * 0.05, 0.2) }}
-      className="min-w-0"
-      aria-labelledby={`goal-${goal.id}-title`}
-    >
-      <Card className="min-w-0 overflow-hidden border-2 border-foreground shadow-[var(--shadow-offset-sm)]">
-        <div className="grid min-w-0 md:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]">
-          <div className={`min-w-0 border-b-2 border-foreground p-5 text-[#171717] sm:p-6 md:border-b-0 md:border-r-2 ${accent}`}>
-            <div className="flex items-start justify-between gap-3">
-              <span className="font-mono text-4xl font-bold tracking-tight sm:text-5xl" aria-hidden="true">{String(index + 1).padStart(2, "0")}</span>
-              <Badge className={priorityClass(goal.priority)}>{goal.priority} priority</Badge>
-            </div>
-            <p className="mt-4 font-mono text-xs font-semibold uppercase tracking-[0.16em]">Learning milestone</p>
-            <CardTitle id={`goal-${goal.id}-title`} className="mt-2 break-words text-2xl leading-tight tracking-tight">{goal.title}</CardTitle>
-            <CardDescription className="mt-3 break-words leading-6 text-[#171717]/80 dark:text-[#171717]/80">{goal.rationale}</CardDescription>
-            <div className="mt-5 flex flex-wrap items-center gap-2">
-              <Badge variant="outline" className="border-foreground bg-[#F7F6F0] text-[#171717]">{goal.skill}</Badge>
-              <Badge variant={goal.status === "completed" ? "success" : "secondary"} className="border-foreground">{completeSteps}/{goal.steps.length} steps</Badge>
-            </div>
-            {goal.evidence && (
-              <div className="mt-5 min-w-0 border-t border-[#171717]/30 pt-4">
-                <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-wide"><Target className="size-4 shrink-0" /> Why this is in your plan</p>
-                <p className="mt-2 break-words text-sm leading-6">{goal.evidence}</p>
+    <motion.section layout initial={reduceMotion ? false : { opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: reduceMotion ? 0 : 0.28, delay: reduceMotion ? 0 : Math.min(index * 0.05, 0.2) }} className="min-w-0" aria-labelledby={`goal-${goal.id}-title`}>
+      <Card className="min-w-0 border-2 border-foreground shadow-[4px_4px_0_var(--foreground)]">
+        <header className={`min-w-0 rounded-t-[inherit] border-b-2 border-foreground p-4 text-[#171717] sm:p-6 ${accent}`}>
+          <div className="grid min-w-0 gap-3 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:items-start">
+            <span className="grid size-14 shrink-0 place-items-center rounded-lg border-2 border-[#171717] bg-[#171717] font-mono text-2xl font-bold text-[#F7F6F0] shadow-[3px_3px_0_#F7F6F0] sm:size-16 sm:text-3xl" aria-label={`Goal ${index + 1}`}>{String(index + 1).padStart(2, "0")}</span>
+            <div className="min-w-0">
+              <p className="font-mono text-[0.65rem] font-bold uppercase tracking-[0.16em]">Learning milestone</p>
+              <CardTitle id={`goal-${goal.id}-title`} className="mt-1 max-w-full break-words text-xl leading-tight tracking-tight [overflow-wrap:anywhere] sm:text-2xl lg:text-3xl">{goal.title}</CardTitle>
+              <div className="mt-3 flex min-w-0 flex-wrap items-center gap-2">
+                <Badge className={priorityClass(goal.priority)}>{goal.priority} priority</Badge>
+                <Badge variant="outline" className="max-w-full whitespace-normal break-words border-foreground bg-[#F7F6F0] text-[#171717] [overflow-wrap:anywhere]">{goal.skill}</Badge>
               </div>
-            )}
+            </div>
+            <Badge variant={goal.status === "completed" ? "success" : "secondary"} className="w-fit shrink-0 border-foreground sm:justify-self-end">{completeSteps}/{goal.steps.length} steps complete</Badge>
           </div>
-          <div className="min-w-0 space-y-3 p-4 sm:p-6">
-            <div className="flex items-center gap-2 border-b pb-3">
-              <span className="grid size-9 place-items-center rounded-lg border-2 border-foreground bg-secondary"><Check className="size-4" /></span>
-              <div><h3 className="font-semibold">Your steps</h3><p className="text-xs text-muted-foreground">Work through each item at your pace.</p></div>
+          <p className="mt-4 max-w-full whitespace-normal break-words text-sm leading-6 text-[#171717]/85 [overflow-wrap:anywhere] sm:text-base">{goal.rationale}</p>
+        </header>
+
+        <div className="min-w-0 space-y-5 p-4 sm:p-5 lg:p-6">
+          {goal.evidence && (
+            <aside className="min-w-0 rounded-xl border-2 border-border bg-muted/40 p-4 sm:p-5">
+              <p className="flex items-center gap-2 text-sm font-bold"><Target className="size-4 shrink-0 text-primary" /> Why this is in your plan</p>
+              <p className="mt-3 max-w-full whitespace-normal break-words text-sm leading-6 text-muted-foreground [overflow-wrap:anywhere]">{goal.evidence}</p>
+            </aside>
+          )}
+          <section className="min-w-0 space-y-3" aria-label={`Steps for ${goal.title}`}>
+            <div className="flex min-w-0 items-center gap-2 border-b pb-3">
+              <span className="grid size-9 shrink-0 place-items-center rounded-lg border-2 border-foreground bg-secondary"><Check className="size-4" /></span>
+              <div className="min-w-0"><h3 className="font-semibold">Your steps</h3><p className="text-sm text-muted-foreground">Work through each item at your pace.</p></div>
             </div>
             {goal.steps.map((step) => (
-              <StepCard
-                key={step.id}
-                step={step}
-                updating={updatingIds.has(step.id)}
-                reduceMotion={reduceMotion}
-                onToggle={() => onProgress(step, step.status === "completed" ? "not_started" : "completed")}
-              />
+              <StepCard key={step.id} step={step} updating={updatingIds.has(step.id)} reduceMotion={reduceMotion} onToggle={() => onProgress(step, step.status === "completed" ? "not_started" : "completed")} />
             ))}
-          </div>
+          </section>
         </div>
       </Card>
     </motion.section>
@@ -624,87 +715,61 @@ function StepCard({ step, updating, reduceMotion, onToggle }: {
   onToggle: () => void;
 }) {
   const done = step.status === "completed";
+  const hasDocumentation = !!step.documentationTopics?.length;
+  const hasVideos = !!step.resources?.length;
+
   return (
-    <motion.article
-      layout
-      whileTap={reduceMotion ? undefined : { scale: 0.995 }}
-      transition={{ duration: reduceMotion ? 0 : 0.18 }}
-      className={`min-w-0 rounded-xl border-2 p-4 transition-colors duration-200 ${done ? "border-foreground bg-primary/[0.09]" : "border-border bg-card hover:border-foreground/70"}`}
-    >
+    <motion.article layout whileTap={reduceMotion ? undefined : { scale: 0.995 }} transition={{ duration: reduceMotion ? 0 : 0.18 }} className={`@container/step min-w-0 rounded-xl border-2 p-4 transition-colors duration-200 sm:p-5 ${done ? "border-foreground bg-primary/[0.09]" : "border-border bg-card hover:border-foreground/70"}`}>
       <div className="flex min-w-0 items-start gap-3">
-        <button
-          type="button"
-          role="checkbox"
-          aria-checked={done}
-          aria-label={`${done ? "Mark incomplete" : "Mark complete"}: ${step.title}`}
-          disabled={updating}
-          onClick={onToggle}
-          className={`mt-0.5 inline-flex size-6 shrink-0 items-center justify-center rounded-md border-2 transition-colors focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring disabled:opacity-50 ${done ? "border-foreground bg-[#D4FA52] text-[#171717]" : "border-muted-foreground/50 bg-background hover:border-foreground"}`}
-        >
-          {updating ? <LoaderCircle className="size-3.5 animate-spin" /> : done ? (
-            <motion.span key="checked" initial={reduceMotion ? false : { scale: 0.45, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ duration: reduceMotion ? 0 : 0.18 }}>
-              <Check className="size-4" />
-            </motion.span>
-          ) : null}
+        <button type="button" role="checkbox" aria-checked={done} aria-label={`${done ? "Mark incomplete" : "Mark complete"}: ${step.title}`} disabled={updating} onClick={onToggle} className={`mt-0.5 inline-flex size-8 shrink-0 items-center justify-center rounded-md border-2 transition-colors focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring disabled:opacity-50 ${done ? "border-foreground bg-[#D4FA52] text-[#171717]" : "border-muted-foreground/50 bg-background hover:border-foreground"}`}>
+          {updating ? <LoaderCircle className="size-4 animate-spin" /> : done ? <motion.span key="checked" initial={reduceMotion ? false : { scale: 0.45, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ duration: reduceMotion ? 0 : 0.18 }}><Check className="size-4" /></motion.span> : null}
         </button>
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
             <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <Badge variant="outline" className="capitalize">{step.type}</Badge>
-                {formatMinutes(step.estimatedMinutes) && (
-                  <span className="inline-flex items-center gap-1 font-mono text-xs text-muted-foreground">
-                    <Clock3 className="size-3.5" /> {formatMinutes(step.estimatedMinutes)}
-                  </span>
-                )}
+              <div className="flex min-w-0 flex-wrap items-center gap-2">
+                <Badge variant="outline" className="max-w-full whitespace-normal break-words capitalize [overflow-wrap:anywhere]">{step.type}</Badge>
+                {formatMinutes(step.estimatedMinutes) && <span className="inline-flex items-center gap-1 font-mono text-xs text-muted-foreground"><Clock3 className="size-3.5" /> {formatMinutes(step.estimatedMinutes)}</span>}
               </div>
-              <h4 className={`mt-2 break-words font-semibold leading-snug ${done ? "text-muted-foreground line-through decoration-foreground/50" : ""}`}>{step.title}</h4>
+              <h4 className={`mt-2 max-w-full whitespace-normal break-words font-semibold leading-snug [overflow-wrap:anywhere] ${done ? "text-muted-foreground line-through decoration-foreground/50" : ""}`}>{step.title}</h4>
             </div>
             {done && <CheckCircle2 className="mt-1 size-4 shrink-0 text-primary" aria-label="Completed" />}
           </div>
-          <p className="mt-2 break-words text-sm leading-6 text-muted-foreground">{step.description}</p>
+          <p className="mt-2 max-w-full whitespace-normal break-words text-sm leading-6 text-muted-foreground [overflow-wrap:anywhere]">{step.description}</p>
+        </div>
+      </div>
 
-          {!!step.documentationTopics?.length && (
-            <div className="mt-4 min-w-0 rounded-lg border-2 border-foreground bg-[#C7B5FF]/35 p-3 text-[#171717] dark:bg-[#C7B5FF]/25 dark:text-foreground">
-              <p className="flex items-center gap-2 text-sm font-semibold">
-                <BookOpenText className="size-4 shrink-0" /> Documentation topics to read
-              </p>
+      {(hasDocumentation || hasVideos) && (
+        <div className={`mt-4 grid min-w-0 grid-cols-1 items-start gap-3 ${hasDocumentation && hasVideos ? "@lg/step:grid-cols-[minmax(0,0.35fr)_minmax(0,0.65fr)]" : ""}`}>
+          {hasDocumentation && (
+            <div className="min-w-0 rounded-lg border-2 border-foreground bg-[#C7B5FF]/35 p-3 text-[#171717] dark:bg-[#C7B5FF]/25 dark:text-foreground sm:p-4">
+              <p className="flex items-center gap-2 text-sm font-semibold"><BookOpenText className="size-4 shrink-0" /> Documentation topics to read</p>
               <ul className="mt-2 space-y-1.5 pl-5 text-sm leading-6 marker:text-foreground">
-                {step.documentationTopics.map((topic) => <li key={topic} className="break-words [overflow-wrap:anywhere]">{topic}</li>)}
+                {step.documentationTopics!.map((topic) => <li key={topic} className="max-w-full whitespace-normal break-words [overflow-wrap:anywhere]">{topic}</li>)}
               </ul>
             </div>
           )}
-
-          {!!step.resources?.length && (
-            <div className="mt-4 min-w-0 space-y-2">
+          {hasVideos && (
+            <div className="@container/videos min-w-0 space-y-2">
               <p className="flex items-center gap-2 text-sm font-semibold"><Video className="size-4 shrink-0" /> Learning videos</p>
-              {step.resources.map((resource) => {
-                const thumbnailUrl = resource.type === "youtube" ? youtubeThumbnailUrl(resource.url) : null;
-                return (
-                  <a
-                    key={resource.id ?? resource.url}
-                    href={resource.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="group/resource flex min-w-0 items-start gap-3 rounded-lg border-2 border-border bg-muted/30 p-3 text-sm transition-colors hover:border-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring"
-                  >
-                    {thumbnailUrl && (
-                      <span className="block aspect-video w-28 shrink-0 overflow-hidden rounded-md border border-foreground/30 bg-muted sm:w-40">
-                        <Image src={thumbnailUrl} alt="" width={160} height={90} sizes="(max-width: 640px) 112px, 160px" className="size-full object-cover transition-transform duration-200 group-hover/resource:scale-105 motion-reduce:transition-none" />
+              <div className="grid min-w-0 grid-cols-1 items-stretch gap-2 @2xl/videos:grid-cols-2 @2xl/videos:auto-rows-fr">
+                {step.resources!.map((resource) => {
+                  const thumbnailUrl = resource.type === "youtube" ? youtubeThumbnailUrl(resource.url) : null;
+                  return (
+                    <a key={resource.id ?? resource.url} href={resource.url} target="_blank" rel="noopener noreferrer" className="group/resource @container/video grid h-full min-w-0 grid-cols-1 items-start gap-2 rounded-lg border-2 border-border bg-muted/30 p-2.5 text-sm transition-colors hover:border-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring @md/video:grid-cols-[minmax(0,0.4fr)_minmax(0,0.6fr)]">
+                      {thumbnailUrl && <span className="block aspect-video w-full min-w-0 overflow-hidden rounded-md border border-foreground/30 bg-muted"><Image src={thumbnailUrl} alt="" width={160} height={90} sizes="(max-width: 640px) 100vw, 160px" className="size-full object-cover transition-transform duration-200 group-hover/resource:scale-105 motion-reduce:transition-none" /></span>}
+                      <span className="flex min-w-0 items-start gap-2">
+                        <span className="min-w-0 flex-1 whitespace-normal break-words [overflow-wrap:anywhere]"><span className="block font-medium group-hover/resource:underline">{resource.title}</span>{resource.description && <span className="mt-1 block text-xs leading-5 text-muted-foreground">{resource.description}</span>}</span>
+                        <ExternalLink className="mt-0.5 size-4 shrink-0 text-muted-foreground transition-transform group-hover/resource:-translate-y-0.5 group-hover/resource:translate-x-0.5 motion-reduce:transition-none" />
                       </span>
-                    )}
-                    <span className="min-w-0 flex-1">
-                      <span className="block break-words font-medium group-hover/resource:underline [overflow-wrap:anywhere]">{resource.title}</span>
-                      {resource.description && <span className="mt-1 block break-words text-xs leading-5 text-muted-foreground [overflow-wrap:anywhere]">{resource.description}</span>}
-                    </span>
-                    <ExternalLink className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-                  </a>
-                );
-              })}
+                    </a>
+                  );
+                })}
+              </div>
             </div>
           )}
         </div>
-      </div>
+      )}
     </motion.article>
   );
 }
