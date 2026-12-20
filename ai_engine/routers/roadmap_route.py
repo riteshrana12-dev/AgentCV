@@ -130,6 +130,7 @@ def get_roadmap_generation_job_status(job_id: str, request: Request):
             detail="Unauthorized roadmap status request.",
         )
 
+    logger.info("Roadmap worker status requested | job_id=%s", job_id)
     try:
         job = Job.fetch(job_id, connection=redis_conn)
         if job.origin != queue_roadmap_generation.name:
@@ -138,16 +139,6 @@ def get_roadmap_generation_job_status(job_id: str, request: Request):
                 detail="The roadmap generation job was not found.",
             )
         raw_status = job.get_status(refresh=True)
-        job_status = getattr(raw_status, "value", str(raw_status))
-        return {
-            "status": job_status,
-            "progress": job.meta.get("roadmap_progress"),
-            "message": (
-                "Roadmap generation failed. Check the AI worker logs and try again."
-                if job_status in {"failed", "stopped", "canceled"}
-                else None
-            ),
-        }
     except NoSuchJobError:
         logger.info("Roadmap generation job is no longer in Redis | job_id=%s", job_id)
         return {"status": "missing", "progress": None}
@@ -165,3 +156,29 @@ def get_roadmap_generation_job_status(job_id: str, request: Request):
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Could not read roadmap generation status.",
         ) from error
+
+    job_status = getattr(raw_status, "value", str(raw_status))
+    try:
+        progress = job.meta.get("roadmap_progress")
+        if not isinstance(progress, dict):
+            progress = None
+    except Exception:
+        # A metadata read should not make the primary RQ status unavailable.
+        logger.exception("Could not read roadmap progress metadata | job_id=%s", job_id)
+        progress = None
+
+    logger.info(
+        "Roadmap worker status read | job_id=%s | status=%s | progress_available=%s",
+        job_id,
+        job_status,
+        progress is not None,
+    )
+    return {
+        "status": job_status,
+        "progress": progress,
+        "message": (
+            "Roadmap generation failed. Check the AI worker logs and try again."
+            if job_status in {"failed", "stopped", "canceled"}
+            else None
+        ),
+    }
