@@ -250,7 +250,7 @@ export function RoadmapDashboard() {
                         <div className="min-w-0">
                           <CardTitle className="break-words text-xl leading-tight tracking-tight transition-colors group-hover:text-primary sm:text-2xl">{roadmap.title}</CardTitle>
                           {roadmap.summary && (
-                            <CardDescription className="mt-2 line-clamp-3 break-words leading-6">{roadmap.summary}</CardDescription>
+                            <CardDescription className="mt-2 whitespace-normal break-words leading-6 [overflow-wrap:anywhere]">{roadmap.summary}</CardDescription>
                           )}
                         </div>
                       </CardHeader>
