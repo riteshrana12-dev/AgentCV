@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { useParams, useRouter } from "next/navigation";
@@ -117,6 +117,8 @@ export function RoadmapDetail() {
   const [streamError, setStreamError] = useState("");
   const [workerProgress, setWorkerProgress] =
     useState<WorkerWorkflowProgress | null>(null);
+  const [showCompletionProgress, setShowCompletionProgress] = useState(false);
+  const completionProgressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
@@ -216,6 +218,15 @@ export function RoadmapDetail() {
                 } & Partial<LearningRoadmap>;
                 const nextRoadmap = event.roadmap ?? event;
                 setWorkerProgress(event.progress ?? null);
+                if (nextRoadmap.generationStatus === "completed") {
+                  setShowCompletionProgress(true);
+                  if (completionProgressTimer.current)
+                    clearTimeout(completionProgressTimer.current);
+                  completionProgressTimer.current = setTimeout(() => {
+                    setShowCompletionProgress(false);
+                    completionProgressTimer.current = null;
+                  }, 900);
+                }
                 setRoadmap((current) =>
                   current
                     ? { ...current, ...nextRoadmap }
@@ -250,6 +261,11 @@ export function RoadmapDetail() {
       controller.abort();
     };
   }, [generationStatus, roadmapId]);
+
+  useEffect(() => () => {
+    if (completionProgressTimer.current)
+      clearTimeout(completionProgressTimer.current);
+  }, []);
 
   const counts = useMemo(
     () => (roadmap ? roadmapCounts(roadmap) : null),
@@ -379,12 +395,6 @@ export function RoadmapDetail() {
                   : "Your interview evidence is being turned into a practical career plan."}
               </CardDescription>
             </div>
-            {!failed && (
-              <LoaderCircle
-                className="size-6 shrink-0 animate-spin text-primary"
-                aria-label="Roadmap is generating"
-              />
-            )}
           </CardHeader>
           <CardContent className="space-y-4 p-5 sm:p-7">
             {failed ? (
@@ -446,6 +456,15 @@ export function RoadmapDetail() {
 
   return (
     <div className="mx-auto w-full max-w-7xl space-y-6">
+      {showCompletionProgress && (
+        <WorkerWorkflowProgressView
+          progress={workerProgress}
+          status="completed"
+          title="Your roadmap is ready."
+          queuedMessage="The roadmap and learning resources are ready."
+          showIndeterminateProgress
+        />
+      )}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Button variant="ghost" render={<Link href="/roadmaps" />}>
           <ArrowLeft /> All roadmaps
