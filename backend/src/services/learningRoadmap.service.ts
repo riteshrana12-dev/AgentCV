@@ -133,15 +133,8 @@ export async function generateLearningRoadmap(
     });
     return { roadmap: queuedRoadmap, created: true };
   } catch (error) {
-    await client.learningRoadmap.update({
-      where: { id: roadmap.id },
-      data: {
-        generationStatus: "failed",
-        generationError:
-          error instanceof Error
-            ? error.message.slice(0, 2000)
-            : "Roadmap generation failed.",
-      },
+    await client.learningRoadmap.deleteMany({
+      where: { id: roadmap.id, userId },
     });
     throw error;
   }
@@ -179,13 +172,8 @@ export async function receiveRoadmapGenerationCallback(
   )
     throw new Error("INVALID_ROADMAP_CALLBACK");
   if (result.data.status === "failed") {
-    await client.learningRoadmap.updateMany({
-      where: { id: roadmapId },
-      data: {
-        generationStatus: "failed",
-        generationError:
-          result.data.errorMessage ?? "Roadmap generation failed.",
-      },
+    await client.learningRoadmap.deleteMany({
+      where: { id: roadmapId, generationStatus: { in: ["queued", "processing"] } },
     });
     return;
   }
@@ -265,20 +253,15 @@ export async function getLearningRoadmap(userId: string, roadmapId: string) {
   });
 }
 
-export async function markRoadmapGenerationFailed(
+export async function removeFailedRoadmap(
   userId: string,
   roadmapId: string,
-  message: string,
 ) {
-  await client.learningRoadmap.updateMany({
+  return client.learningRoadmap.deleteMany({
     where: {
       id: roadmapId,
       userId,
       generationStatus: { in: ["queued", "processing"] },
-    },
-    data: {
-      generationStatus: "failed",
-      generationError: message.slice(0, 2000),
     },
   });
 }
