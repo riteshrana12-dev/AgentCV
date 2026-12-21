@@ -112,7 +112,6 @@ def _attach_video_resources(
                 position=position,
                 skill=goal.skill,
                 step_title=step.title,
-                job_description=job_description,
             )
             steps_with_queries.append((step, query))
             if len(steps_with_queries) == 6:
@@ -177,32 +176,17 @@ def _contextualize_video_query(
     position: str,
     skill: str,
     step_title: str,
-    job_description: str,
 ) -> str:
-    """Add role/domain terms so broad skills don't match an unrelated field."""
-    role_context = " ".join((position, skill, step_title, job_description[:4000])).lower()
-    software_terms = (
-        "software", "developer", "frontend", "front-end",
-        "backend", "back-end", "full stack", "full-stack", "web", "react", "node.js",
-        "python", "javascript", "typescript", "api", "database", "devops", "cloud",
-        "data analyst", "data engineer", "machine learning", "ml engineer", "ai engineer",
-        "platform engineer", "qa engineer", "test engineer", "security engineer",
-        "site reliability", "quality assurance", "sre",
-    )
-    software_role = any(term in role_context for term in software_terms)
-
+    """Constrain broad learning topics to software and technology videos."""
     core_terms = [query, skill, step_title]
     if position.strip():
         core_terms.append(position)
-    if software_role:
-        domain = (
-            "software architecture and system design"
-            if re.search(r"\b(architecture|system design|distributed systems)\b", " ".join(core_terms), re.I)
-            else "software engineering"
-        )
-        core_terms.insert(0, domain)
-    elif any(term in role_context for term in ("civil engineer", "structural", "construction", "building design")):
-        core_terms.insert(0, "civil engineering")
+    domain = (
+        "software architecture and system design"
+        if re.search(r"\b(architecture|system design|distributed systems)\b", " ".join(core_terms), re.I)
+        else "software engineering technology"
+    )
+    core_terms.insert(0, domain)
 
     # Preserve phrase order while dropping repeated words from model-generated
     # queries and context, which makes the search focused instead of noisy.
