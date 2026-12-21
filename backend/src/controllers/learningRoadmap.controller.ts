@@ -6,7 +6,7 @@ import {
   generateLearningRoadmap,
   getLearningRoadmap,
   listLearningRoadmaps,
-  markRoadmapGenerationFailed,
+  removeFailedRoadmap,
   receiveRoadmapGenerationCallback,
   updateRoadmapProgress,
 } from "../services/learningRoadmap.service";
@@ -147,7 +147,8 @@ export async function streamRoadmap(
           roadmap: {
             id: roadmapId,
             generationStatus: "failed",
-            generationError: "This learning roadmap is no longer available.",
+            generationError:
+              "This generation attempt was not saved. Please try again from the interview evaluation.",
           },
           progress: null,
         });
@@ -177,14 +178,28 @@ export async function streamRoadmap(
               statusResponse.data?.status,
             )
           ) {
-            await markRoadmapGenerationFailed(
+            const failureMessage =
+              statusResponse.data?.message ||
+              (statusResponse.data?.status === "missing"
+                ? "The roadmap job is no longer available. Please generate it again."
+                : "The roadmap worker could not complete this plan. Please try again.");
+            const removed = await removeFailedRoadmap(
               req.userId!,
               roadmapId,
-              statusResponse.data?.message ||
-                (statusResponse.data?.status === "missing"
-                  ? "The roadmap job is no longer available. Please generate it again."
-                  : "The roadmap worker could not complete this plan. Please try again."),
             );
+            if (removed.count > 0) {
+              writeRoadmapEvent(res, {
+                roadmap: {
+                  id: roadmapId,
+                  generationStatus: "failed",
+                  generationError: failureMessage,
+                },
+                progress: null,
+              });
+              res.end();
+              stop();
+              return;
+            }
             roadmap = await getLearningRoadmap(req.userId!, roadmapId);
           }
         } catch (statusError) {
