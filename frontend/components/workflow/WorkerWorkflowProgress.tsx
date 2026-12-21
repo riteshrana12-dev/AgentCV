@@ -2,6 +2,7 @@
 
 import { motion, useReducedMotion } from "motion/react";
 import { Check, CircleAlert, LoaderCircle, Sparkles } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import type { WorkerWorkflowProgress as Progress } from "@/types/workerWorkflow";
 
 export function WorkerWorkflowProgress({
@@ -13,15 +14,41 @@ export function WorkerWorkflowProgress({
   showIndeterminateProgress = false,
 }: {
   progress: Progress | null;
-  status: "queued" | "processing" | "failed";
+  status: "queued" | "processing" | "completed" | "failed";
   queuedMessage: string;
   title?: string;
   fallbackStages?: { id: string; label: string }[];
   showIndeterminateProgress?: boolean;
 }) {
   const reduceMotion = useReducedMotion();
+  const [percentage, setPercentage] = useState(status === "completed" ? 100 : 0);
+  const displayedPercentage = status === "completed" ? 100 : percentage;
+  const progressStartedAt = useRef<number | null>(null);
   const stages = progress?.stages ?? fallbackStages.map((stage) => ({ ...stage, status: "pending" as const }));
-  const showProgressBar = showIndeterminateProgress && status === "processing" && !progress?.stages?.length;
+  const showProgressBar = showIndeterminateProgress && status !== "failed";
+  const hasLiveStages = Boolean(progress?.stages?.length);
+
+  useEffect(() => {
+    if (!showProgressBar) {
+      progressStartedAt.current = null;
+      return;
+    }
+    if (status === "completed") return;
+
+    progressStartedAt.current ??= Date.now();
+    const update = () => {
+      const elapsedMs = Date.now() - (progressStartedAt.current ?? Date.now());
+      const estimate = Math.min(95, Math.round(95 * (1 - Math.exp(-elapsedMs / 65_000))));
+      setPercentage((current) => Math.max(current, estimate));
+    };
+    update();
+    const interval = window.setInterval(update, 300);
+    return () => window.clearInterval(interval);
+  }, [showProgressBar, status]);
+
+  const visibleStages = status === "completed"
+    ? stages.map((stage) => ({ ...stage, status: "completed" as const }))
+    : stages;
   const heading = status === "failed"
     ? "This run needs attention"
     : status === "queued"
@@ -51,28 +78,38 @@ export function WorkerWorkflowProgress({
 
       {showProgressBar && (
         <div className="mt-6 space-y-2" aria-live="polite">
-          <div
-            role="progressbar"
-            aria-label="Roadmap generation in progress"
-            aria-valuetext="The worker is preparing the roadmap."
-            className="h-2 overflow-hidden rounded-full border border-foreground/30 bg-muted"
-          >
-            <motion.div
-              className="h-full w-1/3 rounded-full bg-primary"
-              initial={false}
-              animate={reduceMotion ? { x: "0%" } : { x: ["-100%", "300%"] }}
-              transition={reduceMotion ? { duration: 0 } : { duration: 1.5, ease: "linear", repeat: Infinity }}
-            />
+          <div className="flex items-center gap-3">
+            <div
+              role="progressbar"
+              aria-label="Roadmap generation progress"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={displayedPercentage}
+              aria-valuetext={`${displayedPercentage}% estimated progress${status === "completed" ? "; roadmap ready" : "; waiting for the roadmap result"}`}
+              className="h-2 min-w-0 flex-1 overflow-hidden rounded-full border border-foreground/30 bg-muted"
+            >
+              <motion.div
+                className="h-full rounded-full bg-primary"
+                initial={false}
+                animate={{ width: `${displayedPercentage}%` }}
+                transition={{ duration: reduceMotion ? 0 : 0.35, ease: "linear" }}
+              />
+            </div>
+            <span className="w-11 shrink-0 text-right font-mono text-sm font-bold tabular-nums" aria-hidden="true">
+              {displayedPercentage}%
+            </span>
           </div>
           <p className="text-sm text-muted-foreground">
-            The worker is building the plan and looking for learning videos. This page updates automatically when each stage reports progress.
+            {status === "completed"
+              ? "Your roadmap and learning resources are ready."
+              : "The worker is building the plan and looking for learning videos. This page updates automatically when the result is ready."}
           </p>
         </div>
       )}
 
-      {!showProgressBar && stages.length > 0 && (
+      {(!showProgressBar || hasLiveStages) && visibleStages.length > 0 && (
         <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {stages.map((stage, index) => (
+          {visibleStages.map((stage, index) => (
             <motion.div
               key={stage.id}
               initial={reduceMotion ? false : { opacity: 0, y: 8 }}
@@ -98,7 +135,7 @@ export function WorkerWorkflowProgress({
         </div>
       )}
       <p className="mt-4 text-xs text-muted-foreground">
-        These updates come from the background worker. No completion percentage is estimated.
+        This is an estimated progress indicator. It stays below 100% until the roadmap result is ready.
       </p>
     </section>
   );
