@@ -44,6 +44,8 @@ of the candidate's potential.
   framework/platform; never return a broad phrase like "architecture tutorial"
   that could refer to buildings or civil engineering. Include the skill and the
   concrete learning activity when they help distinguish the topic.
+- Recommend video search phrases only for technology and software learning.
+  Avoid non-technical fields, general career advice, and Shorts-oriented queries.
 - Do not include personal data that is irrelevant to the learning plan.
 
 # INPUT
