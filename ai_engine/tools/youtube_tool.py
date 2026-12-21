@@ -16,7 +16,7 @@ async def search_youtube_videos(
     max_results: int = 3,
     language: str = "en",
 ) -> list[dict[str, Any]]:
-    """Return real video metadata and watch URLs for a learning query.
+    """Return 4-20 minute Science & Technology videos for a learning query.
 
     Requires YOUTUBE_DATA_API_KEY. Returns an empty list when the key is absent
     or the lookup fails so resource search cannot fail roadmap generation.
@@ -35,6 +35,10 @@ async def search_youtube_videos(
         "part": "snippet",
         "q": query,
         "type": "video",
+        # Shorts are under four minutes. Keeping roadmap videos to medium
+        # duration yields focused 4-20 minute learning material.
+        "videoDuration": "medium",
+        "videoCategoryId": "28",  # Science & Technology
         "maxResults": max(1, min(max_results, 5)),
         "relevanceLanguage": language[:2].lower(),
         "safeSearch": "moderate",
