@@ -6,12 +6,15 @@ import logging
 import re
 from typing import Any, Callable
 
-from ai_engine.agents.system_prompts.roadmap_generation_prompt import (
+from ai_engine.agents.roadmap_agent.prompts.roadmap_generation_prompt import (
     ROADMAP_GENERATION_PROMPT,
 )
-from ai_engine.schemas.roadmap_schema import LearningRoadmapPlan, RoadmapResource
+from ai_engine.agents.roadmap_agent.schemas.roadmap_schema import (
+    LearningRoadmapPlan,
+    RoadmapResource,
+)
 from ai_engine.services.llm_service import generate_json
-from ai_engine.tools.youtube_tool import search_youtube_videos
+from ai_engine.agents.roadmap_agent.tools.youtube_tool import search_youtube_videos
 
 logger = logging.getLogger("uvicorn")
 
