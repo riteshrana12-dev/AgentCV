@@ -3,6 +3,7 @@ import { z } from "zod";
 import api from "../config/api";
 import {
   deleteLearningRoadmap,
+  cancelLearningRoadmapGeneration as cancelLearningRoadmapGenerationService,
   generateLearningRoadmap,
   getLearningRoadmap,
   listLearningRoadmaps,
@@ -178,16 +179,22 @@ export async function streamRoadmap(
               statusResponse.data?.status,
             )
           ) {
+            const wasCancelled = ["stopped", "canceled", "cancelled"].includes(
+              statusResponse.data?.status,
+            );
             const failureMessage =
               statusResponse.data?.message ||
               (statusResponse.data?.status === "missing"
                 ? "The roadmap job is no longer available. Please generate it again."
                 : "The roadmap worker could not complete this plan. Please try again.");
-            const removed = await removeFailedRoadmap(
-              req.userId!,
-              roadmapId,
-            );
+            const removed = await removeFailedRoadmap(req.userId!, roadmapId);
             if (removed.count > 0) {
+              if (wasCancelled) {
+                writeRoadmapEvent(res, { cancelled: true });
+                res.end();
+                stop();
+                return;
+              }
               writeRoadmapEvent(res, {
                 roadmap: {
                   id: roadmapId,
@@ -251,16 +258,70 @@ export async function deleteRoadmap(req: Request, res: Response) {
       req.userId!,
       String(req.params.id),
     );
-    return deleted
+    if (deleted === "deleted")
+      return res
+        .status(200)
+        .json({ success: true, message: "Learning roadmap deleted." });
+    return deleted === "processing"
       ? res
-          .status(200)
-          .json({ success: true, message: "Learning roadmap deleted." })
+          .status(409)
+          .json({
+            message: "Cancel roadmap generation before deleting this roadmap.",
+          })
       : res.status(404).json({ message: "Learning roadmap not found." });
   } catch (error) {
     console.error("Could not delete learning roadmap:", error);
     return res
       .status(500)
       .json({ message: "Could not delete this learning roadmap." });
+  }
+}
+
+export async function cancelRoadmapGeneration(req: Request, res: Response) {
+  try {
+    const result = await cancelLearningRoadmapGenerationService(
+      req.userId!,
+      String(req.params.id),
+    );
+    if (result.kind === "not_found")
+      return res.status(404).json({ message: "Learning roadmap not found." });
+    if (result.kind === "not_processing")
+      return res
+        .status(409)
+        .json({
+          message:
+            "This roadmap is no longer being generated. Refresh its status.",
+        });
+    if (result.kind === "job_unavailable")
+      return res
+        .status(409)
+        .json({
+          message:
+            "The generation job is not available to cancel. Refresh the roadmap status.",
+        });
+    if (result.kind === "already_finished")
+      return res
+        .status(409)
+        .json({
+          message:
+            "Roadmap generation finished before it could be cancelled. Refresh the roadmap list.",
+        });
+    return res.status(result.kind === "cancelled" ? 200 : 202).json({
+      success: true,
+      status: result.kind,
+      message:
+        result.kind === "cancelled"
+          ? "Roadmap generation cancelled."
+          : "The worker is stopping. This roadmap will disappear once it has stopped.",
+    });
+  } catch (error) {
+    console.error("Could not cancel roadmap generation:", error);
+    return res
+      .status(503)
+      .json({
+        message:
+          "The roadmap generation could not be stopped. Please refresh and try again.",
+      });
   }
 }
 
