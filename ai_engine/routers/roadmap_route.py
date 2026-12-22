@@ -2,13 +2,15 @@
 
 import hmac
 import os
+import time
 from typing import Literal
 from urllib.parse import urlsplit
 
 from fastapi import APIRouter, HTTPException, Request, status
 from pydantic import BaseModel, ConfigDict, Field
 from redis.exceptions import RedisError
-from rq.exceptions import NoSuchJobError
+from rq.command import send_stop_job_command
+from rq.exceptions import InvalidJobOperation, NoSuchJobError
 from rq.job import Job
 from ai_engine.queues.worker import (
     enqueue_roadmap_generation_task,
@@ -44,6 +46,11 @@ class InterviewRoadmapRequest(BaseModel):
     evaluation: dict
     turns: list[RoadmapTurn]
     callbackUrl: str = Field(min_length=1)
+
+
+class CancelRoadmapRequest(BaseModel):
+    roadmapId: str = Field(min_length=1)
+    jobId: str = Field(min_length=1)
 
 
 def _validate_callback_url(callback_url: str, roadmap_id: str) -> None:
@@ -182,3 +189,90 @@ def get_roadmap_generation_job_status(job_id: str, request: Request):
             else None
         ),
     }
+
+
+@router.post("/roadmap-generation-cancel")
+def cancel_roadmap_generation(req: CancelRoadmapRequest, request: Request):
+    """Cancel a queued roadmap job or request that its running worker stop."""
+    worker_secret = os.getenv("WORKER_SECRET", "")
+    supplied_secret = request.headers.get("x-worker-secret", "")
+    if not worker_secret or not hmac.compare_digest(supplied_secret, worker_secret):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Unauthorized roadmap cancellation request.",
+        )
+
+    try:
+        job = Job.fetch(req.jobId, connection=redis_conn)
+        if job.origin != queue_roadmap_generation.name:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Roadmap generation job was not found.")
+        job_data = job.args[0] if job.args else None
+        if not isinstance(job_data, dict) or job_data.get("roadmapId") != req.roadmapId:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Roadmap generation job was not found.")
+        raw_status = job.get_status(refresh=True)
+    except NoSuchJobError:
+        logger.info("Roadmap job already absent during cancellation | roadmap_id=%s | job_id=%s", req.roadmapId, req.jobId)
+        return {"status": "missing"}
+    except RedisError as error:
+        logger.exception("Redis error reading roadmap job for cancellation | roadmap_id=%s | job_id=%s", req.roadmapId, req.jobId)
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="The roadmap queue is temporarily unavailable.") from error
+    except HTTPException:
+        raise
+    except Exception as error:
+        logger.exception("Could not inspect roadmap job for cancellation | roadmap_id=%s | job_id=%s", req.roadmapId, req.jobId)
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Could not access the roadmap queue. Please retry shortly.") from error
+
+    job_status = getattr(raw_status, "value", str(raw_status))
+    if job_status == "queued":
+        try:
+            job.cancel()
+        except InvalidJobOperation:
+            # The worker may have started after the status check.
+            pass
+        except NoSuchJobError:
+            return {"status": "missing"}
+        except RedisError as error:
+            logger.exception("Redis error cancelling queued roadmap | roadmap_id=%s | job_id=%s", req.roadmapId, req.jobId)
+            raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="The roadmap queue is temporarily unavailable.") from error
+        try:
+            latest = Job.fetch(req.jobId, connection=redis_conn)
+            latest_status = getattr(latest.get_status(refresh=True), "value", "")
+        except NoSuchJobError:
+            return {"status": "missing"}
+        except RedisError as error:
+            raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="The roadmap queue is temporarily unavailable.") from error
+        if latest_status in {"canceled", "cancelled", "stopped"}:
+            logger.info("Queued roadmap generation cancelled | roadmap_id=%s | job_id=%s", req.roadmapId, req.jobId)
+            return {"status": "cancelled"}
+        job_status = latest_status
+
+    if job_status == "started":
+        for attempt in range(10):
+            try:
+                send_stop_job_command(redis_conn, req.jobId)
+                logger.info("Stop requested for running roadmap generation | roadmap_id=%s | job_id=%s", req.roadmapId, req.jobId)
+                return {"status": "cancellation_requested"}
+            except NoSuchJobError:
+                return {"status": "missing"}
+            except RedisError as error:
+                logger.exception("Redis error requesting roadmap worker stop | roadmap_id=%s | job_id=%s", req.roadmapId, req.jobId)
+                raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="The roadmap queue is temporarily unavailable.") from error
+            except InvalidJobOperation:
+                try:
+                    latest = Job.fetch(req.jobId, connection=redis_conn)
+                    latest_status = getattr(latest.get_status(refresh=True), "value", "")
+                except NoSuchJobError:
+                    return {"status": "missing"}
+                except RedisError as error:
+                    raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="The roadmap queue is temporarily unavailable.") from error
+                if latest_status in {"canceled", "cancelled", "stopped"}:
+                    return {"status": "cancelled"}
+                if latest_status != "started":
+                    return {"status": latest_status}
+                if attempt < 9:
+                    time.sleep(0.1)
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="The worker has not registered this roadmap yet. Please retry shortly.")
+
+    if job_status in {"canceled", "cancelled", "stopped"}:
+        return {"status": "cancelled"}
+    return {"status": job_status}
