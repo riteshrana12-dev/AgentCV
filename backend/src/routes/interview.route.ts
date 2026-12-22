@@ -11,6 +11,7 @@ import {
 } from "../controllers/interviewWebRTC.controller";
 import {
   deleteInterviewHistoryItem,
+  deleteInterviewEvaluation,
   cancelInterviewEvaluation,
   getInterviewHistoryItem,
   interviewEvaluationEventStream,
@@ -55,6 +56,11 @@ interviewRouter.delete(
   "/history/:id",
   authMiddleware,
   deleteInterviewHistoryItem,
+);
+interviewRouter.delete(
+  "/history/:id/evaluation",
+  authMiddleware,
+  deleteInterviewEvaluation,
 );
 interviewRouter.post(
   "/history/:id/evaluate",
