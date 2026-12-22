@@ -1,11 +1,5 @@
-"""Generate a validated, evidence-based evaluation for an interview session."""
+"""Evidence-reference normalization and insufficient-evidence rules."""
 
-import json
-import logging
-
-from ai_engine.agents.system_prompts.interview_evaluator_prompt import (
-    INTERVIEW_EVALUATOR_PROMPT,
-)
 from ai_engine.schemas.interview_evaluation_schema import (
     CommunicationAnalysis,
     DimensionScores,
@@ -13,45 +7,6 @@ from ai_engine.schemas.interview_evaluation_schema import (
     InterviewSession,
     SpeechAnalytics,
 )
-from ai_engine.services.llm_service import generate_json
-
-logger = logging.getLogger("uvicorn")
-
-_DIMENSION_WEIGHTS = {
-    "technicalAccuracy": 0.30,
-    "problemSolving": 0.20,
-    "depthOfKnowledge": 0.15,
-    "practicalApplication": 0.15,
-    "answerRelevance": 0.10,
-    "communication": 0.10,
-}
-
-
-def _overall_score(report: InterviewEvaluationReport) -> float | None:
-    scores = report.dimensionScores.model_dump()
-    available = [
-        (scores[name], weight)
-        for name, weight in _DIMENSION_WEIGHTS.items()
-        if scores[name] is not None
-    ]
-    if not available:
-        return None
-
-    weighted_score = sum(score * weight for score, weight in available)
-    available_weight = sum(weight for _, weight in available)
-    return round(weighted_score / available_weight, 2)
-
-
-def _performance_level(score: float | None) -> str:
-    if score is None:
-        return "insufficient_data"
-    if score >= 85:
-        return "exceptional"
-    if score >= 70:
-        return "strong"
-    if score >= 55:
-        return "competent"
-    return "developing"
 
 
 def _normalize_evidence_references(
@@ -282,94 +237,3 @@ def _enforce_insufficient_data_report(
     )
 
 
-def interview_evaluation(session: InterviewSession) -> dict:
-    """Evaluate one session and return fields matching InterviewEvaluation."""
-    if not isinstance(session, InterviewSession):
-        session = InterviewSession.model_validate(session)
-
-    transcript = json.dumps(
-        [
-            {
-                "turnIndex": turn.idx,
-                "role": turn.role,
-                "text": turn.text,
-                "wasInterrupted": turn.wasInterrupted,
-            }
-            for turn in session.turns
-        ],
-        ensure_ascii=False,
-        indent=2,
-    )
-    prompt = INTERVIEW_EVALUATOR_PROMPT.format(
-        company_name=session.companyName or "Not provided",
-        position=session.position,
-        interview_level=session.difficulty,
-        interview_type=session.interviewType,
-        interview_duration=f"{session.duration} minutes",
-        focus_areas=session.focusAreas or "Not specified",
-        job_description=session.jd,
-        resume_text=session.resumeText or "Not provided",
-        transcript=transcript,
-    )
-
-    generated = generate_json(
-        prompt=prompt,
-        temperature=0.1,
-        operation="interview_evaluation",
-        schema=InterviewEvaluationReport,
-    )
-    report = InterviewEvaluationReport.model_validate(generated)
-    report = _normalize_evidence_references(report, session)
-    report = _enforce_insufficient_data_report(report, session)
-
-    substantive_questions = [
-        question
-        for question in report.questionEvaluations
-        if question.questionType != "clarification"
-    ]
-    total_questions = len(substantive_questions)
-    answered_questions = sum(question.answered for question in substantive_questions)
-    assessed_questions = sum(
-        question.answered and question.score is not None
-        for question in substantive_questions
-    )
-    assessment_coverage = (
-        round(assessed_questions / total_questions * 100, 2)
-        if total_questions
-        else None
-    )
-
-    executive_summary = report.executiveSummary
-    has_candidate_response = any(
-        turn.role == "user" and turn.text.strip() for turn in session.turns
-    )
-    if (
-        has_candidate_response
-        and assessment_coverage is not None
-        and assessment_coverage < 50
-    ):
-        executive_summary = (
-            f"{executive_summary.rstrip()} Assessment coverage was limited: "
-            "fewer than half of the substantive questions had enough evidence to score."
-        )
-
-    overall_score = _overall_score(report)
-    report = report.model_copy(
-        update={
-            "overallScore": overall_score,
-            "performanceLevel": _performance_level(overall_score),
-            "assessmentCoverage": assessment_coverage,
-            "totalQuestions": total_questions,
-            "answeredQuestions": answered_questions,
-            "executiveSummary": executive_summary,
-        }
-    )
-
-    logger.info(
-        "Interview evaluation generated | session_id=%s | questions=%s | answered=%s | coverage=%s",
-        session.id,
-        total_questions,
-        answered_questions,
-        assessment_coverage,
-    )
-    return report.model_dump(mode="json")
