@@ -173,7 +173,10 @@ export async function receiveRoadmapGenerationCallback(
     throw new Error("INVALID_ROADMAP_CALLBACK");
   if (result.data.status === "failed") {
     await client.learningRoadmap.deleteMany({
-      where: { id: roadmapId, generationStatus: { in: ["queued", "processing"] } },
+      where: {
+        id: roadmapId,
+        generationStatus: { in: ["queued", "processing"] },
+      },
     });
     return;
   }
@@ -219,6 +222,53 @@ export async function receiveRoadmapGenerationCallback(
 }
 
 export async function listLearningRoadmaps(userId: string) {
+  const activeRoadmaps = await client.learningRoadmap.findMany({
+    where: {
+      userId,
+      generationStatus: { in: ["queued", "processing"] },
+      jobId: { not: null },
+    },
+    select: { id: true, jobId: true },
+  });
+  const workerSecret = process.env.WORKER_SECRET;
+  if (workerSecret && activeRoadmaps.length) {
+    await Promise.all(
+      activeRoadmaps.map(async ({ id, jobId }) => {
+        if (!jobId) return;
+        try {
+          const response = await api.get(
+            `interview/roadmap-generation-status/${encodeURIComponent(jobId)}`,
+            { headers: { "x-worker-secret": workerSecret }, timeout: 2_500 },
+          );
+          if (
+            [
+              "failed",
+              "stopped",
+              "canceled",
+              "cancelled",
+              "finished",
+              "missing",
+            ].includes(response.data?.status)
+          ) {
+            await client.learningRoadmap.deleteMany({
+              where: {
+                id,
+                userId,
+                jobId,
+                generationStatus: { in: ["queued", "processing"] },
+              },
+            });
+          }
+        } catch (error) {
+          console.warn(
+            "Could not reconcile roadmap generation status:",
+            error instanceof Error ? error.message : error,
+          );
+        }
+      }),
+    );
+  }
+
   return client.learningRoadmap.findMany({
     where: { userId },
     orderBy: { updatedAt: "desc" },
@@ -253,10 +303,7 @@ export async function getLearningRoadmap(userId: string, roadmapId: string) {
   });
 }
 
-export async function removeFailedRoadmap(
-  userId: string,
-  roadmapId: string,
-) {
+export async function removeFailedRoadmap(userId: string, roadmapId: string) {
   return client.learningRoadmap.deleteMany({
     where: {
       id: roadmapId,
@@ -268,9 +315,63 @@ export async function removeFailedRoadmap(
 
 export async function deleteLearningRoadmap(userId: string, roadmapId: string) {
   const result = await client.learningRoadmap.deleteMany({
-    where: { id: roadmapId, userId },
+    where: {
+      id: roadmapId,
+      userId,
+      generationStatus: { notIn: ["queued", "processing"] },
+    },
   });
-  return result.count > 0;
+  if (result.count > 0) return "deleted" as const;
+  const current = await client.learningRoadmap.findFirst({
+    where: { id: roadmapId, userId },
+    select: { generationStatus: true },
+  });
+  return current ? ("processing" as const) : ("not_found" as const);
+}
+
+export async function cancelLearningRoadmapGeneration(
+  userId: string,
+  roadmapId: string,
+) {
+  const roadmap = await client.learningRoadmap.findFirst({
+    where: { id: roadmapId, userId },
+    select: { id: true, jobId: true, generationStatus: true },
+  });
+  if (!roadmap) return { kind: "not_found" as const };
+  if (
+    roadmap.generationStatus === "completed" ||
+    roadmap.generationStatus === "failed"
+  )
+    return { kind: "not_processing" as const };
+  if (!roadmap.jobId) return { kind: "job_unavailable" as const };
+
+  const workerSecret = process.env.WORKER_SECRET;
+  if (!workerSecret)
+    throw new Error("Roadmap worker authentication is not configured.");
+  const response = await api.post(
+    "interview/roadmap-generation-cancel",
+    { roadmapId, jobId: roadmap.jobId },
+    { headers: { "x-worker-secret": workerSecret }, timeout: 5_000 },
+  );
+  const workerStatus = z
+    .object({ status: z.string() })
+    .parse(response.data).status;
+  if (workerStatus === "cancelled") {
+    const deleted = await client.learningRoadmap.deleteMany({
+      where: {
+        id: roadmapId,
+        userId,
+        jobId: roadmap.jobId,
+        generationStatus: { in: ["queued", "processing"] },
+      },
+    });
+    return deleted.count
+      ? { kind: "cancelled" as const }
+      : { kind: "already_finished" as const };
+  }
+  if (workerStatus === "cancellation_requested")
+    return { kind: "cancellation_requested" as const };
+  return { kind: "already_finished" as const };
 }
 
 export async function updateRoadmapProgress(
