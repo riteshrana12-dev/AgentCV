@@ -39,3 +39,12 @@ export async function updateRoadmapProgress(
 export async function deleteLearningRoadmap(roadmapId: string) {
   await api.delete(`/learning-roadmaps/${encodeURIComponent(roadmapId)}`);
 }
+
+export async function cancelLearningRoadmapGeneration(roadmapId: string) {
+  const response = await api.post<{
+    success: boolean;
+    status: "cancelled" | "cancellation_requested";
+    message: string;
+  }>(`/learning-roadmaps/${encodeURIComponent(roadmapId)}/cancel`);
+  return response.data;
+}
