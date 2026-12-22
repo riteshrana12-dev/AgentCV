@@ -12,6 +12,7 @@ export function WorkerWorkflowProgress({
   title = "Your AI workflow is at work.",
   fallbackStages = [],
   showIndeterminateProgress = false,
+  progressStorageKey,
 }: {
   progress: Progress | null;
   status: "queued" | "processing" | "completed" | "failed";
@@ -19,14 +20,53 @@ export function WorkerWorkflowProgress({
   title?: string;
   fallbackStages?: { id: string; label: string }[];
   showIndeterminateProgress?: boolean;
+  progressStorageKey?: string;
 }) {
   const reduceMotion = useReducedMotion();
-  const [percentage, setPercentage] = useState(status === "completed" ? 100 : 0);
+  const [percentage, setPercentage] = useState(
+    status === "completed" ? 100 : 0,
+  );
+  const [progressRestored, setProgressRestored] = useState(!progressStorageKey);
   const displayedPercentage = status === "completed" ? 100 : percentage;
   const progressStartedAt = useRef<number | null>(null);
-  const stages = progress?.stages ?? fallbackStages.map((stage) => ({ ...stage, status: "pending" as const }));
+  const stages =
+    progress?.stages ??
+    fallbackStages.map((stage) => ({ ...stage, status: "pending" as const }));
   const showProgressBar = showIndeterminateProgress && status !== "failed";
   const hasLiveStages = Boolean(progress?.stages?.length);
+
+  useEffect(() => {
+    if (!progressStorageKey) {
+      setProgressRestored(true);
+      return;
+    }
+    if (status !== "completed") {
+      try {
+        const savedPercentage = Number(
+          window.sessionStorage.getItem(progressStorageKey),
+        );
+        if (Number.isFinite(savedPercentage))
+          setPercentage((current) =>
+            Math.max(current, Math.min(95, savedPercentage)),
+          );
+      } catch {
+        // Progress animation can continue without browser storage access.
+      }
+    }
+    setProgressRestored(true);
+  }, [progressStorageKey, status]);
+
+  useEffect(() => {
+    if (!progressStorageKey || !progressRestored) return;
+    try {
+      window.sessionStorage.setItem(
+        progressStorageKey,
+        String(displayedPercentage),
+      );
+    } catch {
+      // Ignore storage restrictions; the in-page animation remains active.
+    }
+  }, [displayedPercentage, progressRestored, progressStorageKey]);
 
   useEffect(() => {
     if (!showProgressBar) {
@@ -38,7 +78,10 @@ export function WorkerWorkflowProgress({
     progressStartedAt.current ??= Date.now();
     const update = () => {
       const elapsedMs = Date.now() - (progressStartedAt.current ?? Date.now());
-      const estimate = Math.min(95, Math.round(95 * (1 - Math.exp(-elapsedMs / 65_000))));
+      const estimate = Math.min(
+        95,
+        Math.round(95 * (1 - Math.exp(-elapsedMs / 65_000))),
+      );
       setPercentage((current) => Math.max(current, estimate));
     };
     update();
@@ -46,14 +89,16 @@ export function WorkerWorkflowProgress({
     return () => window.clearInterval(interval);
   }, [showProgressBar, status]);
 
-  const visibleStages = status === "completed"
-    ? stages.map((stage) => ({ ...stage, status: "completed" as const }))
-    : stages;
-  const heading = status === "failed"
-    ? "This run needs attention"
-    : status === "queued"
-      ? "Waiting for a worker"
-      : title;
+  const visibleStages =
+    status === "completed"
+      ? stages.map((stage) => ({ ...stage, status: "completed" as const }))
+      : stages;
+  const heading =
+    status === "failed"
+      ? "This run needs attention"
+      : status === "queued"
+        ? "Waiting for a worker"
+        : title;
 
   return (
     <section
@@ -92,10 +137,16 @@ export function WorkerWorkflowProgress({
                 className="h-full rounded-full bg-primary"
                 initial={false}
                 animate={{ width: `${displayedPercentage}%` }}
-                transition={{ duration: reduceMotion ? 0 : 0.35, ease: "linear" }}
+                transition={{
+                  duration: reduceMotion ? 0 : 0.35,
+                  ease: "linear",
+                }}
               />
             </div>
-            <span className="w-11 shrink-0 text-right font-mono text-sm font-bold tabular-nums" aria-hidden="true">
+            <span
+              className="w-11 shrink-0 text-right font-mono text-sm font-bold tabular-nums"
+              aria-hidden="true"
+            >
               {displayedPercentage}%
             </span>
           </div>
@@ -114,20 +165,39 @@ export function WorkerWorkflowProgress({
               key={stage.id}
               initial={reduceMotion ? false : { opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: reduceMotion ? 0 : 0.22, delay: reduceMotion ? 0 : index * 0.05 }}
+              transition={{
+                duration: reduceMotion ? 0 : 0.22,
+                delay: reduceMotion ? 0 : index * 0.05,
+              }}
               data-state={stage.status}
               className="flex min-w-0 items-start gap-3 rounded-xl border bg-background p-3 data-[state=running]:border-primary data-[state=running]:bg-primary/5 data-[state=completed]:border-emerald-700/40"
             >
-              <span className="mt-0.5 grid size-6 shrink-0 place-items-center rounded-full border bg-muted text-muted-foreground data-[state=running]:border-primary data-[state=running]:text-primary data-[state=completed]:border-emerald-700/50 data-[state=completed]:bg-emerald-500/10 data-[state=completed]:text-emerald-700 data-[state=failed]:text-destructive" data-state={stage.status}>
-                {stage.status === "completed" ? <Check className="size-3.5" />
-                  : stage.status === "running" ? <LoaderCircle className="size-3.5 animate-spin" />
-                    : stage.status === "failed" ? <CircleAlert className="size-3.5" />
-                      : <span className="size-1.5 rounded-full bg-current" />}
+              <span
+                className="mt-0.5 grid size-6 shrink-0 place-items-center rounded-full border bg-muted text-muted-foreground data-[state=running]:border-primary data-[state=running]:text-primary data-[state=completed]:border-emerald-700/50 data-[state=completed]:bg-emerald-500/10 data-[state=completed]:text-emerald-700 data-[state=failed]:text-destructive"
+                data-state={stage.status}
+              >
+                {stage.status === "completed" ? (
+                  <Check className="size-3.5" />
+                ) : stage.status === "running" ? (
+                  <LoaderCircle className="size-3.5 animate-spin" />
+                ) : stage.status === "failed" ? (
+                  <CircleAlert className="size-3.5" />
+                ) : (
+                  <span className="size-1.5 rounded-full bg-current" />
+                )}
               </span>
               <span className="min-w-0">
-                <span className="block break-words text-sm font-medium">{stage.label}</span>
+                <span className="block break-words text-sm font-medium">
+                  {stage.label}
+                </span>
                 <span className="mt-0.5 block text-xs capitalize text-muted-foreground">
-                  {stage.status === "pending" ? "Waiting" : stage.status === "running" ? "Working now" : stage.status === "completed" ? "Complete" : "Needs attention"}
+                  {stage.status === "pending"
+                    ? "Waiting"
+                    : stage.status === "running"
+                      ? "Working now"
+                      : stage.status === "completed"
+                        ? "Complete"
+                        : "Needs attention"}
                 </span>
               </span>
             </motion.div>
