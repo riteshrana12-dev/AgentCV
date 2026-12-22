@@ -14,6 +14,7 @@ import {
   Mic2,
   RotateCw,
   Sparkles,
+  Trash2,
   UserRound,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -24,6 +25,16 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import {
   Card,
   CardContent,
@@ -98,6 +109,8 @@ export function InterviewHistoryDetail() {
   const [requestingEvaluation, setRequestingEvaluation] = useState(false);
   const [creatingRoadmap, setCreatingRoadmap] = useState(false);
   const [cancellingEvaluation, setCancellingEvaluation] = useState(false);
+  const [deletingEvaluation, setDeletingEvaluation] = useState(false);
+  const [deleteEvaluationDialogOpen, setDeleteEvaluationDialogOpen] = useState(false);
   const [evaluationStreamError, setEvaluationStreamError] = useState("");
   const [evaluationWorkerProgress, setEvaluationWorkerProgress] = useState<WorkerProgress | null>(null);
   const [streamRetry, setStreamRetry] = useState(0);
@@ -296,6 +309,27 @@ export function InterviewHistoryDetail() {
     }
   }
 
+  async function deleteEvaluation() {
+    if (!interview || deletingEvaluation) return;
+    setDeletingEvaluation(true);
+    try {
+      await api.delete(
+        `/interview/history/${encodeURIComponent(interview.id)}/evaluation`,
+      );
+      setInterview((current) =>
+        current ? { ...current, evaluation: null } : current,
+      );
+      setEvaluationWorkerProgress(null);
+      setDeleteEvaluationDialogOpen(false);
+      toast.success("Interview evaluation deleted. Your interview remains in history.");
+    } catch (cause) {
+      const message = (cause as ApiError).response?.data?.message;
+      toast.error(message ?? "Could not delete this interview evaluation.");
+    } finally {
+      setDeletingEvaluation(false);
+    }
+  }
+
   if (loading) {
     return (
       <div className="mx-auto max-w-5xl space-y-4">
@@ -328,6 +362,7 @@ export function InterviewHistoryDetail() {
     (turn) => turn.role === "user" && turn.text.trim().length > 0,
   );
   const evaluationPending = evaluation?.status === "queued" || evaluation?.status === "processing";
+  const canDeleteEvaluation = Boolean(evaluation && !evaluationPending);
   const canRetryEvaluation = evaluation?.status === "failed" || evaluation?.status === "cancelled";
 
   return (
@@ -398,12 +433,32 @@ export function InterviewHistoryDetail() {
               Request an evidence-based report when you are ready. It runs in the background.
             </CardDescription>
           </div>
-          {canRequestEvaluation && evaluation?.status !== "completed" && !evaluationPending && (
-            <Button onClick={requestEvaluation} disabled={requestingEvaluation}>
-              {requestingEvaluation ? <LoaderCircle className="animate-spin" /> : canRetryEvaluation ? <RotateCw /> : <ClipboardCheck />}
-              {requestingEvaluation ? "Requesting…" : canRetryEvaluation ? "Retry evaluation" : "Evaluate interview"}
-            </Button>
-          )}
+          <div className="flex items-center gap-2">
+            {canRequestEvaluation && evaluation?.status !== "completed" && !evaluationPending && (
+              <Button onClick={requestEvaluation} disabled={requestingEvaluation}>
+                {requestingEvaluation ? <LoaderCircle className="animate-spin" /> : canRetryEvaluation ? <RotateCw /> : <ClipboardCheck />}
+                {requestingEvaluation ? "Requesting…" : canRetryEvaluation ? "Retry evaluation" : "Evaluate interview"}
+              </Button>
+            )}
+            {canDeleteEvaluation && (
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                aria-label="Delete interview evaluation"
+                title="Delete interview evaluation"
+                onClick={() => setDeleteEvaluationDialogOpen(true)}
+                disabled={deletingEvaluation}
+                className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+              >
+                {deletingEvaluation ? (
+                  <LoaderCircle className="size-4 animate-spin" />
+                ) : (
+                  <Trash2 className="size-4" />
+                )}
+              </Button>
+            )}
+          </div>
         </CardHeader>
         <CardContent>
           {!evaluation && !canRequestEvaluation && (
@@ -424,9 +479,11 @@ export function InterviewHistoryDetail() {
                 title="Your interview report is being prepared."
                 queuedMessage="Your saved answers are in the evaluation queue. The worker will assess them against the role and prepare your report."
                 fallbackStages={[
-                  { id: "validate_transcript", label: "Prepare the interview evidence" },
-                  { id: "evaluate_answers", label: "Assess answers and generate feedback" },
-                  { id: "save_report", label: "Validate and save the evaluation report" },
+                  { id: "prepare_context", label: "Preparing interview context" },
+                  { id: "evaluate_questions", label: "Evaluating your answers" },
+                  { id: "analyze_performance", label: "Analyzing performance and role alignment" },
+                  { id: "generate_recommendations", label: "Building improvement recommendations" },
+                  { id: "finalize_evaluation", label: "Finalizing evaluation report" },
                 ]}
               />
               <div className="flex justify-end">
@@ -489,6 +546,40 @@ export function InterviewHistoryDetail() {
           )}
         </CardContent>
       </Card>
+
+      <AlertDialog
+        open={deleteEvaluationDialogOpen}
+        onOpenChange={(open) => {
+          if (!deletingEvaluation) setDeleteEvaluationDialogOpen(open);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete this interview evaluation?</AlertDialogTitle>
+            <AlertDialogDescription>
+              The evaluation report will be permanently deleted. Your interview,
+              transcript, and session history will remain available, and you can
+              request a new evaluation later.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={deletingEvaluation}>
+              Keep evaluation
+            </AlertDialogCancel>
+            <AlertDialogAction
+              onClick={(event) => {
+                event.preventDefault();
+                void deleteEvaluation();
+              }}
+              disabled={deletingEvaluation}
+              className="bg-destructive text-white hover:bg-destructive/90"
+            >
+              {deletingEvaluation && <LoaderCircle className="animate-spin" />}
+              Delete evaluation
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <Card>
         <CardHeader>
