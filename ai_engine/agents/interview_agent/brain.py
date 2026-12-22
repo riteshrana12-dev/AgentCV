@@ -1,6 +1,6 @@
 """Shared prompt context and turn instructions for the Pipecat interview."""
 
-from ai_engine.agents.system_prompts.interview_prompts import INTERVIEW_PROMPT
+from ai_engine.agents.interview_agent.system_prompts.interview_prompts import INTERVIEW_PROMPT
 from .schema import InterviewContext
 
 MODEL_NAME = "gemini-3.5-flash-lite"
