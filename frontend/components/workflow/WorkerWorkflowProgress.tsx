@@ -13,6 +13,7 @@ export function WorkerWorkflowProgress({
   fallbackStages = [],
   showIndeterminateProgress = false,
   progressStorageKey,
+  useStageCompletionPercentage = false,
 }: {
   progress: Progress | null;
   status: "queued" | "processing" | "completed" | "failed";
@@ -21,19 +22,28 @@ export function WorkerWorkflowProgress({
   fallbackStages?: { id: string; label: string }[];
   showIndeterminateProgress?: boolean;
   progressStorageKey?: string;
+  useStageCompletionPercentage?: boolean;
 }) {
   const reduceMotion = useReducedMotion();
   const [percentage, setPercentage] = useState(
     status === "completed" ? 100 : 0,
   );
   const [progressRestored, setProgressRestored] = useState(!progressStorageKey);
-  const displayedPercentage = status === "completed" ? 100 : percentage;
   const progressStartedAt = useRef<number | null>(null);
   const stages =
     progress?.stages ??
     fallbackStages.map((stage) => ({ ...stage, status: "pending" as const }));
   const showProgressBar = showIndeterminateProgress && status !== "failed";
   const hasLiveStages = Boolean(progress?.stages?.length);
+  const completedStages = stages.filter((stage) => stage.status === "completed").length;
+  const stagePercentage = stages.length
+    ? Math.round((completedStages / stages.length) * 100)
+    : 0;
+  const displayedPercentage = status === "completed"
+    ? 100
+    : useStageCompletionPercentage
+      ? stagePercentage
+      : percentage;
 
   useEffect(() => {
     if (!progressStorageKey) {
@@ -69,7 +79,7 @@ export function WorkerWorkflowProgress({
   }, [displayedPercentage, progressRestored, progressStorageKey]);
 
   useEffect(() => {
-    if (!showProgressBar) {
+    if (!showProgressBar || useStageCompletionPercentage) {
       progressStartedAt.current = null;
       return;
     }
@@ -87,7 +97,7 @@ export function WorkerWorkflowProgress({
     update();
     const interval = window.setInterval(update, 300);
     return () => window.clearInterval(interval);
-  }, [showProgressBar, status]);
+  }, [showProgressBar, status, useStageCompletionPercentage]);
 
   const visibleStages =
     status === "completed"
@@ -130,7 +140,9 @@ export function WorkerWorkflowProgress({
               aria-valuemin={0}
               aria-valuemax={100}
               aria-valuenow={displayedPercentage}
-              aria-valuetext={`${displayedPercentage}% estimated progress${status === "completed" ? "; roadmap ready" : "; waiting for the roadmap result"}`}
+              aria-valuetext={useStageCompletionPercentage
+                ? `${displayedPercentage}% of evaluation stages completed`
+                : `${displayedPercentage}% estimated progress${status === "completed" ? "; workflow ready" : "; waiting for the result"}`}
               className="h-2 min-w-0 flex-1 overflow-hidden rounded-full border border-foreground/30 bg-muted"
             >
               <motion.div
