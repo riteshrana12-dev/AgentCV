@@ -2,7 +2,7 @@
 
 from pydantic import Field
 
-from .llm_base import LLMResultModel
+from ai_engine.schemas.llm_base import LLMResultModel
 
 
 class UnsupportedClaim(LLMResultModel):
