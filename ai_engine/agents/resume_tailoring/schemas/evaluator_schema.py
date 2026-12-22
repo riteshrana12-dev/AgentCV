@@ -4,7 +4,7 @@ from typing import Literal
 
 from pydantic import Field
 
-from .llm_base import LLMResultModel
+from ai_engine.schemas.llm_base import LLMResultModel
 
 
 class PartiallySupportedSkill(LLMResultModel):
