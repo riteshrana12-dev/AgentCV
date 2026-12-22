@@ -490,6 +490,17 @@ export function RoadmapDetail() {
             {!failed && (
               <Button
                 variant="outline"
+                size="icon"
+                aria-label={
+                  cancellationRequested
+                    ? "Stopping roadmap generation"
+                    : "Cancel roadmap generation"
+                }
+                title={
+                  cancellationRequested
+                    ? "Stopping roadmap generation"
+                    : "Cancel roadmap generation"
+                }
                 className="border-2 border-foreground text-amber-800 shadow-[2px_2px_0_var(--foreground)] hover:bg-amber-500/10"
                 onClick={() => setCancelDialogOpen(true)}
                 disabled={cancellingGeneration || cancellationRequested}
@@ -499,9 +510,6 @@ export function RoadmapDetail() {
                 ) : (
                   <Ban />
                 )}
-                {cancellationRequested
-                  ? "Stopping generation"
-                  : "Cancel generation"}
               </Button>
             )}
           </CardContent>
