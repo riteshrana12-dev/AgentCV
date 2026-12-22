@@ -10,8 +10,8 @@ from rq import Queue, get_current_job
 from redis import Redis
 import logging
 
-from ai_engine.agents.graph import compiled_workflow
-from ai_engine.agents.interview_agent.interview_evaluator import interview_evaluation
+from ai_engine.agents.resume_tailoring.graph import compiled_workflow
+from ai_engine.agents.interview_evaluation.graph import run_interview_evaluation
 from ai_engine.agents.roadmap_agent import generate_roadmap
 from ai_engine.schemas.interview_evaluation_schema import InterviewSession
 from ai_engine.services.llm_service.exceptions import LLMServiceError
@@ -29,10 +29,13 @@ _TRANSIENT_LLM_FAILURES = (
 _INTERVIEW_LLM_RETRY_DELAY_SECONDS = 65
 
 redis_url = os.getenv("REDIS_URL", "redis://localhost:6379/0")
+# RQ stores serialized job data in Redis hashes, so its connection must keep
+# responses as bytes. The decoded client is for our JSON progress keys only.
+rq_redis_conn = Redis.from_url(redis_url)
 redis_conn = Redis.from_url(redis_url, decode_responses=True)
-queue_resume_evaluation = Queue("resume_tailoring", connection=redis_conn, default_timeout=600)
-queue_interview_evaluation = Queue("interview_evaluation", connection=redis_conn , default_timeout=600)
-queue_roadmap_generation = Queue("roadmap_generation",connection=redis_conn, default_timeout=600 )
+queue_resume_evaluation = Queue("resume_tailoring", connection=rq_redis_conn, default_timeout=600)
+queue_interview_evaluation = Queue("interview_evaluation", connection=rq_redis_conn, default_timeout=1200)
+queue_roadmap_generation = Queue("roadmap_generation", connection=rq_redis_conn, default_timeout=600)
 
 _RESUME_STAGES = [
     {"id": "evaluate_ats", "label": "Evaluate role fit and ATS alignment"},
@@ -42,9 +45,11 @@ _RESUME_STAGES = [
     {"id": "re_evaluate_ats", "label": "Recheck scores and factual support"},
 ]
 _INTERVIEW_STAGES = [
-    {"id": "validate_transcript", "label": "Prepare the interview evidence"},
-    {"id": "evaluate_answers", "label": "Assess answers and generate feedback"},
-    {"id": "save_report", "label": "Validate and save the evaluation report"},
+    {"id": "prepare_context", "label": "Preparing interview context"},
+    {"id": "evaluate_questions", "label": "Evaluating your answers"},
+    {"id": "analyze_performance", "label": "Analyzing performance and role alignment"},
+    {"id": "generate_recommendations", "label": "Building improvement recommendations"},
+    {"id": "finalize_evaluation", "label": "Finalizing evaluation report"},
 ]
 _ROADMAP_STAGES = [
     {"id": "generate_plan", "label": "Build a personalized learning plan"},
@@ -134,6 +139,49 @@ def _fail_job_progress(job, workflow: str, stages: list[dict], message: str):
             workflow,
             job.id,
         )
+
+
+def _write_interview_node_progress(job, stage_id: str, stage_status: str) -> None:
+    """Persist the five actual graph node transitions in the RQ status snapshot."""
+    if not job:
+        return
+    stage_ids = {stage["id"] for stage in _INTERVIEW_STAGES}
+    if stage_id not in stage_ids or stage_status not in {"processing", "completed", "failed"}:
+        raise ValueError("Unknown interview evaluation stage transition.")
+    try:
+        previous = job.meta.get("interview_progress") or {}
+        previous_stages = {
+            item.get("id"): item.get("status")
+            for item in previous.get("stages", [])
+            if isinstance(item, dict)
+        }
+        current_index = next(index for index, stage in enumerate(_INTERVIEW_STAGES) if stage["id"] == stage_id)
+        if stage_id == "prepare_context" and stage_status == "processing":
+            previous_stages = {}
+        stages = []
+        for index, stage in enumerate(_INTERVIEW_STAGES):
+            if stage["id"] == stage_id:
+                value = "running" if stage_status == "processing" else stage_status
+            elif index < current_index:
+                value = "completed"
+            else:
+                value = previous_stages.get(stage["id"], "pending")
+            stages.append({**stage, "status": value})
+        job.meta["interview_progress"] = {
+            "stage": stage_id if stage_status == "processing" else None,
+            "message": next(stage["label"] for stage in _INTERVIEW_STAGES if stage["id"] == stage_id),
+            "stages": stages,
+        }
+        job.save_meta()
+        logger.info(
+            "Interview evaluation node progress | interview_id=%s | job_id=%s | stage=%s | status=%s",
+            job.meta.get("interview_session_id", "unknown"),
+            job.id,
+            stage_id,
+            stage_status,
+        )
+    except Exception:
+        logger.exception("Could not persist interview graph node progress | job_id=%s | stage=%s", job.id, stage_id)
 
 
 def _report_resume_progress(resume_id: str, **fields):
@@ -338,11 +386,20 @@ def _post_interview_evaluation_callback(
     return response
 
 
-def _evaluate_interview_with_transient_retry(session: InterviewSession):
+def _evaluate_interview_with_transient_retry(
+    session: InterviewSession,
+    *,
+    job_id: str | None = None,
+    progress_callback=None,
+):
     """Retry one complete model fallback pass after transient provider failures."""
     for attempt in range(2):
         try:
-            return interview_evaluation(session)
+            return run_interview_evaluation(
+                session,
+                job_id=job_id,
+                progress_callback=progress_callback,
+            )
         except LLMServiceError as error:
             error_summary = str(error)
             is_transient = any(
@@ -379,24 +436,21 @@ def enqueue_interview_evaluation_task(
 
     headers = {"x-worker-secret": worker_secret}
     logger.info("Interview evaluation worker started | session_id=%s | job_id=%s", session_id, job_id)
+    if job:
+        job.meta["interview_session_id"] = session_id
+        job.save_meta()
 
     try:
-        _write_job_progress(
-            job, "interview", _INTERVIEW_STAGES,
-            "validate_transcript", "Preparing saved interview turns for evaluation.",
-        )
         session = InterviewSession.model_validate(interview_data)
         if not session_id or session.id != session_id:
             raise ValueError("Interview session data is missing a valid session id")
+        def report_node_progress(stage: str, stage_status: str) -> None:
+            _write_interview_node_progress(job, stage, stage_status)
 
-        _write_job_progress(
-            job, "interview", _INTERVIEW_STAGES,
-            "evaluate_answers", "Assessing the candidate's answers against the role.",
-        )
-        report = _evaluate_interview_with_transient_retry(session)
-        _write_job_progress(
-            job, "interview", _INTERVIEW_STAGES,
-            "save_report", "Validating the report and sending it to your history.",
+        report = _evaluate_interview_with_transient_retry(
+            session,
+            job_id=job_id,
+            progress_callback=report_node_progress,
         )
     except Exception:
         _fail_job_progress(
