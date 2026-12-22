@@ -4,11 +4,11 @@ logger = logging.getLogger("uvicorn")
 from uuid import uuid4
 from ai_engine.config.supabase_config import supabase
 
-from ai_engine.agents.state import AgentState
-from ai_engine.tools.exporter import ExportResumeData, ResumeSection, export_docx, export_pdf
-from ai_engine.agents.system_prompts.generator_prompt import GENERATOR_PROMPT
+from ai_engine.agents.resume_tailoring.state import AgentState
+from ai_engine.agents.resume_tailoring.tools.exporter import ExportResumeData, ResumeSection, export_docx, export_pdf
+from ai_engine.agents.resume_tailoring.prompts.generator_prompt import GENERATOR_PROMPT
 from ai_engine.services.llm_service import generate_json
-from ai_engine.schemas.generator_schema import GeneratorResponse
+from ai_engine.agents.resume_tailoring.schemas.generator_schema import GeneratorResponse
 logger = logging.getLogger("uvicorn")
 
 def _validate_generator_result(result: dict):
