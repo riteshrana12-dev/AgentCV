@@ -1,9 +1,9 @@
 import json
 import re
 
-from ai_engine.agents.state import AgentState
-from ai_engine.agents.system_prompts.tailor_resume_prompt import TAILOR_RESUME_PROMPT
-from ai_engine.schemas.tailor_resume_schema import TailoredResumeResponse
+from ai_engine.agents.resume_tailoring.state import AgentState
+from ai_engine.agents.resume_tailoring.prompts.tailor_resume_prompt import TAILOR_RESUME_PROMPT
+from ai_engine.agents.resume_tailoring.schemas.tailor_resume_schema import TailoredResumeResponse
 from ai_engine.services.llm_service import generate_json
 
 _LINK = re.compile(r'\[([^\]\n]+)\]\(((?:https?://|mailto:)[^\s)]+)\)', re.I)
