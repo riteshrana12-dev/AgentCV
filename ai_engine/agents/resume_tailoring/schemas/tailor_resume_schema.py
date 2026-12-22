@@ -2,7 +2,7 @@
 
 from pydantic import field_validator
 
-from .llm_base import LLMResultModel
+from ai_engine.schemas.llm_base import LLMResultModel
 
 
 class ResumeSection(LLMResultModel):
