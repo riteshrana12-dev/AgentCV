@@ -2,14 +2,14 @@ import json
 from dotenv import load_dotenv
 # import logging
 # logger = logging.getLogger("uvicorn")
-from ai_engine.agents.state import AgentState
-from ai_engine.tools.deterministic_matcher import calculate_deterministic_metrics
-from ai_engine.tools.flatten_tailored_resume import _flatten_tailored_resume
-from ai_engine.agents.system_prompts.evaluator_prompt import EVALUATOR_PROMPT
-from ai_engine.agents.system_prompts.re_evaluator_prompt import RE_EVALUATOR_PROMPT
+from ai_engine.agents.resume_tailoring.state import AgentState
+from ai_engine.agents.resume_tailoring.tools.deterministic_matcher import calculate_deterministic_metrics
+from ai_engine.agents.resume_tailoring.tools.flatten_tailored_resume import _flatten_tailored_resume
+from ai_engine.agents.resume_tailoring.prompts.evaluator_prompt import EVALUATOR_PROMPT
+from ai_engine.agents.resume_tailoring.prompts.re_evaluator_prompt import RE_EVALUATOR_PROMPT
 from ai_engine.services.llm_service import generate_json
-from ai_engine.schemas.re_evaluator_schema import ReEvaluatorResponse
-from ai_engine.schemas.evaluator_schema import ResumeAnalysis
+from ai_engine.agents.resume_tailoring.schemas.re_evaluator_schema import ReEvaluatorResponse
+from ai_engine.agents.resume_tailoring.schemas.evaluator_schema import ResumeAnalysis
 
 ATS_SCORE_TIE_MARGIN = 3
 
