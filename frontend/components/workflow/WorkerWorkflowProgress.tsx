@@ -134,9 +134,6 @@ export function WorkerWorkflowProgress({
           ))}
         </div>
       )}
-      <p className="mt-4 text-xs text-muted-foreground">
-        This is an estimated progress indicator. It stays below 100% until the roadmap result is ready.
-      </p>
     </section>
   );
 }
