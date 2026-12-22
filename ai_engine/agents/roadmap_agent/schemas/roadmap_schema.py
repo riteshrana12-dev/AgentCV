@@ -2,9 +2,13 @@
 
 from typing import Literal
 
-from pydantic import AnyHttpUrl, Field
+from pydantic import AnyHttpUrl, BaseModel, ConfigDict, Field
 
-from ai_engine.schemas.interview_evaluation_schema import StrictModel
+
+class StrictModel(BaseModel):
+    """Reject unexpected fields in roadmap model output and callback data."""
+
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
 
 class RoadmapResource(StrictModel):
