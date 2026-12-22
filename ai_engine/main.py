@@ -9,10 +9,16 @@ load_dotenv(dotenv_path=os.path.join(os.path.dirname(__file__), "..", ".env"))
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
-from ai_engine.routers import resume_route
-from ai_engine.routers.interview_route import router as interview_evaluation_router
-from ai_engine.routers.roadmap_route import router as learning_roadmap_router
-from ai_engine.routers.session_route import router as interview_route_router
+from ai_engine.agents.resume_tailoring.routers import resume_route
+from ai_engine.agents.interview_evaluation.routers.interview_route import (
+    router as interview_evaluation_router,
+)
+from ai_engine.agents.roadmap_agent.routers.roadmap_route import (
+    router as learning_roadmap_router,
+)
+from ai_engine.agents.interview_agent.routers.session_route import (
+    router as interview_route_router,
+)
 from ai_engine.agents.interview_agent.router import router as interview_agent_router
 from ai_engine.queues.worker import redis_conn
 app = FastAPI()
