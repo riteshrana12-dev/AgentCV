@@ -15,7 +15,7 @@ from rq.job import Job
 from ai_engine.queues.worker import (
     enqueue_roadmap_generation_task,
     queue_roadmap_generation,
-    redis_conn,
+    rq_redis_conn,
 )
 import logging
 
@@ -139,7 +139,7 @@ def get_roadmap_generation_job_status(job_id: str, request: Request):
 
     logger.info("Roadmap worker status requested | job_id=%s", job_id)
     try:
-        job = Job.fetch(job_id, connection=redis_conn)
+        job = Job.fetch(job_id, connection=rq_redis_conn)
         if job.origin != queue_roadmap_generation.name:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
@@ -203,7 +203,7 @@ def cancel_roadmap_generation(req: CancelRoadmapRequest, request: Request):
         )
 
     try:
-        job = Job.fetch(req.jobId, connection=redis_conn)
+        job = Job.fetch(req.jobId, connection=rq_redis_conn)
         if job.origin != queue_roadmap_generation.name:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Roadmap generation job was not found.")
         job_data = job.args[0] if job.args else None
@@ -235,7 +235,7 @@ def cancel_roadmap_generation(req: CancelRoadmapRequest, request: Request):
             logger.exception("Redis error cancelling queued roadmap | roadmap_id=%s | job_id=%s", req.roadmapId, req.jobId)
             raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="The roadmap queue is temporarily unavailable.") from error
         try:
-            latest = Job.fetch(req.jobId, connection=redis_conn)
+            latest = Job.fetch(req.jobId, connection=rq_redis_conn)
             latest_status = getattr(latest.get_status(refresh=True), "value", "")
         except NoSuchJobError:
             return {"status": "missing"}
@@ -249,7 +249,7 @@ def cancel_roadmap_generation(req: CancelRoadmapRequest, request: Request):
     if job_status == "started":
         for attempt in range(10):
             try:
-                send_stop_job_command(redis_conn, req.jobId)
+                send_stop_job_command(rq_redis_conn, req.jobId)
                 logger.info("Stop requested for running roadmap generation | roadmap_id=%s | job_id=%s", req.roadmapId, req.jobId)
                 return {"status": "cancellation_requested"}
             except NoSuchJobError:
@@ -259,7 +259,7 @@ def cancel_roadmap_generation(req: CancelRoadmapRequest, request: Request):
                 raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="The roadmap queue is temporarily unavailable.") from error
             except InvalidJobOperation:
                 try:
-                    latest = Job.fetch(req.jobId, connection=redis_conn)
+                    latest = Job.fetch(req.jobId, connection=rq_redis_conn)
                     latest_status = getattr(latest.get_status(refresh=True), "value", "")
                 except NoSuchJobError:
                     return {"status": "missing"}
