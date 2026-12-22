@@ -790,6 +790,50 @@ export const cancelInterviewEvaluation = async (
   }
 };
 
+export const deleteInterviewEvaluation = async (
+  req: Request,
+  res: Response,
+) => {
+  try {
+    const sessionId = String(req.params.id);
+    const ownerFilter = {
+      sessionId,
+      session: { userId: req.userId! },
+    };
+    const deleted = await client.interviewEvaluation.deleteMany({
+      where: {
+        ...ownerFilter,
+        status: { in: ["completed", "failed", "cancelled"] },
+      },
+    });
+
+    if (deleted.count > 0) {
+      return res.status(200).json({
+        message: "Interview evaluation deleted successfully.",
+      });
+    }
+
+    const evaluation = await client.interviewEvaluation.findFirst({
+      where: ownerFilter,
+      select: { status: true },
+    });
+    if (!evaluation) {
+      return res.status(404).json({
+        message: "No interview evaluation was found.",
+      });
+    }
+
+    return res.status(409).json({
+      message: "Cancel or wait for the active evaluation before deleting it.",
+    });
+  } catch (error) {
+    console.error("Could not delete interview evaluation:", error);
+    return res.status(500).json({
+      message: "Could not delete the interview evaluation.",
+    });
+  }
+};
+
 export const receiveInterviewEvaluationCallback = async (
   req: Request,
   res: Response,
