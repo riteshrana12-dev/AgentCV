@@ -15,7 +15,7 @@ from redis.exceptions import RedisError
 from ai_engine.queues.worker import (
     enqueue_interview_evaluation_task,
     queue_interview_evaluation,
-    redis_conn,
+    rq_redis_conn,
 )
 from ai_engine.schemas.interview_evaluation_schema import InterviewEvaluationRequest
 
@@ -116,7 +116,7 @@ def get_interview_evaluation_job_status(job_id: str, request: Request):
         )
 
     try:
-        job = Job.fetch(job_id, connection=redis_conn)
+        job = Job.fetch(job_id, connection=rq_redis_conn)
         if job.origin != queue_interview_evaluation.name:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
@@ -216,7 +216,7 @@ def cancel_interview_evaluation(req: dict, request: Request):
         )
 
     try:
-        job = Job.fetch(job_id, connection=redis_conn)
+        job = Job.fetch(job_id, connection=rq_redis_conn)
         if job.origin != queue_interview_evaluation.name:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Interview evaluation job was not found.")
         job_data = job.args[0] if job.args else {}
@@ -258,7 +258,7 @@ def cancel_interview_evaluation(req: dict, request: Request):
                 detail="The evaluation queue is temporarily unavailable.",
             ) from error
         try:
-            latest = Job.fetch(job_id, connection=redis_conn)
+            latest = Job.fetch(job_id, connection=rq_redis_conn)
             latest_status_raw = latest.get_status(refresh=True)
         except NoSuchJobError:
             logger.info("Interview job disappeared after cancellation | session_id=%s | job_id=%s", session_id, job_id)
@@ -283,7 +283,7 @@ def cancel_interview_evaluation(req: dict, request: Request):
         # Retry that tiny race so an immediate cancel click is not rejected.
         for attempt in range(10):
             try:
-                send_stop_job_command(redis_conn, job_id)
+                send_stop_job_command(rq_redis_conn, job_id)
                 logger.info("Stop requested for running interview evaluation | session_id=%s | job_id=%s", session_id, job_id)
                 return {"status": "cancellation_requested"}
             except NoSuchJobError:
@@ -297,7 +297,7 @@ def cancel_interview_evaluation(req: dict, request: Request):
                 ) from error
             except InvalidJobOperation:
                 try:
-                    latest = Job.fetch(job_id, connection=redis_conn)
+                    latest = Job.fetch(job_id, connection=rq_redis_conn)
                     latest_status_raw = latest.get_status(refresh=True)
                 except NoSuchJobError:
                     logger.info(
