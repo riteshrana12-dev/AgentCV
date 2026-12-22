@@ -173,11 +173,11 @@ Useful code entry points:
 
 | Area | Files |
 | --- | --- |
-| Resume nodes | `ai_engine/agents/nodes/` |
-| Resume graph | `ai_engine/agents/graph.py` |
+| Resume tailoring workflow | `ai_engine/agents/resume_tailoring/` |
+| Resume tailoring graph | `ai_engine/agents/resume_tailoring/graph.py` |
 | Shared structured LLM service | `ai_engine/services/llm_service/` |
 | Live interview agent | `ai_engine/agents/interview_agent/` |
-| Evaluation prompt/schema | `ai_engine/agents/system_prompts/interview_evaluator_prompt.py`, `ai_engine/schemas/interview_evaluation_schema.py` |
+| Interview evaluation prompts/schema | `ai_engine/agents/interview_evaluation/prompts/`, `ai_engine/schemas/interview_evaluation_schema.py` |
 | RQ queue tasks | `ai_engine/queues/worker.py` |
 | Node interview history/evaluation API | `backend/src/controllers/interviewHistory.controller.ts`, `backend/src/routes/interview.route.ts` |
 | Frontend evaluation report | `frontend/components/history/InterviewHistoryDetail.tsx` |
