@@ -3,10 +3,10 @@ import asyncio
 # import logging
 # logger = logging.getLogger("uvicorn")
 
-from ai_engine.agents.state import AgentState
+from ai_engine.agents.resume_tailoring.state import AgentState
 from ai_engine.tools.github_tool import fetch_github_user_repos
-from ai_engine.agents.system_prompts.rewriter_prompt import REWRITER_PROMPT
-from ai_engine.schemas.rewriter_schema import RewriterResponse
+from ai_engine.agents.resume_tailoring.prompts.rewriter_prompt import REWRITER_PROMPT
+from ai_engine.agents.resume_tailoring.schemas.rewriter_schema import RewriterResponse
 from ai_engine.services.llm_service import generate_json
 
 def rewriter_bullets_node(state: AgentState)-> dict:
