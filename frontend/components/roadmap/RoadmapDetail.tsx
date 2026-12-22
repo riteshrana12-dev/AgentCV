@@ -7,6 +7,7 @@ import { useParams, useRouter } from "next/navigation";
 import { motion, useReducedMotion } from "motion/react";
 import {
   ArrowLeft,
+  Ban,
   BookOpenText,
   Check,
   CheckCircle2,
@@ -24,6 +25,7 @@ import { toast } from "sonner";
 import api from "@/config/api";
 import { authenticatedFetch } from "@/services/authenticatedFetch";
 import {
+  cancelLearningRoadmapGeneration,
   deleteLearningRoadmap,
   getLearningRoadmap,
   updateRoadmapProgress,
@@ -118,9 +120,14 @@ export function RoadmapDetail() {
   const [workerProgress, setWorkerProgress] =
     useState<WorkerWorkflowProgress | null>(null);
   const [showCompletionProgress, setShowCompletionProgress] = useState(false);
-  const completionProgressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const completionProgressTimer = useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
   const [refreshing, setRefreshing] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [cancellingGeneration, setCancellingGeneration] = useState(false);
+  const [cancellationRequested, setCancellationRequested] = useState(false);
+  const [cancelDialogOpen, setCancelDialogOpen] = useState(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [updatingIds, setUpdatingIds] = useState<Set<string>>(new Set());
 
@@ -215,7 +222,13 @@ export function RoadmapDetail() {
                 const event = JSON.parse(data) as {
                   roadmap?: Partial<LearningRoadmap>;
                   progress?: WorkerWorkflowProgress | null;
+                  cancelled?: boolean;
                 } & Partial<LearningRoadmap>;
+                if (event.cancelled) {
+                  toast.success("Roadmap generation cancelled.");
+                  router.push("/roadmaps");
+                  return;
+                }
                 const nextRoadmap = event.roadmap ?? event;
                 setWorkerProgress(event.progress ?? null);
                 if (nextRoadmap.generationStatus === "completed") {
@@ -260,12 +273,15 @@ export function RoadmapDetail() {
       cancelled = true;
       controller.abort();
     };
-  }, [generationStatus, roadmapId]);
+  }, [generationStatus, roadmapId, router]);
 
-  useEffect(() => () => {
-    if (completionProgressTimer.current)
-      clearTimeout(completionProgressTimer.current);
-  }, []);
+  useEffect(
+    () => () => {
+      if (completionProgressTimer.current)
+        clearTimeout(completionProgressTimer.current);
+    },
+    [],
+  );
 
   const counts = useMemo(
     () => (roadmap ? roadmapCounts(roadmap) : null),
@@ -297,6 +313,28 @@ export function RoadmapDetail() {
         next.delete(item.id);
         return next;
       });
+    }
+  }
+
+  async function cancelGeneration() {
+    if (!roadmap || cancellingGeneration) return;
+    setCancellingGeneration(true);
+    try {
+      const result = await cancelLearningRoadmapGeneration(roadmap.id);
+      setCancelDialogOpen(false);
+      if (result.status === "cancelled") {
+        toast.success("Roadmap generation cancelled.");
+        router.push("/roadmaps");
+      } else {
+        setCancellationRequested(true);
+        toast.info("The worker is stopping the roadmap generation.");
+      }
+    } catch (error) {
+      const message = (error as ApiError).response?.data?.message;
+      toast.error(message ?? "Could not cancel roadmap generation.");
+      void refreshRoadmap();
+    } finally {
+      setCancellingGeneration(false);
     }
   }
 
@@ -416,6 +454,7 @@ export function RoadmapDetail() {
                 title="Your roadmap is taking shape."
                 queuedMessage="The worker will build your plan from the interview evidence, then search for learning videos."
                 showIndeterminateProgress
+                progressStorageKey={`roadmap-generation:${roadmapId}`}
                 fallbackStages={[
                   {
                     id: "generate_plan",
@@ -448,8 +487,59 @@ export function RoadmapDetail() {
               <RefreshCw className={refreshing ? "animate-spin" : ""} /> Refresh
               status
             </Button>
+            {!failed && (
+              <Button
+                variant="outline"
+                className="border-2 border-foreground text-amber-800 shadow-[2px_2px_0_var(--foreground)] hover:bg-amber-500/10"
+                onClick={() => setCancelDialogOpen(true)}
+                disabled={cancellingGeneration || cancellationRequested}
+              >
+                {cancellingGeneration ? (
+                  <LoaderCircle className="animate-spin" />
+                ) : (
+                  <Ban />
+                )}
+                {cancellationRequested
+                  ? "Stopping generation"
+                  : "Cancel generation"}
+              </Button>
+            )}
           </CardContent>
         </Card>
+        <AlertDialog
+          open={cancelDialogOpen}
+          onOpenChange={(open) => {
+            if (!cancellingGeneration) setCancelDialogOpen(open);
+          }}
+        >
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Cancel roadmap generation?</AlertDialogTitle>
+              <AlertDialogDescription>
+                The worker will stop building this roadmap. Its queued record
+                will be removed after the worker confirms it has stopped.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel disabled={cancellingGeneration}>
+                Keep generating
+              </AlertDialogCancel>
+              <AlertDialogAction
+                onClick={(event) => {
+                  event.preventDefault();
+                  void cancelGeneration();
+                }}
+                disabled={cancellingGeneration}
+                className="bg-amber-600 text-white hover:bg-amber-700"
+              >
+                {cancellingGeneration && (
+                  <LoaderCircle className="animate-spin" />
+                )}
+                Cancel generation
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       </div>
     );
   }
@@ -463,6 +553,7 @@ export function RoadmapDetail() {
           title="Your roadmap is ready."
           queuedMessage="The roadmap and learning resources are ready."
           showIndeterminateProgress
+          progressStorageKey={`roadmap-generation:${roadmapId}`}
         />
       )}
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -678,49 +769,126 @@ function OverviewMetric({
   );
 }
 
-function GoalCard({ goal, index, updatingIds, reduceMotion, onProgress }: {
+function GoalCard({
+  goal,
+  index,
+  updatingIds,
+  reduceMotion,
+  onProgress,
+}: {
   goal: RoadmapGoal;
   index: number;
   updatingIds: Set<string>;
   reduceMotion: boolean;
   onProgress: (step: RoadmapStep, status: RoadmapProgressStatus) => void;
 }) {
-  const accent = index % 3 === 0 ? "bg-[#C7B5FF]" : index % 3 === 1 ? "bg-[#FFAD85]" : "bg-[#D4FA52]";
-  const completeSteps = goal.steps.filter((step) => step.status === "completed").length;
+  const accent =
+    index % 3 === 0
+      ? "bg-[#C7B5FF]"
+      : index % 3 === 1
+        ? "bg-[#FFAD85]"
+        : "bg-[#D4FA52]";
+  const completeSteps = goal.steps.filter(
+    (step) => step.status === "completed",
+  ).length;
 
   return (
-    <motion.section layout initial={reduceMotion ? false : { opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: reduceMotion ? 0 : 0.28, delay: reduceMotion ? 0 : Math.min(index * 0.05, 0.2) }} className="min-w-0" aria-labelledby={`goal-${goal.id}-title`}>
+    <motion.section
+      layout
+      initial={reduceMotion ? false : { opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{
+        duration: reduceMotion ? 0 : 0.28,
+        delay: reduceMotion ? 0 : Math.min(index * 0.05, 0.2),
+      }}
+      className="min-w-0"
+      aria-labelledby={`goal-${goal.id}-title`}
+    >
       <Card className="min-w-0 border-2 border-foreground shadow-[4px_4px_0_var(--foreground)]">
-        <header className={`min-w-0 rounded-t-[inherit] border-b-2 border-foreground p-4 text-[#171717] sm:p-6 ${accent}`}>
+        <header
+          className={`min-w-0 rounded-t-[inherit] border-b-2 border-foreground p-4 text-[#171717] sm:p-6 ${accent}`}
+        >
           <div className="grid min-w-0 gap-3 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:items-start">
-            <span className="grid size-14 shrink-0 place-items-center rounded-lg border-2 border-[#171717] bg-[#171717] font-mono text-2xl font-bold text-[#F7F6F0] shadow-[3px_3px_0_#F7F6F0] sm:size-16 sm:text-3xl" aria-label={`Goal ${index + 1}`}>{String(index + 1).padStart(2, "0")}</span>
+            <span
+              className="grid size-14 shrink-0 place-items-center rounded-lg border-2 border-[#171717] bg-[#171717] font-mono text-2xl font-bold text-[#F7F6F0] shadow-[3px_3px_0_#F7F6F0] sm:size-16 sm:text-3xl"
+              aria-label={`Goal ${index + 1}`}
+            >
+              {String(index + 1).padStart(2, "0")}
+            </span>
             <div className="min-w-0">
-              <p className="font-mono text-[0.65rem] font-bold uppercase tracking-[0.16em]">Learning milestone</p>
-              <CardTitle id={`goal-${goal.id}-title`} className="mt-1 max-w-full break-words text-xl leading-tight tracking-tight [overflow-wrap:anywhere] sm:text-2xl lg:text-3xl">{goal.title}</CardTitle>
+              <p className="font-mono text-[0.65rem] font-bold uppercase tracking-[0.16em]">
+                Learning milestone
+              </p>
+              <CardTitle
+                id={`goal-${goal.id}-title`}
+                className="mt-1 max-w-full break-words text-xl leading-tight tracking-tight [overflow-wrap:anywhere] sm:text-2xl lg:text-3xl"
+              >
+                {goal.title}
+              </CardTitle>
               <div className="mt-3 flex min-w-0 flex-wrap items-center gap-2">
-                <Badge className={priorityClass(goal.priority)}>{goal.priority} priority</Badge>
-                <Badge variant="outline" className="max-w-full whitespace-normal break-words border-foreground bg-[#F7F6F0] text-[#171717] [overflow-wrap:anywhere]">{goal.skill}</Badge>
+                <Badge className={priorityClass(goal.priority)}>
+                  {goal.priority} priority
+                </Badge>
+                <Badge
+                  variant="outline"
+                  className="max-w-full whitespace-normal break-words border-foreground bg-[#F7F6F0] text-[#171717] [overflow-wrap:anywhere]"
+                >
+                  {goal.skill}
+                </Badge>
               </div>
             </div>
-            <Badge variant={goal.status === "completed" ? "success" : "secondary"} className="w-fit shrink-0 border-foreground sm:justify-self-end">{completeSteps}/{goal.steps.length} steps complete</Badge>
+            <Badge
+              variant={goal.status === "completed" ? "success" : "secondary"}
+              className="w-fit shrink-0 border-foreground sm:justify-self-end"
+            >
+              {completeSteps}/{goal.steps.length} steps complete
+            </Badge>
           </div>
-          <p className="mt-4 max-w-full whitespace-normal break-words text-sm leading-6 text-[#171717]/85 [overflow-wrap:anywhere] sm:text-base">{goal.rationale}</p>
+          <p className="mt-4 max-w-full whitespace-normal break-words text-sm leading-6 text-[#171717]/85 [overflow-wrap:anywhere] sm:text-base">
+            {goal.rationale}
+          </p>
         </header>
 
         <div className="min-w-0 space-y-5 p-4 sm:p-5 lg:p-6">
           {goal.evidence && (
             <aside className="min-w-0 rounded-xl border-2 border-border bg-muted/40 p-4 sm:p-5">
-              <p className="flex items-center gap-2 text-sm font-bold"><Target className="size-4 shrink-0 text-primary" /> Why this is in your plan</p>
-              <p className="mt-3 max-w-full whitespace-normal break-words text-sm leading-6 text-muted-foreground [overflow-wrap:anywhere]">{goal.evidence}</p>
+              <p className="flex items-center gap-2 text-sm font-bold">
+                <Target className="size-4 shrink-0 text-primary" /> Why this is
+                in your plan
+              </p>
+              <p className="mt-3 max-w-full whitespace-normal break-words text-sm leading-6 text-muted-foreground [overflow-wrap:anywhere]">
+                {goal.evidence}
+              </p>
             </aside>
           )}
-          <section className="min-w-0 space-y-3" aria-label={`Steps for ${goal.title}`}>
+          <section
+            className="min-w-0 space-y-3"
+            aria-label={`Steps for ${goal.title}`}
+          >
             <div className="flex min-w-0 items-center gap-2 border-b pb-3">
-              <span className="grid size-9 shrink-0 place-items-center rounded-lg border-2 border-foreground bg-secondary"><Check className="size-4" /></span>
-              <div className="min-w-0"><h3 className="font-semibold">Your steps</h3><p className="text-sm text-muted-foreground">Work through each item at your pace.</p></div>
+              <span className="grid size-9 shrink-0 place-items-center rounded-lg border-2 border-foreground bg-secondary">
+                <Check className="size-4" />
+              </span>
+              <div className="min-w-0">
+                <h3 className="font-semibold">Your steps</h3>
+                <p className="text-sm text-muted-foreground">
+                  Work through each item at your pace.
+                </p>
+              </div>
             </div>
             {goal.steps.map((step) => (
-              <StepCard key={step.id} step={step} updating={updatingIds.has(step.id)} reduceMotion={reduceMotion} onToggle={() => onProgress(step, step.status === "completed" ? "not_started" : "completed")} />
+              <StepCard
+                key={step.id}
+                step={step}
+                updating={updatingIds.has(step.id)}
+                reduceMotion={reduceMotion}
+                onToggle={() =>
+                  onProgress(
+                    step,
+                    step.status === "completed" ? "not_started" : "completed",
+                  )
+                }
+              />
             ))}
           </section>
         </div>
@@ -728,7 +896,12 @@ function GoalCard({ goal, index, updatingIds, reduceMotion, onProgress }: {
     </motion.section>
   );
 }
-function StepCard({ step, updating, reduceMotion, onToggle }: {
+function StepCard({
+  step,
+  updating,
+  reduceMotion,
+  onToggle,
+}: {
   step: RoadmapStep;
   updating: boolean;
   reduceMotion: boolean;
@@ -739,47 +912,135 @@ function StepCard({ step, updating, reduceMotion, onToggle }: {
   const hasVideos = !!step.resources?.length;
 
   return (
-    <motion.article layout whileTap={reduceMotion ? undefined : { scale: 0.995 }} transition={{ duration: reduceMotion ? 0 : 0.18 }} className={`@container/step min-w-0 rounded-xl border-2 p-4 transition-colors duration-200 sm:p-5 ${done ? "border-foreground bg-primary/[0.09]" : "border-border bg-card hover:border-foreground/70"}`}>
+    <motion.article
+      layout
+      whileTap={reduceMotion ? undefined : { scale: 0.995 }}
+      transition={{ duration: reduceMotion ? 0 : 0.18 }}
+      className={`@container/step min-w-0 rounded-xl border-2 p-4 transition-colors duration-200 sm:p-5 ${done ? "border-foreground bg-primary/[0.09]" : "border-border bg-card hover:border-foreground/70"}`}
+    >
       <div className="flex min-w-0 items-start gap-3">
-        <button type="button" role="checkbox" aria-checked={done} aria-label={`${done ? "Mark incomplete" : "Mark complete"}: ${step.title}`} disabled={updating} onClick={onToggle} className={`mt-0.5 inline-flex size-8 shrink-0 items-center justify-center rounded-md border-2 transition-colors focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring disabled:opacity-50 ${done ? "border-foreground bg-[#D4FA52] text-[#171717]" : "border-muted-foreground/50 bg-background hover:border-foreground"}`}>
-          {updating ? <LoaderCircle className="size-4 animate-spin" /> : done ? <motion.span key="checked" initial={reduceMotion ? false : { scale: 0.45, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ duration: reduceMotion ? 0 : 0.18 }}><Check className="size-4" /></motion.span> : null}
+        <button
+          type="button"
+          role="checkbox"
+          aria-checked={done}
+          aria-label={`${done ? "Mark incomplete" : "Mark complete"}: ${step.title}`}
+          disabled={updating}
+          onClick={onToggle}
+          className={`mt-0.5 inline-flex size-8 shrink-0 items-center justify-center rounded-md border-2 transition-colors focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring disabled:opacity-50 ${done ? "border-foreground bg-[#D4FA52] text-[#171717]" : "border-muted-foreground/50 bg-background hover:border-foreground"}`}
+        >
+          {updating ? (
+            <LoaderCircle className="size-4 animate-spin" />
+          ) : done ? (
+            <motion.span
+              key="checked"
+              initial={reduceMotion ? false : { scale: 0.45, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              transition={{ duration: reduceMotion ? 0 : 0.18 }}
+            >
+              <Check className="size-4" />
+            </motion.span>
+          ) : null}
         </button>
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
             <div className="min-w-0">
               <div className="flex min-w-0 flex-wrap items-center gap-2">
-                <Badge variant="outline" className="max-w-full whitespace-normal break-words capitalize [overflow-wrap:anywhere]">{step.type}</Badge>
-                {formatMinutes(step.estimatedMinutes) && <span className="inline-flex items-center gap-1 font-mono text-xs text-muted-foreground"><Clock3 className="size-3.5" /> {formatMinutes(step.estimatedMinutes)}</span>}
+                <Badge
+                  variant="outline"
+                  className="max-w-full whitespace-normal break-words capitalize [overflow-wrap:anywhere]"
+                >
+                  {step.type}
+                </Badge>
+                {formatMinutes(step.estimatedMinutes) && (
+                  <span className="inline-flex items-center gap-1 font-mono text-xs text-muted-foreground">
+                    <Clock3 className="size-3.5" />{" "}
+                    {formatMinutes(step.estimatedMinutes)}
+                  </span>
+                )}
               </div>
-              <h4 className={`mt-2 max-w-full whitespace-normal break-words font-semibold leading-snug [overflow-wrap:anywhere] ${done ? "text-muted-foreground line-through decoration-foreground/50" : ""}`}>{step.title}</h4>
+              <h4
+                className={`mt-2 max-w-full whitespace-normal break-words font-semibold leading-snug [overflow-wrap:anywhere] ${done ? "text-muted-foreground line-through decoration-foreground/50" : ""}`}
+              >
+                {step.title}
+              </h4>
             </div>
-            {done && <CheckCircle2 className="mt-1 size-4 shrink-0 text-primary" aria-label="Completed" />}
+            {done && (
+              <CheckCircle2
+                className="mt-1 size-4 shrink-0 text-primary"
+                aria-label="Completed"
+              />
+            )}
           </div>
-          <p className="mt-2 max-w-full whitespace-normal break-words text-sm leading-6 text-muted-foreground [overflow-wrap:anywhere]">{step.description}</p>
+          <p className="mt-2 max-w-full whitespace-normal break-words text-sm leading-6 text-muted-foreground [overflow-wrap:anywhere]">
+            {step.description}
+          </p>
         </div>
       </div>
 
       {(hasDocumentation || hasVideos) && (
-        <div className={`mt-4 grid min-w-0 grid-cols-1 items-start gap-3 ${hasDocumentation && hasVideos ? "@lg/step:grid-cols-[minmax(0,0.35fr)_minmax(0,0.65fr)]" : ""}`}>
+        <div
+          className={`mt-4 grid min-w-0 grid-cols-1 items-start gap-3 ${hasDocumentation && hasVideos ? "@lg/step:grid-cols-[minmax(0,0.35fr)_minmax(0,0.65fr)]" : ""}`}
+        >
           {hasDocumentation && (
             <div className="min-w-0 rounded-lg border-2 border-foreground bg-[#C7B5FF]/35 p-3 text-[#171717] dark:bg-[#C7B5FF]/25 dark:text-foreground sm:p-4">
-              <p className="flex items-center gap-2 text-sm font-semibold"><BookOpenText className="size-4 shrink-0" /> Documentation topics to read</p>
+              <p className="flex items-center gap-2 text-sm font-semibold">
+                <BookOpenText className="size-4 shrink-0" /> Documentation
+                topics to read
+              </p>
               <ul className="mt-2 space-y-1.5 pl-5 text-sm leading-6 marker:text-foreground">
-                {step.documentationTopics!.map((topic) => <li key={topic} className="max-w-full whitespace-normal break-words [overflow-wrap:anywhere]">{topic}</li>)}
+                {step.documentationTopics!.map((topic) => (
+                  <li
+                    key={topic}
+                    className="max-w-full whitespace-normal break-words [overflow-wrap:anywhere]"
+                  >
+                    {topic}
+                  </li>
+                ))}
               </ul>
             </div>
           )}
           {hasVideos && (
             <div className="@container/videos min-w-0 space-y-2">
-              <p className="flex items-center gap-2 text-sm font-semibold"><Video className="size-4 shrink-0" /> Learning videos</p>
+              <p className="flex items-center gap-2 text-sm font-semibold">
+                <Video className="size-4 shrink-0" /> Learning videos
+              </p>
               <div className="grid min-w-0 grid-cols-1 items-stretch gap-2 @2xl/videos:grid-cols-2 @2xl/videos:auto-rows-fr">
                 {step.resources!.map((resource) => {
-                  const thumbnailUrl = resource.type === "youtube" ? youtubeThumbnailUrl(resource.url) : null;
+                  const thumbnailUrl =
+                    resource.type === "youtube"
+                      ? youtubeThumbnailUrl(resource.url)
+                      : null;
                   return (
-                    <a key={resource.id ?? resource.url} href={resource.url} target="_blank" rel="noopener noreferrer" className="group/resource @container/video grid h-full min-w-0 grid-cols-1 items-start gap-2 rounded-lg border-2 border-border bg-muted/30 p-2.5 text-sm transition-colors hover:border-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring @md/video:grid-cols-[minmax(0,0.4fr)_minmax(0,0.6fr)]">
-                      {thumbnailUrl && <span className="block aspect-video w-full min-w-0 overflow-hidden rounded-md border border-foreground/30 bg-muted"><Image src={thumbnailUrl} alt="" width={160} height={90} sizes="(max-width: 640px) 100vw, 160px" className="size-full object-cover transition-transform duration-200 group-hover/resource:scale-105 motion-reduce:transition-none" /></span>}
+                    <a
+                      key={resource.id ?? resource.url}
+                      href={resource.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="group/resource @container/video grid h-full min-w-0 grid-cols-1 items-start gap-2 rounded-lg border-2 border-border bg-muted/30 p-2.5 text-sm transition-colors hover:border-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring @md/video:grid-cols-[minmax(0,0.4fr)_minmax(0,0.6fr)]"
+                    >
+                      {thumbnailUrl && (
+                        <span className="block aspect-video w-full min-w-0 overflow-hidden rounded-md border border-foreground/30 bg-muted">
+                          <Image
+                            src={thumbnailUrl}
+                            alt=""
+                            width={160}
+                            height={90}
+                            sizes="(max-width: 640px) 100vw, 160px"
+                            className="size-full object-cover transition-transform duration-200 group-hover/resource:scale-105 motion-reduce:transition-none"
+                          />
+                        </span>
+                      )}
                       <span className="flex min-w-0 items-start gap-2">
-                        <span className="min-w-0 flex-1 whitespace-normal break-words [overflow-wrap:anywhere]"><span className="block font-medium group-hover/resource:underline">{resource.title}</span>{resource.description && <span className="mt-1 block text-xs leading-5 text-muted-foreground">{resource.description}</span>}</span>
+                        <span className="min-w-0 flex-1 whitespace-normal break-words [overflow-wrap:anywhere]">
+                          <span className="block font-medium group-hover/resource:underline">
+                            {resource.title}
+                          </span>
+                          {resource.description && (
+                            <span className="mt-1 block text-xs leading-5 text-muted-foreground">
+                              {resource.description}
+                            </span>
+                          )}
+                        </span>
                         <ExternalLink className="mt-0.5 size-4 shrink-0 text-muted-foreground transition-transform group-hover/resource:-translate-y-0.5 group-hover/resource:translate-x-0.5 motion-reduce:transition-none" />
                       </span>
                     </a>
