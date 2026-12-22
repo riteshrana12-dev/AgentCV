@@ -1,9 +1,12 @@
 from langgraph.graph  import StateGraph, START, END
-from ai_engine.agents.state import AgentState
-from ai_engine.agents.nodes.evaluator import evaluate_ats_node, re_evaluate_tailored_ats_node
-from ai_engine.agents.nodes.tailor_resume import tailor_resume_node
-from ai_engine.agents.nodes.rewriter import rewriter_bullets_node
-from ai_engine.agents.nodes.generator import generate_docs_node
+from ai_engine.agents.resume_tailoring.state import AgentState
+from ai_engine.agents.resume_tailoring.nodes.evaluator import (
+    evaluate_ats_node,
+    re_evaluate_tailored_ats_node,
+)
+from ai_engine.agents.resume_tailoring.nodes.tailor_resume import tailor_resume_node
+from ai_engine.agents.resume_tailoring.nodes.rewriter import rewriter_bullets_node
+from ai_engine.agents.resume_tailoring.nodes.generator import generate_docs_node
 
 agent_workflow  = StateGraph(AgentState)
 
