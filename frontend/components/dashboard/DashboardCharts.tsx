@@ -34,8 +34,8 @@ export function ResumeAnalyticsChart({ data }: { data: DashboardAnalytics }) {
           <XAxis dataKey="bucket" tickFormatter={(value: string) => shortDate(value, data.interval)} tickLine={false} axisLine={false} minTickGap={24} />
           <YAxis domain={[0, 100]} ticks={[0, 25, 50, 75, 100]} tickLine={false} axisLine={false} />
           <Tooltip contentStyle={tooltipStyle} labelFormatter={(value) => shortDate(String(value), data.interval)} formatter={(value, name) => [value == null ? "Not available" : `${Number(value).toFixed(1)} / 100`, name === "averageOriginalAtsScore" ? "Original ATS" : "Tailored ATS"]} />
-          <Area type="monotone" dataKey="averageOriginalAtsScore" name="averageOriginalAtsScore" stroke="#9b86d9" strokeWidth={2} fill="url(#atsOriginalFill)" connectNulls={false} dot={false} activeDot={{ r: 4 }} />
-          <Area type="monotone" dataKey="averageTailoredAtsScore" name="averageTailoredAtsScore" stroke="#96b72b" strokeWidth={2.5} fill="url(#atsTailoredFill)" connectNulls={false} dot={false} activeDot={{ r: 4 }} />
+          <Area type="monotone" dataKey="averageOriginalAtsScore" name="averageOriginalAtsScore" stroke="#9b86d9" strokeWidth={2.5} fill="url(#atsOriginalFill)" connectNulls={false} dot={{ r: 4, fill: "#9b86d9", stroke: "var(--background)", strokeWidth: 2 }} activeDot={{ r: 6 }} />
+          <Area type="monotone" dataKey="averageTailoredAtsScore" name="averageTailoredAtsScore" stroke="#96b72b" strokeWidth={2.5} fill="url(#atsTailoredFill)" connectNulls={false} dot={{ r: 4, fill: "#96b72b", stroke: "var(--background)", strokeWidth: 2 }} activeDot={{ r: 6 }} />
         </AreaChart>
       </ResponsiveContainer>
     </div>
