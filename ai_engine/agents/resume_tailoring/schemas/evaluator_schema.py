@@ -2,9 +2,10 @@
 
 from typing import Literal
 
-from pydantic import Field
-
 from ai_engine.schemas.llm_base import LLMResultModel
+from ai_engine.agents.resume_tailoring.schemas.experience_evaluation import (
+    ExperienceEvidenceResponse,
+)
 
 
 class PartiallySupportedSkill(LLMResultModel):
@@ -24,13 +25,6 @@ class RequirementAnalysisItem(LLMResultModel):
     importance: Literal["high", "medium", "low"]
     candidate_match: Literal["strong", "partial", "missing"]
     evidence_from_resume: list[str]
-
-
-class ExperienceEvidenceItem(LLMResultModel):
-    source: str
-    relevant_requirement: str
-    evidence: str
-    relevance_score: float = Field(ge=0, le=100)
 
 
 class WeakVerbItem(LLMResultModel):
@@ -59,12 +53,10 @@ class CurationSignals(LLMResultModel):
     skills_or_experiences_to_avoid_highlighting: list[str]
 
 
-class ResumeAnalysis(LLMResultModel):
-    experience_score: float = Field(ge=0, le=100)
+class ResumeAnalysis(ExperienceEvidenceResponse):
     requirement_analysis: list[RequirementAnalysisItem]
     matched_skills: list[str]
     missing_skills: MissingSkills
-    experience_evidence: list[ExperienceEvidenceItem]
     weak_verbs: list[WeakVerbItem]
     red_flags: list[RedFlagItem]
     curation_signals: CurationSignals
