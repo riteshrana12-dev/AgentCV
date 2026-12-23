@@ -96,6 +96,7 @@ Identify the strongest experiences supporting important JD requirements.
 
 For each return:
 
+- id: Unique local ID in the form E1, E2, E3, and so on.
 - source: Actual project, employer, internship or experience name.
 - relevant_requirement: Supported JD requirement.
 - evidence: Specific factual contribution.
@@ -111,33 +112,45 @@ Relevance rubric:
 Prioritize relevant evidence over keyword frequency.
 Do not represent personal projects as professional employment.
 
-# 5. EXPERIENCE SCORE
+# 5. EXPERIENCE DIMENSIONS
 
-Calculate an integer from 0 to 100 using these weighted dimensions:
+Assess the five dimensions independently using the supplied evidence:
 
-- Relevant technical experience: 30%
-- Responsibility alignment: 25%
-- Experience level and type: 20%
-- Technical depth and complexity: 15%
-- Evidence strength: 10%
+- technical_experience: relevance and substance of demonstrated technical work.
+- responsibility_alignment: match between actual responsibilities and the JD.
+- experience_level_and_type: relevance of employment, internship, academic,
+  open-source and project experience to the requested level and role.
+- technical_depth: demonstrated complexity, decision-making and implementation depth.
+- evidence_strength: specificity, verifiability and detail of supporting evidence.
 
-Internally score each dimension and calculate the weighted result.
-Do not return individual dimension scores.
+Dimension scores are integers from 0 to 100. Use null only when a dimension is
+genuinely not applicable; missing required evidence is not grounds for null.
+When evidence is unavailable, return an empty evidence_ids list and explain the
+gap in reason. Each reason must describe demonstrated alignment and important
+limitations affecting the dimension score.
 
-If a dimension is genuinely not applicable, redistribute its weight
-proportionally. Missing required evidence is not "not applicable".
+Do not calculate or return a weighted experience score. The application
+calculates it deterministically from these dimension scores.
 
-Calibration:
-90-100: Exceptional alignment.
-75-89: Strong alignment with manageable gaps.
-60-74: Good alignment with noticeable gaps.
-40-59: Partial alignment with important gaps.
-20-39: Limited relevant experience.
-0-19: Little or no relevant evidence.
+# EXPERIENCE EVIDENCE RULES
 
-Do not reward keyword presence alone, assume production usage,
-invent experience duration or equate projects with employment.
-Mandatory gaps should matter more than optional gaps.
+- Assign each experience_evidence entry a unique ID: E1, E2, E3, and so on.
+- Each entry must represent one specific factual contribution, qualification
+  or relevant experience.
+- Preserve the actual project, employer, employment type, technology and
+  responsibility context.
+- Include evidence relevant to the JD and experience dimensions.
+- Each experience dimension must return score, evidence_ids and a concise reason.
+- Reference supporting evidence by evidence_ids; do not repeat evidence text
+  inside dimension objects.
+- Every referenced ID must exist in experience_evidence.
+- Multiple dimensions may reference the same evidence ID.
+- Do not create duplicate evidence entries.
+- relevance_score measures an individual evidence item's relevance, not overall
+  experience alignment.
+- Do not reward keyword presence alone, assume production usage, invent
+  experience duration or equate projects with employment.
+- Mandatory gaps should matter more than optional gaps.
 
 # 6. WEAK VERBS
 
@@ -237,7 +250,33 @@ Return only valid JSON with exactly this structure.
 No markdown, commentary or additional fields.
 
 {{
-  "experience_score": 0,
+  "experience_dimensions": {{
+    "technical_experience": {{
+      "score": 0,
+      "evidence_ids": [],
+      "reason": ""
+    }},
+    "responsibility_alignment": {{
+      "score": 0,
+      "evidence_ids": [],
+      "reason": ""
+    }},
+    "experience_level_and_type": {{
+      "score": 0,
+      "evidence_ids": [],
+      "reason": ""
+    }},
+    "technical_depth": {{
+      "score": 0,
+      "evidence_ids": [],
+      "reason": ""
+    }},
+    "evidence_strength": {{
+      "score": 0,
+      "evidence_ids": [],
+      "reason": ""
+    }}
+  }},
   "requirement_analysis": [
     {{
       "requirement": "",
@@ -260,6 +299,7 @@ No markdown, commentary or additional fields.
   }},
   "experience_evidence": [
     {{
+      "id": "E1",
       "source": "",
       "relevant_requirement": "",
       "evidence": "",
