@@ -23,10 +23,11 @@ Your objective is accurate evaluation, not a higher score.
 {raw_jd}
 </job_description>
 
-<previous_evaluation>
-Baseline Experience Score:
-{baseline_experience_score}
+<original_dimension_applicability>
+{original_dimension_applicability}
+</original_dimension_applicability>
 
+<prior_evaluation_context>
 Previously Identified Missing Skills:
 {missing_skills}
 
@@ -35,7 +36,7 @@ Previously Extracted Experience Evidence:
 
 Requirement Analysis:
 {requirement_analysis}
-</previous_evaluation>
+</prior_evaluation_context>
 
 # EVIDENCE RULES
 
@@ -125,60 +126,61 @@ Return an empty list when no meaningful improvements exist.
 
 # 4. EXPERIENCE ALIGNMENT SCORE
 
-Calculate an integer from 0 to 100 using the same weighted dimensions
-as the initial evaluator:
+Assess the same five dimensions as the initial evaluator:
 
-- Relevant technical experience: 30%
-- Responsibility alignment: 25%
-- Experience level and type: 20%
-- Technical depth and complexity: 15%
-- Evidence strength: 10%
+- technical_experience: relevance and substance of demonstrated technical work.
+- responsibility_alignment: match between actual responsibilities and the JD.
+- experience_level_and_type: relevance of employment, internship, academic,
+  open-source and project experience to the requested level and role.
+- technical_depth: demonstrated complexity, decision-making and implementation depth.
+- evidence_strength: specificity, verifiability and detail of supporting evidence.
 
-Internally score each dimension and calculate the weighted result.
-Do not return individual dimension scores.
+Score only verified experience actually communicated in the tailored resume.
+Evidence must be supported by the original resume. Do not restore credit for
+important evidence omitted from the tailored resume.
 
-If a dimension is genuinely not applicable, redistribute its weight
-proportionally. Missing required evidence is not "not applicable".
-
-Calibration:
-90-100: Exceptional alignment.
-75-89: Strong alignment with manageable gaps.
-60-74: Good alignment with noticeable gaps.
-40-59: Partial alignment with important gaps.
-20-39: Limited relevant experience.
-0-19: Little or no relevant evidence.
-
-Score verified experience actually communicated in the tailored resume.
+Dimension scores are integers from 0 to 100. Use null only when a dimension is
+genuinely not applicable; missing required evidence is not grounds for null.
+When evidence is unavailable, return an empty evidence_ids list and explain the
+gap in reason. Each reason must explain demonstrated alignment and important
+limitations affecting the dimension score.
 
 Do not reward unsupported claims, keyword frequency or invented metrics.
-Do not restore credit for important evidence omitted from the tailored
-resume merely because it exists in the original.
+Reflect unsupported claims in evidence_strength only when they materially
+reduce reliability; avoid arbitrary penalties or double counting.
 
-Reflect unsupported claims in evidence strength when they materially
-reduce reliability. Avoid arbitrary penalties or double counting.
+Do not calculate or return a weighted experience score. The application
+calculates it deterministically using the same function as the initial evaluator.
 
-# 5. BASELINE CALIBRATION
+# RE-EVALUATION EVIDENCE RULES
 
-The baseline score is a comparison reference, not a target or minimum.
-
-The score may increase when existing verified experience is communicated
-more clearly or previously overlooked evidence becomes explicit.
-
-The score may remain unchanged when only grammar, formatting,
-action verbs or keyword normalization improve.
-
-The score may decrease when relevant evidence is removed, technical
-depth is lost or unsupported claims replace verified information.
-
-A clearer resume does not necessarily establish greater experience.
-
-Previously missing skills remain missing unless the original resume
-genuinely supports them. Transferable skills do not establish direct
-experience with a missing technology.
-
-Evaluate independently, then explain any meaningful baseline difference.
-If the baseline appears inconsistent, explain rather than forcing
-the new score to match it.
+- Build a fresh experience_evidence collection from verified qualifications
+  actually communicated in the tailored resume.
+- Verify every evidence entry against the original resume.
+- Accept factual paraphrasing and equivalent terminology.
+- Exclude unsupported technologies, responsibilities, metrics, achievements
+  and implementation details.
+- Do not reuse previous evaluation evidence without verifying its presence in
+  the tailored resume.
+- Do not award credit for relevant original experience omitted from the tailored
+  resume.
+- Evidence IDs are local to this evaluation; do not assume they match prior IDs.
+- Assign every entry a unique ID: E1, E2, E3, and so on.
+- Each entry represents one specific factual contribution, qualification or
+  relevant experience, preserving project, employer, employment type,
+  technology and responsibility context.
+- Every dimension returns score, evidence_ids and a concise reason.
+- Reference evidence by ID. Do not repeat evidence text inside dimensions.
+- Every referenced ID must exist in this fresh experience_evidence collection.
+- Multiple dimensions may reference the same evidence ID; do not duplicate entries.
+- relevance_score measures individual evidence relevance, not overall experience
+  alignment.
+- Do not increase dimension scores solely because wording, grammar, formatting
+  or action verbs improved.
+- Keep dimension applicability identical to the supplied original evaluation.
+  A dimension marked applicable must remain scored, even when the tailored
+  resume has no supporting evidence. A dimension marked not applicable must
+  remain null. Do not use null to remove a weak score or avoid missing evidence.
 
 # CONTRASTIVE EXAMPLES
 
@@ -264,7 +266,42 @@ Return only valid JSON with exactly these fields.
 No markdown, commentary or additional fields.
 
 {{
-  "experience_score": 0,
+  "experience_dimensions": {{
+    "technical_experience": {{
+      "score": 0,
+      "evidence_ids": [],
+      "reason": ""
+    }},
+    "responsibility_alignment": {{
+      "score": 0,
+      "evidence_ids": [],
+      "reason": ""
+    }},
+    "experience_level_and_type": {{
+      "score": 0,
+      "evidence_ids": [],
+      "reason": ""
+    }},
+    "technical_depth": {{
+      "score": 0,
+      "evidence_ids": [],
+      "reason": ""
+    }},
+    "evidence_strength": {{
+      "score": 0,
+      "evidence_ids": [],
+      "reason": ""
+    }}
+  }},
+  "experience_evidence": [
+    {{
+      "id": "E1",
+      "source": "",
+      "relevant_requirement": "",
+      "evidence": "",
+      "relevance_score": 0
+    }}
+  ],
   "unsupported_claims": [
     {{
       "claim": "",
