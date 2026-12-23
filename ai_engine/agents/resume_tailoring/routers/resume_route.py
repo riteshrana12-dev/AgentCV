@@ -107,6 +107,8 @@ async def tailor_resume(
         "formatting_alerts": [],
         "requirement_analysis": [],
         "experience_evidence": [],
+        "experience_dimensions": {},
+        "experience_scoring_version": "experience-v1",
         "curation_signals": {},
         "strategic_recommendation": "",
         "tailored_resume": {},
@@ -118,6 +120,8 @@ async def tailor_resume(
         "linkedin_message": "",
         "generated_docx_url": None,
         "generated_pdf_url": None,
+        "tailored_experience_dimensions": {},
+        "tailored_experience_evidence": [],
     }
 
     write_progress(
