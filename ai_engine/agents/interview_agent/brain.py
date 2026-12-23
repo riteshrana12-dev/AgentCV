@@ -1,6 +1,10 @@
 """Shared prompt context and turn instructions for the Pipecat interview."""
 
 from ai_engine.agents.interview_agent.system_prompts.interview_prompts import INTERVIEW_PROMPT
+from ai_engine.agents.interview_agent.system_prompts.interview_types import (
+    get_interview_type_guidance,
+)
+from ai_engine.agents.interview_agent.system_prompts.levels import get_level_guidance
 from .schema import InterviewContext
 
 MODEL_NAME = "gemini-3.5-flash-lite"
@@ -10,8 +14,8 @@ MAX_GITHUB_PROMPT_CHARS = 7000
 
 _TURN_INSTRUCTIONS = {
     "opening": (
-        "This is the opening turn. Give a brief welcome, then ask one concise question "
-        "about the candidate's relevant background and how it connects to the position. "
+        "This is the opening turn. Give a brief welcome, then ask one concise opening "
+        "assessment question within the selected interview type, grounded in the position. "
         "Do not stop after the greeting; include the complete first question. Return only "
         "the words to speak."
     ),
@@ -21,20 +25,25 @@ _TURN_INSTRUCTIONS = {
         "specific to the role, adapt to what the candidate said, and don't repeat a question "
         "already asked. Don't invent candidate experience or job requirements, reveal "
         "internal scoring, or coach toward an expected answer. Keep the spoken turn to one "
-        "or two sentences. Return only the words to speak. If complete, give a brief closing "
-        "without another question. Do not output control tokens."
+        "or two sentences. Return only the words to speak. Continue with an in-scope "
+        "assessment question; do not close the interview or ask whether the candidate has "
+        "questions for the company. The application controls when the session ends. "
+        "Do not output control tokens."
     ),
     "silence_timeout": (
         "The candidate has not responded to the latest question. Do not pretend they answered "
         "or evaluate silence. Move forward with one concise follow-up question. Do not repeat "
-        "the unanswered question or mention the timeout. Return only words to speak. If "
-        "complete, give a brief closing without another question. Do not output control tokens."
+        "the unanswered question or mention the timeout. Return only words to speak. Ask "
+        "one in-scope assessment question. Do not close the interview or ask whether the "
+        "candidate has questions for the company. The application controls when the session "
+        "ends. Do not output control tokens."
     ),
     "barge_in": (
         "The candidate interrupted the interviewer. Respond to the candidate's latest words, "
         "briefly acknowledge the interruption when natural, then continue with one relevant "
-        "interview question. Do not repeat the interrupted question. Keep the response concise "
-        "and return only words to speak."
+        "assessment question within the selected interview type. Do not repeat the interrupted "
+        "question or ask whether the candidate has questions for the company. Keep the response "
+        "concise and return only words to speak."
     ),
 }
 
@@ -81,6 +90,8 @@ def _build_interview_prompt(ctx: InterviewContext) -> str:
         interview_type=ctx.interview_type,
         interview_duration=f"{ctx.duration_minutes} minutes",
         interview_language="English",
+        interview_type_guidance=get_interview_type_guidance(ctx.interview_type),
+        level_guidance=get_level_guidance(ctx.difficulty),
         focus_areas=ctx.focus_areas or "(none)",
         resume=ctx.resume_text[:MAX_RESUME_CHARS],
         job_description=ctx.jd_text[:MAX_JD_CHARS],
