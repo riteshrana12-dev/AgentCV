@@ -44,6 +44,7 @@ import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Textarea } from "@/components/ui/textarea";
 import { positionsList } from "./constants";
+import PreviousInterviewContext from "./PreviousInterviewContext";
 import { useInterviewContextStore } from "@/stores/interviewContextStore";
 
 const interviewTypes = [
@@ -89,7 +90,7 @@ export default function SessionContextForm() {
     .map((item) => item.trim())
     .filter(Boolean);
   const contextCount =
-    Number(Boolean(store.resume)) +
+    Number(Boolean(store.resume || store.reusedInterviewId)) +
     Number(Boolean(store.jd.trim())) +
     Number(Boolean(store.githubUsername.trim()));
 
@@ -98,7 +99,7 @@ export default function SessionContextForm() {
     if (submittingRef.current) return;
     setErrorMessage("");
     if (
-      !store.resume ||
+      (!store.resume && !store.reusedInterviewId) ||
       !store.companyName.trim() ||
       !store.position ||
       !store.interviewType ||
@@ -106,27 +107,29 @@ export default function SessionContextForm() {
       !store.jd.trim()
     ) {
       setErrorMessage(
-        "Complete the required fields and attach your resume before continuing.",
+        store.reusedInterviewId
+          ? "Complete the required fields before continuing."
+          : "Complete the required fields and attach your resume before continuing.",
       );
       return;
     }
 
-    const formData = new FormData();
-    formData.append("companyName", store.companyName.trim());
-    formData.append("resume", store.resume);
-    formData.append("jd", store.jd.trim());
-    formData.append("position", store.position);
-    formData.append("interviewType", store.interviewType);
-    formData.append("difficulty", store.difficulty);
-    formData.append("duration", String(store.duration));
-    formData.append("focusAreas", store.focusAreas.trim());
-    formData.append("githubUsername", store.githubUsername.trim());
     submittingRef.current = true;
     setSubmitting(true);
     try {
-      const response = await api.post("/interview/mock-interview", formData, {
-        headers: { "Content-Type": "multipart/form-data" },
-      });
+      const response = store.reusedInterviewId
+        ? await api.post("/interview/mock-interview/reuse-context", {
+            sourceInterviewId: store.reusedInterviewId,
+            companyName: store.companyName.trim(),
+            jd: store.jd.trim(),
+            position: store.position,
+            interviewType: store.interviewType,
+            difficulty: store.difficulty,
+            duration: store.duration,
+            focusAreas: store.focusAreas.trim(),
+            githubUsername: store.githubUsername.trim(),
+          })
+        : await createUploadedResumeInterview();
       const sessionId = response.data?.sessionId;
       if (!sessionId)
         throw new Error("The server did not return an interview session ID.");
@@ -146,6 +149,22 @@ export default function SessionContextForm() {
             : "Unable to create the interview session."),
       );
     }
+  }
+
+  async function createUploadedResumeInterview() {
+    const formData = new FormData();
+    formData.append("companyName", store.companyName.trim());
+    if (store.resume) formData.append("resume", store.resume);
+    formData.append("jd", store.jd.trim());
+    formData.append("position", store.position);
+    formData.append("interviewType", store.interviewType);
+    formData.append("difficulty", store.difficulty);
+    formData.append("duration", String(store.duration));
+    formData.append("focusAreas", store.focusAreas.trim());
+    formData.append("githubUsername", store.githubUsername.trim());
+    return api.post("/interview/mock-interview", formData, {
+      headers: { "Content-Type": "multipart/form-data" },
+    });
   }
 
   const chooseFocus = (focus: string) => {
@@ -263,29 +282,31 @@ export default function SessionContextForm() {
                 </Combobox>
               </div>
               <div className="interview-field interview-field-wide">
-                <Label htmlFor="interview-resume">Resume</Label>
-                <div className="interview-file-drop">
-                  <span className="interview-file-icon">
-                    <FileText />
-                  </span>
-                  <span className="interview-file-copy">
-                    <strong>
-                      {store.resume?.name ??
-                        "Add the resume you want to practice with"}
-                    </strong>
-                    <small>PDF or Word document · used for this session</small>
-                  </span>
-                  <Input
-                    id="interview-resume"
-                    type="file"
-                    accept=".pdf,.doc,.docx"
-                    className="interview-file-input"
-                    onChange={(event) =>
-                      store.setResume(event.target.files?.[0] ?? null)
-                    }
-                    required
-                  />
-                </div>
+                <PreviousInterviewContext disabled={submitting} />
+                {!store.reusedInterviewId && (
+                  <div className="interview-file-drop">
+                    <span className="interview-file-icon">
+                      <FileText />
+                    </span>
+                    <span className="interview-file-copy">
+                      <strong>
+                        {store.resume?.name ??
+                          "Add the resume you want to practice with"}
+                      </strong>
+                      <small>PDF or Word document · used for this session</small>
+                    </span>
+                    <Input
+                      id="interview-resume"
+                      type="file"
+                      accept=".pdf,.doc,.docx"
+                      className="interview-file-input"
+                      onChange={(event) =>
+                        store.setResume(event.target.files?.[0] ?? null)
+                      }
+                      required
+                    />
+                  </div>
+                )}
               </div>
               <div className="interview-field interview-field-wide">
                 <div className="interview-label-row">
