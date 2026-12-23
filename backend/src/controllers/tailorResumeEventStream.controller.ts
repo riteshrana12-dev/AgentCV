@@ -2,6 +2,7 @@ import { Request, Response } from "express";
 import Client from "../config/prismaClient";
 import api from "../config/api";
 import { withSignedResumeDocuments } from "../services/resumeDocuments.service";
+import { hideInternalExperienceEvaluation } from "../services/resumeAnalysisResponse.service";
 
 const POLL_INTERVAL_MS = 2_500;
 
@@ -68,7 +69,9 @@ const tailorResumeEventStream = async (
       }
 
       if (resume.status === "finished") {
-        const signedResume = await withSignedResumeDocuments(resume);
+        const signedResume = hideInternalExperienceEvaluation(
+          await withSignedResumeDocuments(resume),
+        );
         writeProgress(res, {
           analysisId: resumeId,
           sequence: lastSequence + 1,
