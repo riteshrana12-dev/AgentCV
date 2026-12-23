@@ -62,6 +62,7 @@ const tailorResumeSchema = z.object({
   ),
   experience_evidence: z.array(
     z.object({
+      id: z.string().regex(/^E[1-9][0-9]*$/),
       source: z.string(),
 
       relevant_requirement: z.string(),
@@ -71,6 +72,26 @@ const tailorResumeSchema = z.object({
       relevance_score: z.number(),
     }),
   ),
+  experience_dimensions: z.record(z.string(), z.object({
+    score: z.number().int().min(0).max(100).nullable(),
+    evidence_ids: z.array(z.string().regex(/^E[1-9][0-9]*$/)),
+    reason: z.string(),
+  })),
+  tailored_experience_dimensions: z.record(z.string(), z.object({
+    score: z.number().int().min(0).max(100).nullable(),
+    evidence_ids: z.array(z.string().regex(/^E[1-9][0-9]*$/)),
+    reason: z.string(),
+  })),
+  tailored_experience_evidence: z.array(
+    z.object({
+      id: z.string().regex(/^E[1-9][0-9]*$/),
+      source: z.string(),
+      relevant_requirement: z.string(),
+      evidence: z.string(),
+      relevance_score: z.number().int().min(0).max(100),
+    }),
+  ),
+  experience_scoring_version: z.string().min(1),
 
   curation_signals: z.object({
     top_requirements: z.array(z.string()),
@@ -152,6 +173,10 @@ const tailorResumeResult = async (req: Request, res: Response) => {
       formatting_alerts,
       requirement_analysis,
       experience_evidence,
+      experience_dimensions,
+      tailored_experience_dimensions,
+      tailored_experience_evidence,
+      experience_scoring_version,
       curation_signals,
       strategic_recommendation,
       tailored_bullets,
@@ -185,6 +210,9 @@ const tailorResumeResult = async (req: Request, res: Response) => {
             : `The scores are within the ${ATS_SCORE_TIE_MARGIN}-point comparison margin and are best treated as comparable.`);
     const resolvedSupportedImprovements = supported_improvements ?? [];
     const resolvedTailoredFormattingAlerts = tailored_formatting_alerts ?? [];
+    const publicExperienceEvidence = experience_evidence.map(
+      ({ id: _id, ...evidence }) => evidence,
+    );
 
     const analysis = {
       score_breakdown,
@@ -198,7 +226,18 @@ const tailorResumeResult = async (req: Request, res: Response) => {
       weak_verbs,
       formatting_alerts,
       requirement_analysis,
-      experience_evidence,
+      experience_evidence: publicExperienceEvidence,
+      internal_experience_evaluation: {
+        original: {
+          dimensions: experience_dimensions,
+          evidence: experience_evidence,
+        },
+        tailored: {
+          dimensions: tailored_experience_dimensions,
+          evidence: tailored_experience_evidence,
+        },
+        scoring_version: experience_scoring_version,
+      },
       curation_signals,
       strategic_recommendation,
     } satisfies Prisma.InputJsonObject;
@@ -268,7 +307,7 @@ const tailorResumeResult = async (req: Request, res: Response) => {
         formatting_alerts,
         tailored_bullets,
         requirement_analysis,
-        experience_evidence,
+        experience_evidence: publicExperienceEvidence,
         curation_signals,
         strategic_recommendation,
         project_recommendation_type,
