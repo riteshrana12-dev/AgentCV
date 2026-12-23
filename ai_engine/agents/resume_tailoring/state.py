@@ -20,6 +20,8 @@ class AgentState(TypedDict):
 
     requirement_analysis: List[Dict[str, Any]]   
     experience_evidence: List[Dict[str, Any]]   
+    experience_dimensions: Dict[str, Any]
+    experience_scoring_version: str
     curation_signals: Dict[str, Any]            
     strategic_recommendation: str                
     
@@ -41,6 +43,8 @@ class AgentState(TypedDict):
      # Node 5 Outputs (reEvaluator)
     tailored_ats_score: int
     tailored_score_breakdown: Dict[str, int]
+    tailored_experience_dimensions: Dict[str, Any]
+    tailored_experience_evidence: List[Dict[str, Any]]
     score_delta: int
     resume_recommendation: str
     recommendation_reason: str
