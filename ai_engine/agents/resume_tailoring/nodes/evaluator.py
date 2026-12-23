@@ -10,6 +10,12 @@ from ai_engine.agents.resume_tailoring.prompts.re_evaluator_prompt import RE_EVA
 from ai_engine.services.llm_service import generate_json
 from ai_engine.agents.resume_tailoring.schemas.re_evaluator_schema import ReEvaluatorResponse
 from ai_engine.agents.resume_tailoring.schemas.evaluator_schema import ResumeAnalysis
+from ai_engine.agents.resume_tailoring.schemas.experience_evaluation import ExperienceDimensions
+from ai_engine.agents.resume_tailoring.tools.experience_scoring import (
+    EXPERIENCE_SCORING_VERSION,
+    calculate_experience_score,
+    validate_consistent_experience_applicability,
+)
 
 ATS_SCORE_TIE_MARGIN = 3
 
@@ -101,7 +107,10 @@ def evaluate_ats_node(state: AgentState) -> dict:
     
     # 4. Calculate composite score
     keyword_score = deterministic["exact_keyword_score"]
-    exp_score = llm_result.get("experience_score")
+    experience_dimensions = ExperienceDimensions.model_validate(
+        llm_result["experience_dimensions"]
+    )
+    exp_score = calculate_experience_score(experience_dimensions)
     fmt_score = 100 if not deterministic["missing_sections"] else 50
     
     final_score = int((keyword_score * 0.4) + (exp_score * 0.4) + (fmt_score * 0.2))
@@ -146,6 +155,9 @@ def evaluate_ats_node(state: AgentState) -> dict:
             "experience_evidence", []
         ),
 
+        "experience_dimensions": experience_dimensions.model_dump(),
+        "experience_scoring_version": EXPERIENCE_SCORING_VERSION,
+
         "curation_signals": llm_result.get(
             "curation_signals", {}
         ),
@@ -180,8 +192,9 @@ def re_evaluate_tailored_ats_node(state: AgentState) -> dict:
     # 2. Dynamic Keyword Score from the updated document
     keyword_score = deterministic["exact_keyword_score"]
     
-    # 3. Dynamic experience calculation based on resolved missing skills
-    baseline_exp_score = state.get("score_breakdown", {}).get("experience_match_score", 50)
+    original_dimensions = ExperienceDimensions.model_validate(
+        state["experience_dimensions"]
+    )
 
     # 3. Prepare re-evaluator prompt
     prompt = RE_EVALUATOR_PROMPT.format(
@@ -192,7 +205,19 @@ def re_evaluate_tailored_ats_node(state: AgentState) -> dict:
 
         raw_jd=state["raw_jd"],
 
-        baseline_experience_score=baseline_exp_score,
+        original_dimension_applicability=json.dumps(
+            {
+                name: getattr(original_dimensions, name).score is not None
+                for name in (
+                    "technical_experience",
+                    "responsibility_alignment",
+                    "experience_level_and_type",
+                    "technical_depth",
+                    "evidence_strength",
+                )
+            },
+            indent=2,
+        ),
 
         missing_skills=json.dumps(
             state.get("missing_skills", {}),
@@ -219,39 +244,17 @@ def re_evaluate_tailored_ats_node(state: AgentState) -> dict:
         schema=ReEvaluatorResponse
     )
 
-    experience_score = llm_result[
-        "experience_score"
-    ]
+    experience_dimensions = ExperienceDimensions.model_validate(
+        llm_result["experience_dimensions"]
+    )
+    validate_consistent_experience_applicability(
+        original_dimensions,
+        experience_dimensions,
+    )
+    experience_score = calculate_experience_score(experience_dimensions)
 
     unsupported_claims = llm_result["unsupported_claims"]
     supported_improvements = llm_result["supported_improvements"]
-
-
-    new_exp_score = llm_result["experience_score"]
-
-    # differnt provider evaluate the experience score different way so for smoothing the experience score this below commented code will get use
-
-    # exp_score = round(
-    #     (baseline_score * 0.3)
-    #     + (new_exp_score * 0.7),
-    #     2
-    # )
-
-    # baseline_score = state.get(
-    # "score_breakdown", {}
-    # ).get("experience_match_score", 50)
-
-    # fmt_score = 100 if not deterministic["missing_sections"] else 50
-    # tailored_final_score = int((keyword_score * 0.4) + (exp_score * 0.4) + (fmt_score * 0.2))
-
-    # return {
-    #     "tailored_ats_score": tailored_final_score,
-    #     "tailored_score_breakdown": {
-    #         "keyword_match_score": keyword_score,
-    #         "experience_match_score": exp_score,
-    #         "formatting_score": fmt_score
-    #     }
-    # }
 
 
     # 5. Deterministic formatting score and warnings.
@@ -278,11 +281,14 @@ def re_evaluate_tailored_ats_node(state: AgentState) -> dict:
         "recommendation_reason": recommendation_reason,
         "unsupported_claims": unsupported_claims,
         "supported_improvements": supported_improvements,
+        "tailored_experience_dimensions": experience_dimensions.model_dump(),
+        "tailored_experience_evidence": llm_result["experience_evidence"],
+        "experience_scoring_version": EXPERIENCE_SCORING_VERSION,
         "tailored_formatting_alerts": tailored_formatting_alerts,
 
         "tailored_score_breakdown": {
             "keyword_match_score": keyword_score,
-            "experience_match_score": new_exp_score,
+            "experience_match_score": experience_score,
             "formatting_score": fmt_score
         }
     }
