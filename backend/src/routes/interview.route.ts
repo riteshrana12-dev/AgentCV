@@ -3,6 +3,10 @@ import { authMiddleware } from "../middleware/auth.middleware";
 import multer from "../middleware/multer.middleware";
 import { mockInterview } from "../controllers/mockInterview.controller";
 import {
+  createInterviewWithPreviousContext,
+  getInterviewReuseContext,
+} from "../controllers/interviewContext.controller";
+import {
   closeWebRTCPeer,
   getInterviewReconnectState,
   getWebRTCIceConfig,
@@ -35,6 +39,12 @@ interviewRouter.post(
   multer.single("resume"),
   mockInterview,
 );
+interviewRouter.post(
+  "/mock-interview/reuse-context",
+  authMiddleware,
+  aiWorkflowRateLimit,
+  createInterviewWithPreviousContext,
+);
 
 interviewRouter.post("/webrtc/signal", authMiddleware, postWebRTCSignal);
 interviewRouter.get("/webrtc/ice-config", authMiddleware, getWebRTCIceConfig);
@@ -46,6 +56,11 @@ interviewRouter.get(
   getInterviewReconnectState,
 );
 interviewRouter.get("/history", authMiddleware, listInterviewHistory);
+interviewRouter.get(
+  "/history/:id/reuse-context",
+  authMiddleware,
+  getInterviewReuseContext,
+);
 interviewRouter.get("/history/:id", authMiddleware, getInterviewHistoryItem);
 interviewRouter.get(
   "/history/:id/evaluation-stream",
