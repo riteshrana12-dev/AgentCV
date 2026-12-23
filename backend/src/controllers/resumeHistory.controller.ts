@@ -1,6 +1,7 @@
 import { Request, Response } from "express";
 import client from "../config/prismaClient";
 import { withSignedResumeDocuments } from "../services/resumeDocuments.service";
+import { hideInternalExperienceEvaluation } from "../services/resumeAnalysisResponse.service";
 
 const HISTORY_PAGE_SIZE = 10;
 
@@ -75,7 +76,11 @@ export const getResumeHistoryItem = async (req: Request, res: Response) => {
     }
     return res
       .status(200)
-      .json({ data: await withSignedResumeDocuments(resume) });
+      .json({
+        data: hideInternalExperienceEvaluation(
+          await withSignedResumeDocuments(resume),
+        ),
+      });
   } catch (error) {
     console.error("Could not load resume analysis:", error);
     return res
