@@ -28,7 +28,7 @@ export async function getReusableInterviewContext(
   interviewId: string,
 ) {
   const interview = await client.interviewSession.findFirst({
-    where: { id: interviewId, userId },
+    where: { id: interviewId, userId, interviewMode: "standard" },
     select: {
       id: true,
       companyName: true,
@@ -63,7 +63,11 @@ export async function createInterviewFromSavedContext(
 ) {
   return client.$transaction(async (transaction) => {
     const source = await transaction.interviewSession.findFirst({
-      where: { id: input.sourceInterviewId, userId },
+      where: {
+        id: input.sourceInterviewId,
+        userId,
+        interviewMode: "standard",
+      },
       select: { resumeText: true },
     });
 
