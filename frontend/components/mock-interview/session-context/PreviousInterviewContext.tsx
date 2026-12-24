@@ -80,14 +80,16 @@ export default function PreviousInterviewContext({
   useEffect(() => {
     if (!dialogOpen) return;
     let active = true;
-    setLoading(true);
-    setError("");
     const query = new URLSearchParams({
       page: String(page),
       limit: String(PAGE_SIZE),
       search: search.trim(),
+      mode: "standard",
     });
     const timer = window.setTimeout(() => {
+      if (!active) return;
+      setLoading(true);
+      setError("");
       api
         .get(`/interview/history?${query.toString()}`)
         .then((response) => {
@@ -178,7 +180,11 @@ export default function PreviousInterviewContext({
           variant="outline"
           size="sm"
           className="interview-reuse-trigger"
-          onClick={() => setDialogOpen(true)}
+          onClick={() => {
+            setLoading(true);
+            setError("");
+            setDialogOpen(true);
+          }}
           disabled={disabled}
         >
           <History />
@@ -227,9 +233,7 @@ export default function PreviousInterviewContext({
           <DialogHeader>
             <DialogTitle>Choose interview context</DialogTitle>
             <DialogDescription>
-              Select a past interview to reuse its parsed resume and role
-              details. This creates a new interview; your history stays
-              unchanged.
+              Choose a past standard interview to reuse its context.
             </DialogDescription>
           </DialogHeader>
           <Input
