@@ -1,5 +1,8 @@
 export type InterviewEvent =
   | {
+      type: "interview_ready";
+    }
+  | {
       type: "barge_in";
     }
   | {
