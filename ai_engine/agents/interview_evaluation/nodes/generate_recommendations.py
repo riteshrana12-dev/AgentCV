@@ -4,6 +4,7 @@ import json
 import logging
 
 from ai_engine.agents.interview_evaluation.prompts.recommendation_generator import RECOMMENDATION_GENERATOR_PROMPT
+from ai_engine.agents.interview_evaluation.prompts.adaptive_recommendation_generator import ADAPTIVE_RECOMMENDATION_GENERATOR_PROMPT
 from ai_engine.agents.interview_evaluation.schemas.recommendations import RecommendationResult
 from ai_engine.agents.interview_evaluation.utils.scoring import overall_score, performance_level
 from ai_engine.services.llm_service import generate_json
@@ -28,13 +29,22 @@ def generate_recommendations_node(state: dict) -> dict:
         "answeredQuestions": answered,
         "assessmentCoverage": round(assessed / len(substantive) * 100, 2) if substantive else None,
     }
-    prompt = RECOMMENDATION_GENERATOR_PROMPT.format(
-        position=context["position"],
-        level=context["level"],
-        aggregate_context=json.dumps(aggregate_context, separators=(",", ":")),
-        performance_analysis=json.dumps(state["performance_analysis"], ensure_ascii=False, separators=(",", ":")),
-        question_feedback=json.dumps(question_feedback, ensure_ascii=False, separators=(",", ":")),
-    )
+    if context["mode"] == "adaptive":
+        prompt = ADAPTIVE_RECOMMENDATION_GENERATOR_PROMPT.format(
+            learning_track=context["learningTrack"] or "Personalized learning",
+            aggregate_context=json.dumps(aggregate_context, separators=(",", ":")),
+            performance_analysis=json.dumps(state["performance_analysis"], ensure_ascii=False, separators=(",", ":")),
+            question_feedback=json.dumps(question_feedback, ensure_ascii=False, separators=(",", ":")),
+            adaptive_progress=json.dumps(state.get("adaptive_progress") or {}, ensure_ascii=False, separators=(",", ":")),
+        )
+    else:
+        prompt = RECOMMENDATION_GENERATOR_PROMPT.format(
+            position=context["position"],
+            level=context["level"],
+            aggregate_context=json.dumps(aggregate_context, separators=(",", ":")),
+            performance_analysis=json.dumps(state["performance_analysis"], ensure_ascii=False, separators=(",", ":")),
+            question_feedback=json.dumps(question_feedback, ensure_ascii=False, separators=(",", ":")),
+        )
     generated = generate_json(
         prompt=prompt,
         schema=RecommendationResult,
