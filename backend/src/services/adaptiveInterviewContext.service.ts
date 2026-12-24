@@ -1,4 +1,5 @@
 import client from "../config/prismaClient";
+import { Prisma } from "@prisma/client";
 
 const REQUIRED_EVALUATIONS = 3;
 const MAX_EVALUATIONS = 4;
@@ -70,17 +71,29 @@ const eligibleInterviewWhere = (userId: string) => ({
   },
 });
 
+export async function getAdaptiveInterviewEligibility(userId: string) {
+  const eligibleEvaluations = await client.interviewSession.count({
+    where: eligibleInterviewWhere(userId),
+  });
+
+  return {
+    eligible: eligibleEvaluations >= REQUIRED_EVALUATIONS,
+    requiredEvaluations: REQUIRED_EVALUATIONS,
+    eligibleEvaluations,
+  };
+}
+
 export async function prepareAdaptiveInterviewContext(
   userId: string,
   input: { durationMinutes: number; learningTrack?: string },
 ) {
   const where = eligibleInterviewWhere(userId);
-  const eligibleCount = await client.interviewSession.count({ where });
-  if (eligibleCount < REQUIRED_EVALUATIONS) {
+  const eligibility = await getAdaptiveInterviewEligibility(userId);
+  if (!eligibility.eligible) {
     return {
       eligible: false as const,
-      requiredEvaluations: REQUIRED_EVALUATIONS,
-      eligibleEvaluations: eligibleCount,
+      requiredEvaluations: eligibility.requiredEvaluations,
+      eligibleEvaluations: eligibility.eligibleEvaluations,
     };
   }
 
@@ -163,7 +176,7 @@ export async function prepareAdaptiveInterviewContext(
       position: interview.position,
       interviewType: interview.interviewType,
       difficulty: interview.difficulty,
-      completedAt: evaluation.completedAt,
+      completedAt: evaluation.completedAt?.toISOString() ?? null,
       overallScore: evaluation.overallScore,
       assessmentCoverage: evaluation.assessmentCoverage,
       answeredQuestions: evaluation.answeredQuestions,
@@ -209,7 +222,7 @@ export async function prepareAdaptiveInterviewContext(
         title: roadmap.title,
         summary: roadmap.summary,
         status: roadmap.status,
-        generatedAt: roadmap.generatedAt,
+        generatedAt: roadmap.generatedAt?.toISOString() ?? null,
         goals: roadmap.goals.map((goal) => ({
           skill: goal.skill,
           title: goal.title,
@@ -222,4 +235,42 @@ export async function prepareAdaptiveInterviewContext(
       })),
     },
   };
+}
+
+export async function createAdaptiveInterviewSession(
+  userId: string,
+  input: { durationMinutes: number; learningTrack?: string },
+) {
+  const prepared = await prepareAdaptiveInterviewContext(userId, input);
+  if (!prepared.eligible) return prepared;
+
+  const context = prepared.context;
+  const storedContext = {
+    mode: "adaptive",
+    duration_minutes: context.durationMinutes,
+    learning_track: context.learningTrack,
+    sourceInterviewCount: context.sourceInterviewCount,
+    interviews: context.interviews,
+    roadmaps: context.roadmaps,
+  };
+  const session = await client.interviewSession.create({
+    data: {
+      userId,
+      interviewMode: "adaptive",
+      adaptiveContext: storedContext as Prisma.InputJsonObject,
+      learningTrack: input.learningTrack ?? null,
+      position: input.learningTrack?.trim() || "Adaptive practice",
+      difficulty: "mid",
+      interviewType: "mixed",
+      duration: input.durationMinutes,
+      jd: "",
+      resumeText: null,
+      companyName: null,
+      focusAreas: input.learningTrack ?? "",
+      status: "created",
+    },
+    select: { id: true },
+  });
+
+  return { eligible: true as const, sessionId: session.id, context };
 }
