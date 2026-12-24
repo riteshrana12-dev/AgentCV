@@ -21,6 +21,7 @@ from .schema import (
     FrameType,
     GitHubProjectContext,
     ServerEvent,
+    StandardInterviewContext,
     unpack_binary_frame,
     unpack_opus_audio_frame,
 )
@@ -88,7 +89,7 @@ async def interview_ws(websocket: WebSocket, session_id: str):
         if trigger == "candidate_answered" and state.get("barge_in_pending"):
             trigger = "barge_in"
             state["barge_in_pending"] = False
-        return get_turn_instruction(trigger)
+        return get_turn_instruction(trigger, context)
 
     def on_user_speech():
         state["candidate_speaking"] = True
@@ -100,12 +101,19 @@ async def interview_ws(websocket: WebSocket, session_id: str):
     def on_user_speech_stopped():
         state["candidate_speaking"] = False
 
+    def on_interviewer_response_started():
+        # Candidate speech from the previous answer must not suppress the silence
+        # timer for the new question. Only speech after this response begins is
+        # still pending for the question currently being delivered.
+        state["candidate_spoke_since_playback"] = False
+        state["no_response_deadline"] = None
+
     def on_barge_in():
         state["barge_in_pending"] = True
 
     await send_event(type="state_change", state="preparing")
 
-    if context.githubUsername.strip():
+    if isinstance(context, StandardInterviewContext) and context.githubUsername.strip():
         try:
             projects = await asyncio.wait_for(
                 fetch_github_user_repos(
@@ -153,6 +161,7 @@ async def interview_ws(websocket: WebSocket, session_id: str):
             record_turn=record_turn,
             on_user_speech=on_user_speech,
             on_user_speech_stopped=on_user_speech_stopped,
+            on_interviewer_response_started=on_interviewer_response_started,
             on_barge_in=on_barge_in,
             tts_service=tts_service,
             prepare_turn_instruction=prepare_turn_instruction,
@@ -197,7 +206,8 @@ async def interview_ws(websocket: WebSocket, session_id: str):
     runner_task = asyncio.create_task(runner.run(), name=f"pipecat-interview-{session_id}")
     decoder = None
     duration_seconds = context.duration_minutes * 60
-    deadline = asyncio.get_running_loop().time() + duration_seconds
+    deadline = None
+    interview_started = False
     last_timer_value = -1
     last_audio_processing_state = False
 
@@ -209,19 +219,16 @@ async def interview_ws(websocket: WebSocket, session_id: str):
             type="audio_processing",
             server_denoising=decoder.denoising_enabled,
         )
-        await send_event(type="state_change", state="thinking")
-        opening_instruction = await prepare_turn_instruction("opening")
-        await user_aggregator.queue_frame(
-            LLMMessagesAppendFrame(
-                [{"role": "user", "content": opening_instruction}],
-                run_llm=True,
-            )
-        )
+        await send_event(type="interview_ready")
 
         while not ended.is_set():
             loop = asyncio.get_running_loop()
-            remaining = max(0, int(deadline - asyncio.get_running_loop().time() + 0.999))
-            if remaining == 0:
+            remaining = (
+                max(0, int(deadline - loop.time() + 0.999))
+                if deadline is not None
+                else None
+            )
+            if remaining == 0 and interview_started:
                 await send_event(type="ended", reason="duration_elapsed")
                 ended.set()
                 break
@@ -231,7 +238,8 @@ async def interview_ws(websocket: WebSocket, session_id: str):
             # normally stays active even when the candidate is not speaking.
             no_response_deadline = state["no_response_deadline"]
             if (
-                no_response_deadline is not None
+                interview_started
+                and no_response_deadline is not None
                 and loop.time() >= no_response_deadline + NO_RESPONSE_TIMEOUT_GRACE_SECONDS
             ):
                 state["no_response_deadline"] = None
@@ -250,7 +258,7 @@ async def interview_ws(websocket: WebSocket, session_id: str):
                 )
                 continue
 
-            if remaining != last_timer_value:
+            if remaining is not None and remaining != last_timer_value:
                 await send_event(
                     type="timer",
                     remaining_seconds=remaining,
@@ -258,7 +266,7 @@ async def interview_ws(websocket: WebSocket, session_id: str):
                 )
                 last_timer_value = remaining
 
-            timeout = min(1.0, remaining)
+            timeout = min(1.0, remaining) if remaining is not None else 1.0
             try:
                 message = await asyncio.wait_for(websocket.receive(), timeout=timeout)
             except asyncio.TimeoutError:
@@ -281,27 +289,49 @@ async def interview_ws(websocket: WebSocket, session_id: str):
                     await send_event(type="ended", reason="user_stopped")
                     ended.set()
                     break
-                if control.get("type") == "agent_playback_complete":
-                    logger.info(
-                        "Session %s: agent playback completed; starting %.1f-second silence timer",
-                        session_id,
-                        NO_RESPONSE_TIMEOUT_SECONDS,
+                if control.get("type") == "start_interview" and not interview_started:
+                    interview_started = True
+                    deadline = loop.time() + duration_seconds
+                    await send_event(type="state_change", state="thinking")
+                    opening_instruction = await prepare_turn_instruction("opening")
+                    await user_aggregator.queue_frame(
+                        LLMMessagesAppendFrame(
+                            [{"role": "user", "content": opening_instruction}],
+                            run_llm=True,
+                        )
                     )
+                    continue
+                if control.get("type") == "agent_playback_complete":
                     await send_event(type="state_change", state="listening")
                     if state["candidate_speaking"]:
                         state["no_response_deadline"] = None
+                        logger.info(
+                            "Session %s: playback completed while candidate speech is active; silence timer deferred",
+                            session_id,
+                        )
                     elif state["candidate_spoke_since_playback"]:
                         # STT can still be processing speech captured during playback.
                         state["no_response_deadline"] = None
+                        logger.info(
+                            "Session %s: playback completed with candidate speech pending; silence timer deferred",
+                            session_id,
+                        )
                     else:
                         state["no_response_deadline"] = (
                             asyncio.get_running_loop().time() + NO_RESPONSE_TIMEOUT_SECONDS
+                        )
+                        logger.info(
+                            "Session %s: agent playback completed; armed %.1f-second silence timer",
+                            session_id,
+                            NO_RESPONSE_TIMEOUT_SECONDS,
                         )
                     state["candidate_spoke_since_playback"] = False
                 continue
 
             raw = message.get("bytes")
             if raw is None or decoder is None:
+                continue
+            if not interview_started:
                 continue
             try:
                 frame_type, payload = unpack_binary_frame(raw)
