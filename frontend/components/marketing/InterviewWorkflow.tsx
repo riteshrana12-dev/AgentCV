@@ -44,7 +44,7 @@ export function InterviewWorkflow() {
         <div className="evaluation-extras"><div><b><Check /> Evidence by question</b><span>Answer relevance, evidence, feedback, and ideal answer points</span></div><div><b><Check /> Role alignment</b><span>Requirements covered and relevant resume claims</span></div><div><b><Check /> Communication</b><span>Clarity, structure, and conciseness notes</span></div><div><b><Check /> Speech observations</b><span>Filler words, average answer length, and hedging from transcript text</span></div><div><b><Check /> Next steps</b><span>Strengths, improvement areas, practice questions, and learning roadmap</span></div></div>
       </div>
 
-      <div className="interview-cta-row" data-gsap-reveal><span>Set up a practice session when you are ready.</span><Link className="story-cta story-cta--light" href="/mock-interview/session-context-creation">Explore interview practice <ArrowRight /></Link></div>
+      <div className="interview-cta-row" data-gsap-reveal><span>Set up a practice session when you are ready.</span><Link className="story-cta story-cta--light" href="/mock-interview">Explore interview practice <ArrowRight /></Link></div>
     </section>
   );
 }
