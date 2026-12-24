@@ -24,6 +24,6 @@ class PerformanceAnalysisResult(StrictModel):
     weaknesses: list[Weakness] = Field(default_factory=list)
     speechAnalytics: SpeechAnalytics
     jobAlignmentScore: float | None = Field(ge=0, le=100)
-    jobAlignmentAnalysis: JobAlignmentAnalysis
+    jobAlignmentAnalysis: JobAlignmentAnalysis | None
     resumeClaimEvaluations: list[ResumeClaimEvaluation] | None
     typeSpecificAnalysis: TypeSpecificAnalysis
