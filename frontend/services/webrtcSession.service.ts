@@ -63,7 +63,7 @@ export class WebRTCSessionService {
     }
 
     const microphoneStream = preparedMicrophoneStream?.active
-      ? preparedMicrophoneStream
+      ? new MediaStream(preparedMicrophoneStream.getAudioTracks().map((track) => track.clone()))
       : await navigator.mediaDevices.getUserMedia({
           audio: {
             echoCancellation: true,
@@ -76,7 +76,9 @@ export class WebRTCSessionService {
       const settings = track.getSettings();
       const processingStatus = {
         type: "audio_processing" as const,
-        echoCancellation: settings.echoCancellation ?? null,
+        echoCancellation: typeof settings.echoCancellation === "boolean"
+          ? settings.echoCancellation
+          : null,
         noiseSuppression: settings.noiseSuppression ?? null,
         autoGainControl: settings.autoGainControl ?? null,
       };
@@ -190,6 +192,13 @@ export class WebRTCSessionService {
     if (this.dataChannel?.readyState !== "open") return false;
     this.dataChannel.send(JSON.stringify({ type: "agent_playback_complete" }));
     return true;
+  }
+
+  beginInterview() {
+    if (!this.dataChannel || this.dataChannel.readyState !== "open") {
+      throw new Error("The interview connection is not ready yet.");
+    }
+    this.dataChannel.send(JSON.stringify({ type: "start_interview" }));
   }
 
   async stopAndWait() {
