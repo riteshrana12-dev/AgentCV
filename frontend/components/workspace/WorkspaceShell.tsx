@@ -43,7 +43,7 @@ const navigation = [
     icon: FileChartColumn,
   },
   {
-    href: "/mock-interview/session-context-creation",
+    href: "/mock-interview",
     label: "AI interview",
     section: "Practice",
     icon: Mic2,
@@ -65,7 +65,7 @@ const navigation = [
 function isActive(pathname: string, href: string) {
   const route = href.split("?")[0];
   if (route === "/history") return pathname === "/history";
-  if (route === "/mock-interview/session-context-creation")
+  if (route === "/mock-interview")
     return pathname.startsWith("/mock-interview");
   return pathname === route || pathname.startsWith(`${route}/`);
 }
