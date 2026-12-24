@@ -53,6 +53,7 @@ type InterviewHistoryEntry = {
   position: string;
   difficulty: string;
   interviewType: string;
+  interviewMode: "standard" | "adaptive";
   status: "created" | "in_progress" | "completed" | "abandoned" | string;
   duration: number;
   startedAt: string;
@@ -95,6 +96,7 @@ export function InterviewHistoryList() {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [typeFilter, setTypeFilter] = useState("all");
+  const [modeFilter, setModeFilter] = useState("all");
   const [dateRange, setDateRange] = useState<DateRange>("all");
   const [sessionToDelete, setSessionToDelete] =
     useState<InterviewHistoryEntry | null>(null);
@@ -104,7 +106,7 @@ export function InterviewHistoryList() {
 
   useEffect(() => {
     let active = true;
-    const query = new URLSearchParams({ page: String(page), limit: "20", search, status: statusFilter, type: typeFilter, range: dateRange });
+    const query = new URLSearchParams({ page: String(page), limit: "20", search, status: statusFilter, type: typeFilter, mode: modeFilter, range: dateRange });
     const timer = window.setTimeout(() => {
       void api
         .get(`/interview/history?${query.toString()}`)
@@ -129,7 +131,7 @@ export function InterviewHistoryList() {
       active = false;
       window.clearTimeout(timer);
     };
-  }, [dateRange, page, search, statusFilter, typeFilter]);
+  }, [dateRange, modeFilter, page, search, statusFilter, typeFilter]);
 
   const filteredEntries = entries;
 
@@ -157,7 +159,7 @@ export function InterviewHistoryList() {
 
   return (
     <div className="space-y-5">
-      <div className="grid gap-3 rounded-2xl border bg-card p-4 sm:grid-cols-2 xl:grid-cols-[minmax(220px,1fr)_170px_170px_170px]">
+      <div className="grid gap-3 rounded-2xl border bg-card p-4 sm:grid-cols-2 xl:grid-cols-[minmax(220px,1fr)_150px_150px_150px_150px]">
         <div className="relative">
           <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
@@ -201,6 +203,22 @@ export function InterviewHistoryList() {
             <SelectItem value="technical">Technical</SelectItem>
             <SelectItem value="behavioral">Behavioral</SelectItem>
             <SelectItem value="mixed">Mixed</SelectItem>
+          </SelectContent>
+        </Select>
+        <Select
+          value={modeFilter}
+          onValueChange={(value) => { setModeFilter(value ?? "all"); setPage(1); setLoading(true); setError(""); }}
+        >
+          <SelectTrigger
+            aria-label="Filter interviews by mode"
+            className="w-full"
+          >
+            <SelectValue placeholder="All modes" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All modes</SelectItem>
+            <SelectItem value="standard">Standard</SelectItem>
+            <SelectItem value="adaptive">Adaptive</SelectItem>
           </SelectContent>
         </Select>
         <Select
@@ -260,6 +278,7 @@ export function InterviewHistoryList() {
                         <Badge variant={statusVariant(entry.status)}>
                           {statusLabel(entry.status)}
                         </Badge>
+                        <Badge variant="secondary" className="capitalize">{entry.interviewMode}</Badge>
                         <Badge variant="outline">{entry.interviewType}</Badge>
                       </div>
                       <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
