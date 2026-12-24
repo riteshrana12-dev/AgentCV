@@ -1,11 +1,15 @@
 """Shared prompt context and turn instructions for the Pipecat interview."""
 
 from ai_engine.agents.interview_agent.system_prompts.interview_prompts import INTERVIEW_PROMPT
+from ai_engine.agents.interview_agent.system_prompts.adaptive_interview_prompt import (
+    ADAPTIVE_TURN_INSTRUCTIONS,
+    build_adaptive_interview_prompt,
+)
 from ai_engine.agents.interview_agent.system_prompts.interview_types import (
     get_interview_type_guidance,
 )
 from ai_engine.agents.interview_agent.system_prompts.levels import get_level_guidance
-from .schema import InterviewContext
+from .schema import AdaptiveInterviewContext, InterviewContext, StandardInterviewContext
 
 MODEL_NAME = "gemini-3.5-flash-lite"
 MAX_RESUME_CHARS = 12000
@@ -47,11 +51,15 @@ _TURN_INSTRUCTIONS = {
     ),
 }
 
-
-def get_turn_instruction(trigger: str) -> str:
+def get_turn_instruction(trigger: str, context: InterviewContext | None = None) -> str:
     """Select the instruction appended to the shared Pipecat conversation context."""
+    instructions = (
+        ADAPTIVE_TURN_INSTRUCTIONS
+        if isinstance(context, AdaptiveInterviewContext)
+        else _TURN_INSTRUCTIONS
+    )
     try:
-        return _TURN_INSTRUCTIONS[trigger]
+        return instructions[trigger]
     except KeyError as exc:
         raise ValueError(f"Unsupported interview turn trigger: {trigger!r}") from exc
 
@@ -83,6 +91,11 @@ def _github_projects_text(ctx: InterviewContext) -> str:
 
 def _build_interview_prompt(ctx: InterviewContext) -> str:
     """Fill the shared system prompt with the validated session context."""
+    if isinstance(ctx, AdaptiveInterviewContext):
+        return build_adaptive_interview_prompt(ctx)
+
+    if not isinstance(ctx, StandardInterviewContext):
+        raise TypeError("Unsupported interview context mode")
     return INTERVIEW_PROMPT.format(
         company_name=ctx.company_name or "(not specified)",
         position=ctx.position,
