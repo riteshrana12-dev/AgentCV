@@ -5,6 +5,8 @@ import json
 
 from fastapi import WebSocket
 
+from pydantic import TypeAdapter
+
 from .schema import InterviewContext
 
 INIT_TIMEOUT_SECONDS = 10
@@ -21,6 +23,6 @@ async def receive_init(websocket: WebSocket) -> InterviewContext | None:
         payload = json.loads(message["text"])
         if payload.get("type") != "init":
             return None
-        return InterviewContext.model_validate(payload["context"])
+        return TypeAdapter(InterviewContext).validate_python(payload["context"])
     except Exception:
         return None
