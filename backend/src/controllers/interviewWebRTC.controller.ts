@@ -53,10 +53,23 @@ export const postWebRTCSignal = async (req: Request, res: Response) => {
       .status(409)
       .json({ message: "This interview session is already closed." });
   }
-  if (!interviewSession.resumeText) {
+  if (
+    interviewSession.interviewMode === "standard" &&
+    !interviewSession.resumeText
+  ) {
     return res
       .status(409)
       .json({ message: "Interview resume context is not ready." });
+  }
+  if (
+    interviewSession.interviewMode === "adaptive" &&
+    (!interviewSession.adaptiveContext ||
+      typeof interviewSession.adaptiveContext !== "object" ||
+      Array.isArray(interviewSession.adaptiveContext))
+  ) {
+    return res.status(409).json({
+      message: "Adaptive interview context is not ready. Please prepare the session again.",
+    });
   }
 
   try {
@@ -66,6 +79,8 @@ export const postWebRTCSignal = async (req: Request, res: Response) => {
       type,
       payload ?? null,
       {
+        interviewMode: interviewSession.interviewMode,
+        adaptiveContext: interviewSession.adaptiveContext,
         resumeText: interviewSession.resumeText,
         jd: interviewSession.jd,
         position: interviewSession.position,
@@ -173,6 +188,9 @@ export const getInterviewReconnectState = async (
       where: { id: String(interviewId), userId: userId },
       select: {
         id: true,
+        interviewMode: true,
+        adaptiveContext: true,
+        learningTrack: true,
         status: true,
         companyName: true,
         position: true,
@@ -225,6 +243,9 @@ export const getInterviewReconnectState = async (
       turns: recovery?.turns ?? [],
       remainingSeconds,
       interviewContext: {
+        mode: session.interviewMode,
+        adaptiveContext: session.adaptiveContext,
+        learningTrack: session.learningTrack,
         resumeText: session.resumeText,
         jd: session.jd,
         role: session.position,
