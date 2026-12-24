@@ -14,6 +14,7 @@ export function WorkerWorkflowProgress({
   showIndeterminateProgress = false,
   progressStorageKey,
   useStageCompletionPercentage = false,
+  compactStageFill = false,
 }: {
   progress: Progress | null;
   status: "queued" | "processing" | "completed" | "failed";
@@ -23,12 +24,19 @@ export function WorkerWorkflowProgress({
   showIndeterminateProgress?: boolean;
   progressStorageKey?: string;
   useStageCompletionPercentage?: boolean;
+  compactStageFill?: boolean;
 }) {
   const reduceMotion = useReducedMotion();
-  const [percentage, setPercentage] = useState(
-    status === "completed" ? 100 : 0,
-  );
-  const [progressRestored, setProgressRestored] = useState(!progressStorageKey);
+  const [percentage, setPercentage] = useState(() => {
+    if (status === "completed") return 100;
+    if (!progressStorageKey || typeof window === "undefined") return 0;
+    try {
+      const savedPercentage = Number(window.sessionStorage.getItem(progressStorageKey));
+      return Number.isFinite(savedPercentage) ? Math.max(0, Math.min(95, savedPercentage)) : 0;
+    } catch {
+      return 0;
+    }
+  });
   const progressStartedAt = useRef<number | null>(null);
   const stages =
     progress?.stages ??
@@ -46,28 +54,7 @@ export function WorkerWorkflowProgress({
       : percentage;
 
   useEffect(() => {
-    if (!progressStorageKey) {
-      setProgressRestored(true);
-      return;
-    }
-    if (status !== "completed") {
-      try {
-        const savedPercentage = Number(
-          window.sessionStorage.getItem(progressStorageKey),
-        );
-        if (Number.isFinite(savedPercentage))
-          setPercentage((current) =>
-            Math.max(current, Math.min(95, savedPercentage)),
-          );
-      } catch {
-        // Progress animation can continue without browser storage access.
-      }
-    }
-    setProgressRestored(true);
-  }, [progressStorageKey, status]);
-
-  useEffect(() => {
-    if (!progressStorageKey || !progressRestored) return;
+    if (!progressStorageKey) return;
     try {
       window.sessionStorage.setItem(
         progressStorageKey,
@@ -76,7 +63,7 @@ export function WorkerWorkflowProgress({
     } catch {
       // Ignore storage restrictions; the in-page animation remains active.
     }
-  }, [displayedPercentage, progressRestored, progressStorageKey]);
+  }, [displayedPercentage, progressStorageKey]);
 
   useEffect(() => {
     if (!showProgressBar || useStageCompletionPercentage) {
@@ -112,7 +99,7 @@ export function WorkerWorkflowProgress({
 
   return (
     <section
-      className="overflow-hidden rounded-2xl border-2 border-foreground bg-card p-5 shadow-[var(--shadow-offset)] sm:p-6"
+      className={`overflow-hidden rounded-2xl border-2 border-foreground bg-card shadow-[var(--shadow-offset)] ${compactStageFill ? "p-4 sm:p-5" : "p-5 sm:p-6"}`}
       aria-live="polite"
       aria-label="Background workflow progress"
     >
@@ -171,7 +158,7 @@ export function WorkerWorkflowProgress({
       )}
 
       {(!showProgressBar || hasLiveStages) && visibleStages.length > 0 && (
-        <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <div className={`${compactStageFill ? "mt-4 gap-2" : "mt-6 gap-3"} grid sm:grid-cols-2 lg:grid-cols-3`}>
           {visibleStages.map((stage, index) => (
             <motion.div
               key={stage.id}
@@ -182,10 +169,12 @@ export function WorkerWorkflowProgress({
                 delay: reduceMotion ? 0 : index * 0.05,
               }}
               data-state={stage.status}
-              className="flex min-w-0 items-start gap-3 rounded-xl border bg-background p-3 data-[state=running]:border-primary data-[state=running]:bg-primary/5 data-[state=completed]:border-emerald-700/40"
+              className={compactStageFill
+                ? "flex min-h-[58px] min-w-0 items-center gap-2.5 overflow-hidden rounded-lg border px-3 py-2 data-[state=running]:border-[#a5c62d] data-[state=running]:bg-[#d4fa52]/25 data-[state=completed]:border-emerald-700/40 data-[state=completed]:bg-emerald-500/10 dark:data-[state=running]:bg-[#d4fa52]/15 dark:data-[state=completed]:bg-emerald-500/15"
+                : "flex min-w-0 items-start gap-3 rounded-xl border bg-background p-3 data-[state=running]:border-primary data-[state=running]:bg-primary/5 data-[state=completed]:border-emerald-700/40"}
             >
               <span
-                className="mt-0.5 grid size-6 shrink-0 place-items-center rounded-full border bg-muted text-muted-foreground data-[state=running]:border-primary data-[state=running]:text-primary data-[state=completed]:border-emerald-700/50 data-[state=completed]:bg-emerald-500/10 data-[state=completed]:text-emerald-700 data-[state=failed]:text-destructive"
+                className={`grid size-6 shrink-0 place-items-center rounded-full border bg-muted text-muted-foreground data-[state=running]:border-primary data-[state=running]:text-primary data-[state=completed]:border-emerald-700/50 data-[state=completed]:bg-emerald-500/10 data-[state=completed]:text-emerald-700 data-[state=failed]:text-destructive ${compactStageFill ? "" : "mt-0.5"}`}
                 data-state={stage.status}
               >
                 {stage.status === "completed" ? (
