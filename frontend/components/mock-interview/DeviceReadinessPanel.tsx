@@ -8,10 +8,11 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 type DeviceReadinessPanelProps = {
   onStreamChange: (stream: MediaStream | null) => void;
   onAmplitudeReader: (reader: () => number) => void;
+  onSpeakerTestChange: (tested: boolean) => void;
   disabled?: boolean;
 };
 
-export function DeviceReadinessPanel({ onStreamChange, onAmplitudeReader, disabled = false }: DeviceReadinessPanelProps) {
+export function DeviceReadinessPanel({ onStreamChange, onAmplitudeReader, onSpeakerTestChange, disabled = false }: DeviceReadinessPanelProps) {
   const [stream, setStream] = useState<MediaStream | null>(null);
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
   const [deviceId, setDeviceId] = useState("");
@@ -148,6 +149,7 @@ export function DeviceReadinessPanel({ onStreamChange, onAmplitudeReader, disabl
       oscillator.stop(context.currentTime + 0.45);
       oscillator.onended = () => void context.close();
       setOutputTested(true);
+      onSpeakerTestChange(true);
     } catch {
       setError("Audio playback is blocked. Click the test button again and allow audio in your browser.");
     }
