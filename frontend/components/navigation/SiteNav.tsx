@@ -52,7 +52,7 @@ export function SiteNav() {
   const appLinks = [
     { href: "/dashboard", label: "Overview", icon: LayoutDashboard },
     { href: "/resume", label: "Resume optimizer", icon: FileUser },
-    { href: "/mock-interview/session-context-creation", label: "Mock interview", icon: Mic2 },
+    { href: "/mock-interview", label: "Mock interview", icon: Mic2 },
     { href: "/history", label: "History", icon: History },
   ];
 
