@@ -478,10 +478,12 @@ export function InterviewHistoryDetail() {
                 status={evaluation.status === "queued" ? "queued" : "processing"}
                 title="Your interview report is being prepared."
                 queuedMessage="Your saved answers are in the evaluation queue. The worker will assess them against the role and prepare your report."
+                compactStageFill
                 fallbackStages={[
                   { id: "prepare_context", label: "Preparing interview context" },
                   { id: "evaluate_questions", label: "Evaluating your answers" },
-                  { id: "analyze_performance", label: "Analyzing performance and role alignment" },
+                  { id: "analyze_performance", label: "Analyzing current performance" },
+                  { id: "compare_adaptive_progress", label: "Preparing report insights" },
                   { id: "generate_recommendations", label: "Building improvement recommendations" },
                   { id: "finalize_evaluation", label: "Finalizing evaluation report" },
                 ]}
