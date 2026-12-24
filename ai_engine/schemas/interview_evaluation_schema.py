@@ -1,7 +1,7 @@
 """Request and validated LLM output models for interview evaluation."""
 
 from datetime import datetime
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import AnyHttpUrl, BaseModel, ConfigDict, Field, model_validator
 
@@ -22,10 +22,13 @@ class InterviewTurn(StrictModel):
 
 class InterviewSession(StrictModel):
     id: str = Field(min_length=1)
+    interviewMode: Literal["standard", "adaptive"] = "standard"
+    adaptiveContext: dict[str, Any] | None = None
+    learningTrack: str | None = None
     companyName: str | None = None
     position: str = Field(min_length=1)
     difficulty: Literal["intern","junior", "mid", "senior"]
-    jd: str = Field(min_length=1)
+    jd: str = ""
     resumeText: str | None = None
     interviewType: Literal["technical", "behavioral", "mixed"]
     focusAreas: str | None = None
@@ -34,6 +37,15 @@ class InterviewSession(StrictModel):
     startedAt: datetime
     endedAt: datetime
     turns: list[InterviewTurn] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def adaptive_session_requires_context(self):
+        if self.interviewMode == "adaptive":
+            if not self.adaptiveContext or self.adaptiveContext.get("mode") != "adaptive":
+                raise ValueError("Adaptive interview evaluation requires its saved adaptive context.")
+        elif not self.jd.strip():
+            raise ValueError("Standard interview evaluation requires a job description.")
+        return self
 
 
 class InterviewEvaluationRequest(StrictModel):
@@ -177,8 +189,9 @@ class InterviewEvaluationReport(StrictModel):
     weaknesses: list[Weakness]
     speechAnalytics: SpeechAnalytics
     jobAlignmentScore: Score = Field(ge=0, le=100)
-    jobAlignmentAnalysis: JobAlignmentAnalysis
+    jobAlignmentAnalysis: JobAlignmentAnalysis | None
     resumeClaimEvaluations: list[ResumeClaimEvaluation] | None
     typeSpecificAnalysis: TypeSpecificAnalysis
     recommendations: Recommendations
+    adaptiveProgress: dict[str, Any] | None = None
 
