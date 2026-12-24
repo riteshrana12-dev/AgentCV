@@ -17,5 +17,6 @@ class InterviewEvaluationState(TypedDict, total=False):
     transcript_statistics: dict[str, int | float]
     question_evaluations: dict[str, object]
     performance_analysis: dict[str, object]
+    adaptive_progress: dict[str, object] | None
     recommendation_result: dict[str, object]
     final_evaluation: dict[str, object]
