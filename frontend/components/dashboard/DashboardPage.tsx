@@ -143,7 +143,7 @@ export function DashboardPage() {
           <p>Your resume insights, application drafts, and interview practice in one place.</p>
           <div className="dashboard-quick-actions">
             <Button render={<Link href="/resume" />}>Review a resume <ArrowRight /></Button>
-            <Button variant="outline" render={<Link href="/mock-interview/session-context-creation" />}><Mic2 /> Practice an interview</Button>
+            <Button variant="outline" render={<Link href="/mock-interview" />}><Mic2 /> Practice an interview</Button>
           </div>
         </div>
         <div className="dashboard-welcome-art" aria-hidden="true">
@@ -202,7 +202,7 @@ export function DashboardPage() {
               {latestAvailableEvaluation && latestAvailableEvaluation.sessionId !== latestInterview.id && latestInterview.evaluationStatus !== "completed" && <Link className="dashboard-previous-report" href={`/history/interview/${encodeURIComponent(latestAvailableEvaluation.sessionId)}`}><span><small>LATEST COMPLETED REPORT</small><b>{latestAvailableEvaluation.position} · {latestAvailableEvaluation.overallScore === null ? "Score unavailable" : `${Math.round(latestAvailableEvaluation.overallScore)} / 100`}</b></span><ArrowUpRight aria-hidden="true" /></Link>}
             </>
           ) : (
-            <div className="dashboard-empty-feature"><span><Mic2 /></span><h2 id="dashboard-interview-title">Your first practice session is ready.</h2><p>Choose a role and practice talking through your experience with an adaptive interviewer.</p><Button variant="outline" render={<Link href="/mock-interview/session-context-creation" />}>Set up an interview <ArrowRight /></Button></div>
+            <div className="dashboard-empty-feature"><span><Mic2 /></span><h2 id="dashboard-interview-title">Your first practice session is ready.</h2><p>Choose a role-focused interview or practice from your past results.</p><Button variant="outline" render={<Link href="/mock-interview" />}>Choose an interview mode <ArrowRight /></Button></div>
           )}
         </section>
 
