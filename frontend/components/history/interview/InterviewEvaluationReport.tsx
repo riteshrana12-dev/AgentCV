@@ -99,6 +99,22 @@ type Recommendations = {
   nextSteps: string[];
 };
 
+type AdaptiveProgressItem = {
+  competency: string;
+  status: "improved" | "persistent_gap" | "new_gap" | "demonstrated_strength" | "unassessed";
+  previousScore: Score;
+  currentScore: Score;
+  previousEvidence: string[];
+  currentEvidenceTurns: TurnReferences;
+  rationale: string;
+};
+
+type AdaptiveProgressAnalysis = {
+  summary: string;
+  comparisons: AdaptiveProgressItem[];
+  limitations: string[];
+};
+
 export type InterviewEvaluation = {
   status: "queued" | "processing" | "completed" | "failed" | "cancelled";
   overallScore: Score;
@@ -119,6 +135,7 @@ export type InterviewEvaluation = {
   resumeClaimEvaluations?: ResumeClaimEvaluation[] | null;
   typeSpecificAnalysis?: TypeSpecificAnalysis | null;
   recommendations?: Recommendations | null;
+  adaptiveProgress?: AdaptiveProgressAnalysis | null;
   errorMessage?: string | null;
 };
 
@@ -213,6 +230,8 @@ export function InterviewEvaluationReport({
   const alignment = evaluation.jobAlignmentAnalysis;
   const recommendations = evaluation.recommendations;
   const typeAnalysis = evaluation.typeSpecificAnalysis;
+  const sections = ["overview", "questions", "competencies", "communication", "alignment", "roadmap"];
+  if (evaluation.adaptiveProgress) sections.splice(4, 0, "progress");
   const filteredQuestions = (evaluation.questionEvaluations ?? []).filter((item) =>
     `${item.question} ${item.feedback} ${item.questionType}`.toLowerCase().includes(questionSearch.trim().toLowerCase()),
   );
@@ -221,7 +240,7 @@ export function InterviewEvaluationReport({
   return (
     <div className="space-y-6">
       <nav aria-label="Evaluation report sections" className="sticky top-2 z-10 flex w-full gap-1 overflow-x-auto rounded-xl border bg-background/95 p-1 backdrop-blur">
-        {["overview", "questions", "competencies", "communication", "alignment", "roadmap"].map((section) => <button key={section} type="button" aria-pressed={activeSection === section} onClick={() => setActiveSection(section)} className={`shrink-0 rounded-lg px-3 py-2 text-sm font-medium capitalize transition-colors ${activeSection === section ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground"}`}>{section}</button>)}
+        {sections.map((section) => <button key={section} type="button" aria-pressed={activeSection === section} onClick={() => setActiveSection(section)} className={`shrink-0 rounded-lg px-3 py-2 text-sm font-medium capitalize transition-colors ${activeSection === section ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground"}`}>{section === "progress" ? "Learning progress" : section}</button>)}
       </nav>
       <div hidden={activeSection !== "overview"} className="space-y-6">
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -454,6 +473,40 @@ export function InterviewEvaluationReport({
         </section>
       )}
       </div>
+
+      {evaluation.adaptiveProgress && (
+        <div hidden={activeSection !== "progress"} className="space-y-5">
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2 text-base"><TrendingUp className="size-4 text-primary" />Adaptive learning progress</CardTitle>
+              <CardDescription>Current answers are compared only with relevant historical evidence.</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <p className="text-sm leading-6 text-muted-foreground">{evaluation.adaptiveProgress.summary}</p>
+              {evaluation.adaptiveProgress.comparisons.length ? (
+                <div className="grid min-w-0 gap-3 lg:grid-cols-2">
+                  {evaluation.adaptiveProgress.comparisons.map((item, index) => (
+                    <article key={`${item.competency}-${index}`} className="min-w-0 rounded-xl border bg-muted/15 p-4">
+                      <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
+                        <h3 className="min-w-0 break-words font-semibold">{item.competency}</h3>
+                        <Badge variant={item.status === "persistent_gap" || item.status === "new_gap" ? "destructive" : item.status === "improved" || item.status === "demonstrated_strength" ? "secondary" : "outline"}>{formatLabel(item.status)}</Badge>
+                      </div>
+                      <div className="mt-3 grid grid-cols-2 gap-2 text-sm">
+                        <div className="rounded-lg border bg-background p-3"><p className="text-xs text-muted-foreground">Previous evidence</p><p className="mt-1 font-semibold tabular-nums">{item.previousScore == null ? "Not scored" : `${Math.round(item.previousScore)}/100`}</p></div>
+                        <div className="rounded-lg border bg-background p-3"><p className="text-xs text-muted-foreground">Current interview</p><p className="mt-1 font-semibold tabular-nums">{item.currentScore == null ? "Unassessed" : `${Math.round(item.currentScore)}/100`}</p></div>
+                      </div>
+                      <p className="mt-3 text-sm leading-6 text-muted-foreground">{item.rationale}</p>
+                      {!!item.previousEvidence.length && <div className="mt-3 space-y-1"><p className="text-xs font-medium text-muted-foreground">Relevant past evidence</p>{item.previousEvidence.map((evidence, evidenceIndex) => <p key={evidenceIndex} className="break-words rounded-lg border bg-background p-2 text-sm">{evidence}</p>)}</div>}
+                      {!!item.currentEvidenceTurns.length && <div className="mt-2"><p className="mb-1 text-xs font-medium text-muted-foreground">Current answer evidence</p><TurnEvidence turns={item.currentEvidenceTurns} /></div>}
+                    </article>
+                  ))}
+                </div>
+              ) : <p className="rounded-lg border p-4 text-sm text-muted-foreground">There was not enough comparable evidence to report progress.</p>}
+              {!!evaluation.adaptiveProgress.limitations.length && <div className="rounded-lg border border-dashed p-3"><h3 className="text-sm font-medium">Comparison limits</h3><ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-muted-foreground">{evaluation.adaptiveProgress.limitations.map((item, index) => <li key={index}>{item}</li>)}</ul></div>}
+            </CardContent>
+          </Card>
+        </div>
+      )}
 
       <div hidden={activeSection !== "roadmap"} className="space-y-5">
       {onBuildRoadmap && (
