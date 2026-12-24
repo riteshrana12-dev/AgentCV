@@ -15,7 +15,7 @@ export function PricingAboutSection() {
         <div><p>AgentCV brings resume review, role-specific application writing, and voice interview practice together. The product is built around a simple idea: help people see how their real experience connects to a role, then practise explaining that connection with confidence.</p><Link href="/resume">Explore the resume workflow <ArrowRight /></Link></div>
       </section>
 
-      <section className="story-final-cta" data-gsap-reveal><p>YOUR NEXT STEP</p><h2>Start with the opportunity<br />you care about.</h2><div><Link href="/resume">Review your resume <ArrowRight /></Link><Link href="/mock-interview/session-context-creation">Practise an interview <ArrowRight /></Link></div></section>
+      <section className="story-final-cta" data-gsap-reveal><p>YOUR NEXT STEP</p><h2>Start with the opportunity<br />you care about.</h2><div><Link href="/resume">Review your resume <ArrowRight /></Link><Link href="/mock-interview">Practise an interview <ArrowRight /></Link></div></section>
     </>
   );
 }
