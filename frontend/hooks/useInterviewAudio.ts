@@ -313,6 +313,14 @@ export function useInterviewAudio(onEvent: EventHandler) {
     }
   }, []);
 
+  const beginInterview = useCallback(() => {
+    socketRef.current.beginInterview();
+  }, []);
+
+  const preparePlayback = useCallback(async () => {
+    await playerRef.current.preparePlayback();
+  }, []);
+
   const setMuted = useCallback((muted: boolean) => {
     userMutedRef.current = muted;
     micEnabledRef.current = !muted;
@@ -357,6 +365,8 @@ export function useInterviewAudio(onEvent: EventHandler) {
   return {
     connect,
     startCapture,
+    beginInterview,
+    preparePlayback,
     stopCapture,
     disconnect,
     setMuted,
