@@ -8,6 +8,7 @@ from langchain_core.runnables import RunnableConfig
 from langgraph.graph import END, START, StateGraph
 
 from ai_engine.agents.interview_evaluation.nodes.analyze_performance import analyze_performance_node
+from ai_engine.agents.interview_evaluation.nodes.compare_adaptive_progress import compare_adaptive_progress_node
 from ai_engine.agents.interview_evaluation.nodes.evaluate_questions import evaluate_questions_node
 from ai_engine.agents.interview_evaluation.nodes.finalize_evaluation import finalize_evaluation_node
 from ai_engine.agents.interview_evaluation.nodes.generate_recommendations import generate_recommendations_node
@@ -21,7 +22,8 @@ ProgressCallback = Callable[[str, str], None]
 _NODES = (
     ("prepare_context", "Preparing interview context", prepare_context_node),
     ("evaluate_questions", "Evaluating your answers", evaluate_questions_node),
-    ("analyze_performance", "Analyzing performance and role alignment", analyze_performance_node),
+    ("analyze_performance", "Analyzing current performance", analyze_performance_node),
+    ("compare_adaptive_progress", "Preparing report insights", compare_adaptive_progress_node),
     ("generate_recommendations", "Building improvement recommendations", generate_recommendations_node),
     ("finalize_evaluation", "Finalizing evaluation report", finalize_evaluation_node),
 )
