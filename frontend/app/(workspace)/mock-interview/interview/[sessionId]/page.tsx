@@ -81,6 +81,8 @@ export default function MockInterview() {
   const [interviewState, setInterviewState] = useState<InterviewState>("ready");
   const [transportState, setTransportState] = useState<TransportState>("disconnected");
   const [capturing, setCapturing] = useState(false);
+  const [pipelineReady, setPipelineReady] = useState(false);
+  const [speakerTested, setSpeakerTested] = useState(false);
   const [muted, setMuted] = useState(false);
   const [transcriptVisible, setTranscriptVisible] = useState(true);
   const [nearTranscriptEnd, setNearTranscriptEnd] = useState(true);
@@ -101,9 +103,10 @@ export default function MockInterview() {
   const [interrupted, setInterrupted] = useState(false);
   const [welcomeCurtainVisible, setWelcomeCurtainVisible] = useState(true);
   const [welcomeCurtainClosing, setWelcomeCurtainClosing] = useState(false);
-
-  const onStreamChange = useCallback((stream: MediaStream | null) => setDeviceStream(stream), []);
+  const pipelineReadyRef = useRef(false);
+  const transportAttemptRef = useRef(0);
   const onAmplitudeReader = useCallback((reader: () => number) => { micAmplitudeReaderRef.current = reader; }, []);
+  const onSpeakerTestChange = useCallback((tested: boolean) => setSpeakerTested(tested), []);
   const getInputAmplitude = useCallback(() => micAmplitudeReaderRef.current(), []);
 
   const commitCandidateTurn = useCallback((text: string) => {
@@ -114,7 +117,11 @@ export default function MockInterview() {
   }, []);
 
   const handleEvent = useCallback((event: InterviewEvent) => {
-    if (event.type === "agent_audio_activity") {
+    if (event.type === "interview_ready") {
+      pipelineReadyRef.current = true;
+      setPipelineReady(true);
+      setInterviewState("ready");
+    } else if (event.type === "agent_audio_activity") {
       setAgentAudioPlaying(event.playing);
     } else if (event.type === "transcript") {
       if (event.is_final) commitCandidateTurn(event.text);
@@ -159,8 +166,52 @@ export default function MockInterview() {
     }
   }, [commitCandidateTurn]);
 
-  const interview = useInterviewAudio(handleEvent);
-  const getOutputAmplitude = interview.getOutputAmplitude;
+  const {
+    connect: connectInterview,
+    startCapture,
+    beginInterview,
+    preparePlayback,
+    stopCapture,
+    disconnect: disconnectInterview,
+    setMuted: setInterviewMuted,
+    getOutputAmplitude,
+  } = useInterviewAudio(handleEvent);
+
+  const connectTransport = useCallback(async (stream: MediaStream) => {
+    const attempt = ++transportAttemptRef.current;
+    pipelineReadyRef.current = false;
+    setPipelineReady(false);
+    setInterviewState("preparing");
+    setTransportState("connecting");
+    setError("");
+    const apiBaseUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001/api/v1";
+
+    try {
+      await disconnectInterview();
+      if (attempt !== transportAttemptRef.current) return;
+      await connectInterview(apiBaseUrl, sessionId, stream);
+      if (attempt === transportAttemptRef.current) setTransportState("connected");
+    } catch (cause) {
+      if (attempt !== transportAttemptRef.current) return;
+      setTransportState("failed");
+      setInterviewState("ready");
+      setError(getUserFacingInterviewError(cause instanceof Error ? cause.message : "Could not connect to the interview service."));
+    }
+  }, [connectInterview, disconnectInterview, sessionId]);
+
+  const onStreamChange = useCallback((stream: MediaStream | null) => {
+    setDeviceStream(stream);
+    if (!stream) {
+      transportAttemptRef.current += 1;
+      pipelineReadyRef.current = false;
+      setPipelineReady(false);
+      setTransportState("disconnected");
+      void disconnectInterview();
+      return;
+    }
+    if (stream.active) void connectTransport(stream);
+  }, [connectTransport, disconnectInterview]);
+
   const displayedState = agentAudioPlaying ? "speaking" : interviewState === "speaking" ? "thinking" : interviewState;
   const orbState: InterviewerOrbState = transportState === "connecting" ? "reconnecting" : displayedState === "ending" || displayedState === "preparing" ? "thinking" : displayedState === "ready" ? "idle" : displayedState === "completed" ? "completed" : interrupted ? "interrupted" : displayedState;
   const displayStatus = orbState === "idle" ? "Ready when you are" : orbState === "listening" ? "Listening" : orbState === "thinking" ? "Thinking" : orbState === "speaking" ? "Speaking" : orbState === "reconnecting" ? "Connecting" : orbState === "interrupted" ? "Your turn" : "Complete";
@@ -221,10 +272,9 @@ export default function MockInterview() {
   }, []);
 
   async function startInterview() {
-    if (transportState === "connecting" || capturing) return;
+    if (transportState !== "connected" || !pipelineReady || !speakerTested || !deviceStream?.active || capturing) return;
     setError("");
     setInterviewState("preparing");
-    setTransportState("connecting");
     setTranscriptEntries([]);
     transcriptId.current = 0;
     setCandidateDraft("");
@@ -233,19 +283,25 @@ export default function MockInterview() {
     setRemainingSeconds(null);
     setEndReason(null);
 
-    const apiBaseUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001/api/v1";
     try {
-      await interview.connect(apiBaseUrl, sessionId, deviceStream);
-      await interview.startCapture();
+      await preparePlayback();
+      await startCapture();
+      beginInterview();
       setCapturing(true);
       setMuted(false);
-      setTransportState("connected");
     } catch (cause) {
-      await interview.disconnect();
+      await disconnectInterview();
       setTransportState("failed");
+      setPipelineReady(false);
+      pipelineReadyRef.current = false;
       setInterviewState("ready");
       setError(getUserFacingInterviewError(cause instanceof Error ? cause.message : "Could not connect or start microphone capture."));
     }
+  }
+
+  async function retryInterviewConnection() {
+    if (!deviceStream?.active || transportState === "connecting" || capturing) return;
+    await connectTransport(deviceStream);
   }
 
   async function stopInterview() {
@@ -254,7 +310,7 @@ export default function MockInterview() {
     setEndReason("user_finished");
     setError("");
     try {
-      await interview.stopCapture();
+      await stopCapture();
       setCapturing(false);
       setAgentAudioPlaying(false);
       setTransportState("disconnected");
@@ -263,14 +319,14 @@ export default function MockInterview() {
       setError(getUserFacingInterviewError(cause instanceof Error ? cause.message : "Could not finish the interview cleanly."));
       setInterviewState("completed");
     } finally {
-      await interview.disconnect();
+      await disconnectInterview();
     }
   }
 
   const toggleMute = () => {
     const next = !muted;
     setMuted(next);
-    interview.setMuted(next);
+    setInterviewMuted(next);
   };
 
   const formattedRemaining = formatClock(remainingSeconds);
@@ -309,7 +365,7 @@ export default function MockInterview() {
       <header className="interview-room-header">
         <Link className="interview-room-brand" href="/dashboard" aria-label="AgentCV dashboard"><AudioLines /><span>AgentCV</span></Link>
         <div className="interview-room-title"><strong>{session?.position ?? "Voice interview"}</strong><span>{[session?.companyName, session?.interviewType, session?.difficulty].filter(Boolean).join(" · ") || "Practice session"}</span></div>
-        <div className="interview-room-topmeta"><span className="interview-room-connection" data-connected={transportState === "connected"}><i />{transportState === "connected" ? "Connected" : transportState === "connecting" ? "Connecting" : transportState === "failed" ? "Connection issue" : "Not connected"}</span><span className="interview-room-timer" aria-label={`Time remaining ${formattedRemaining}`}><Clock3 />{formattedRemaining}</span></div>
+        <div className="interview-room-topmeta"><span className="interview-room-connection" data-connected={transportState === "connected" && pipelineReady}><i />{transportState === "failed" ? "Connection issue" : transportState === "connecting" ? "Preparing" : transportState === "connected" && pipelineReady ? "Ready to start" : "Not connected"}</span><span className="interview-room-timer" aria-label={`Time remaining ${formattedRemaining}`}><Clock3 />{formattedRemaining}</span></div>
       </header>
 
       <div className="interview-room-layout">
@@ -320,14 +376,16 @@ export default function MockInterview() {
           <p className="interview-room-question" data-empty={transcriptEntries.filter((entry) => entry.speaker === "agent").length === 0}>{transcriptEntries.filter((entry) => entry.speaker === "agent").at(-1)?.text ?? (transportState === "connecting" ? "Connecting you to the conversation..." : "Your first question will appear here when the interviewer begins speaking.")}</p>
           <div className="interview-room-state" data-state={interrupted ? "interrupted" : orbState}><i />{interrupted ? "You can continue" : statusText}</div>
 
-          <div className="device-readiness-shell" hidden={capturing || transportState === "connecting"}>
-            <DeviceReadinessPanel onStreamChange={onStreamChange} onAmplitudeReader={onAmplitudeReader} disabled={transportState === "connecting"} />
-            <Button size="lg" className="device-start-button" disabled={!deviceStream?.active || transportState === "connecting"} onClick={() => void startInterview()}>
-              {transportState === "failed" ? "Try connection again" : "Start interview"}<AudioLines />
+          <div className="device-readiness-shell" hidden={capturing}>
+            <DeviceReadinessPanel onStreamChange={onStreamChange} onAmplitudeReader={onAmplitudeReader} onSpeakerTestChange={onSpeakerTestChange} />
+            {transportState === "connecting" && <div className="interview-connecting-note" role="status"><LoaderCircle className="animate-spin" /><span><b>Preparing your interviewer</b><small>Your microphone and speaker checks can continue while the connection warms up.</small></span></div>}
+            {transportState === "connected" && !pipelineReady && <div className="interview-connecting-note" role="status"><LoaderCircle className="animate-spin" /><span><b>Finishing interview setup</b><small>The voice service is getting ready. Your session timer has not started.</small></span></div>}
+            {transportState === "connected" && pipelineReady && <div className="interview-connecting-note" role="status"><Check /><span><b>Everything is ready</b><small>Your timer starts when you begin the interview.</small></span></div>}
+            {transportState === "failed" && <Button type="button" variant="outline" className="device-start-button" disabled={!deviceStream?.active} onClick={() => void retryInterviewConnection()}>Retry interviewer connection <ArrowLeft /></Button>}
+            <Button size="lg" className="device-start-button" disabled={!deviceStream?.active || !speakerTested || !pipelineReady || transportState !== "connected"} onClick={() => void startInterview()}>
+              {transportState === "failed" ? "Connection issue" : !speakerTested ? "Test microphone and speaker first" : !pipelineReady ? "Preparing interviewer…" : "Start interview"}<AudioLines />
             </Button>
           </div>
-
-          {transportState === "connecting" && <div className="interview-connecting-note" role="status"><LoaderCircle className="animate-spin" /><span><b>Connecting your room</b><small>Setting up the live conversation with your selected microphone.</small></span></div>}
 
           {capturing && <div className="interview-room-controls">
             <Button type="button" variant="outline" aria-label={muted ? "Unmute microphone" : "Mute microphone"} title={muted ? "Unmute microphone" : "Mute microphone"} data-active={muted} onClick={toggleMute}>{muted ? <MicOff /> : <Mic />}</Button>
