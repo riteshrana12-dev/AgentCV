@@ -1,5 +1,6 @@
 import Client from "../config/prismaClient";
 import { redisClient } from "../config/redisClient";
+import type { Prisma } from "@prisma/client";
 
 const KEY_PREFIX = "interview:recovery:";
 export const INTERVIEW_RECONNECT_GRACE_SECONDS = 30 * 60;
@@ -16,17 +17,7 @@ export type InterviewRecoverySnapshot = {
   startedAt: string;
   durationMinutes: number;
   remainingSeconds: number;
-  context: {
-    resume_text: string;
-    jd_text: string;
-    position: string;
-    company_name: string;
-    difficulty: string;
-    interview_type: string;
-    focus_areas: string;
-    duration_minutes: number;
-    githubUsername: string;
-  };
+  context: Prisma.JsonObject;
   turns: InterviewRecoveryTurn[];
 };
 
@@ -138,7 +129,13 @@ export async function getInterviewRecoverySnapshot(
           1000,
       ),
     ),
-    context: {
+    context: session.interviewMode === "adaptive" &&
+      session.adaptiveContext !== null &&
+      typeof session.adaptiveContext === "object" &&
+      !Array.isArray(session.adaptiveContext)
+      ? session.adaptiveContext as Prisma.JsonObject
+      : {
+      mode: "standard",
       resume_text: session.resumeText ?? "",
       jd_text: session.jd ?? "",
       position: session.position ?? "",
