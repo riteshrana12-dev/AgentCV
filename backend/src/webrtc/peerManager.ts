@@ -6,6 +6,7 @@ import {
   RTCSessionDescription,
 } from "werift";
 import type { RTCIceCandidateInit } from "werift";
+import type { InterviewMode, Prisma } from "@prisma/client";
 import Client from "../config/prismaClient";
 import { clearWebRTCSignals, storeWebRTCSignal } from "./signalStore";
 import { getInterviewIceServers } from "./iceConfig";
@@ -16,6 +17,8 @@ import {
 } from "../services/interviewRecoveryCache.service";
 
 export type InterviewSessionInit = {
+  interviewMode?: InterviewMode;
+  adaptiveContext?: Prisma.JsonValue | null;
   resumeText?: string | null;
   jd?: string | null;
   position?: string | null;
@@ -26,6 +29,10 @@ export type InterviewSessionInit = {
   duration?: number | null;
   githubUsername?: string | null;
 };
+
+function isJsonObject(value: Prisma.JsonValue | null | undefined): value is Prisma.JsonObject {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
 
 type QueuedMessage = { data: string | Buffer; binary: boolean };
 
@@ -41,6 +48,7 @@ export type PeerBridge = {
   pendingClientMessages: QueuedMessage[];
   persistenceQueue: Promise<void>;
   started: boolean;
+  interviewBegan: boolean;
   ended: boolean;
   closing: boolean;
 };
@@ -76,21 +84,28 @@ function buildAiInitPayload(
   recovery: Awaited<ReturnType<typeof getInterviewRecoverySnapshot>>,
   isReconnect: boolean,
 ) {
+  const standardContext = {
+    mode: "standard",
+    resume_text: session.resumeText ?? "",
+    jd_text: session.jd ?? "",
+    position: session.position ?? "",
+    company_name: session.companyName ?? "",
+    difficulty: session.difficulty ?? "mid",
+    interview_type: session.interviewType ?? "mixed",
+    focus_areas: Array.isArray(session.focusAreas)
+      ? session.focusAreas.join(", ")
+      : (session.focusAreas ?? ""),
+    duration_minutes: session.duration ?? 15,
+    githubUsername: session.githubUsername ?? "",
+  };
+  const sessionContext = session.interviewMode === "adaptive"
+    ? isJsonObject(session.adaptiveContext) && session.adaptiveContext.mode === "adaptive"
+      ? session.adaptiveContext
+      : (() => { throw new Error("Adaptive interview context is missing or invalid."); })()
+    : standardContext;
   return {
     type: "init",
-    context: recovery?.context ?? {
-      resume_text: session.resumeText ?? "",
-      jd_text: session.jd ?? "",
-      position: session.position ?? "",
-      company_name: session.companyName ?? "",
-      difficulty: session.difficulty ?? "mid",
-      interview_type: session.interviewType ?? "mixed",
-      focus_areas: Array.isArray(session.focusAreas)
-        ? session.focusAreas.join(", ")
-        : (session.focusAreas ?? ""),
-      duration_minutes: session.duration ?? 15,
-      githubUsername: session.githubUsername ?? "",
-    },
+    context: recovery?.context ?? sessionContext,
     resume_state: recovery
       ? {
           is_reconnect: isReconnect,
@@ -177,8 +192,12 @@ function forwardAiMessage(
     // Non-JSON AI messages are still relayed to the browser.
   }
 
-  if (event?.type === "state_change" && event.state === "preparing") {
-    bridge.started = true;
+  if (
+    event?.type === "state_change" &&
+    event.state === "thinking" &&
+    !bridge.interviewBegan
+  ) {
+    bridge.interviewBegan = true;
     enqueuePersistence(bridge, async () => {
       await Client.interviewSession.update({
         where: { id: bridge.sessionId },
@@ -433,6 +452,7 @@ function createAndRegisterBridge(
     pendingClientMessages: [],
     persistenceQueue: Promise.resolve(),
     started: true,
+    interviewBegan: false,
     ended: false,
     closing: false,
   };
