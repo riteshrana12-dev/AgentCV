@@ -17,6 +17,9 @@ def prepare_context_node(state: dict) -> dict:
     if not normalized:
         raise ValueError("Interview transcript is empty.")
     configuration = {
+        "mode": session.interviewMode,
+        "adaptiveContext": session.adaptiveContext,
+        "learningTrack": session.learningTrack,
         "companyName": session.companyName,
         "position": session.position,
         "level": session.difficulty,
