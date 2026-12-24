@@ -9,6 +9,7 @@ import {
   GitBranch, MessageCircleMore, Mic2, ScanSearch, Sparkles, Target,
 } from "lucide-react";
 import { HomeProductShowcase } from "@/components/marketing/HomeProductShowcase";
+import InterviewModesFeature from "@/components/marketing/InterviewModesFeature";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -144,9 +145,9 @@ function CapabilityGrid() {
           <div className="landing-repo-card"><GitBranch /><div><b>project README</b><small>Role-relevant details to review</small></div><ArrowRight /></div>
         </motion.article>
         <motion.article {...appear} className="landing-bento landing-bento--voice">
-          <div className="landing-bento-heading"><Badge variant="secondary">05 / Adaptive interview</Badge><AudioLines /></div>
+          <div className="landing-bento-heading"><Badge variant="secondary">05 / Voice interview</Badge><AudioLines /></div>
           <h3>Speak to one question<br />at a time.</h3>
-          <p>The interviewer uses your role and previous answers to ask a relevant next question.</p>
+          <p>Choose role-focused practice or revisit learning gaps surfaced by your evaluated interview history.</p>
           <div className="landing-mini-wave" aria-hidden="true">{Array.from({ length: 27 }, (_, index) => <i key={index} style={{ "--bar": `${16 + ((index * 23) % 72)}%`, "--delay": `${index * 38}ms` } as CSSProperties} />)}</div>
         </motion.article>
         <motion.article {...appear} className="landing-bento landing-bento--report">
@@ -321,6 +322,7 @@ export function LandingPage() {
       <CapabilityGrid />
       <HowItWorks />
       <RoadmapFeature />
+      <InterviewModesFeature />
       <ProductPreview />
       <div className="landing-detailed-workflows"><HomeProductShowcase /></div>
       <LandingFaq />
