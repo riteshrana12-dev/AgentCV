@@ -30,7 +30,7 @@ export function HistoryDashboard() {
         </div>
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" render={<Link href="/resume" />}><Sparkles /> Tailor a resume</Button>
-          <Button render={<Link href="/mock-interview/session-context-creation" />}><Mic2 /> New interview</Button>
+          <Button render={<Link href="/mock-interview" />}><Mic2 /> New interview</Button>
         </div>
       </div>
 
