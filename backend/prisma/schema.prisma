@@ -29,6 +29,11 @@ enum InterviewType {
   mixed
 }
 
+enum InterviewMode {
+  standard
+  adaptive
+}
+
 enum Difficulty {
   intern
   junior
@@ -161,6 +166,9 @@ model Suggestion {
 
 model InterviewSession {
   id             String        @id @default(uuid())
+  interviewMode  InterviewMode @default(standard)
+  adaptiveContext Json?
+  learningTrack  String?
   companyName    String?
   position       String
   difficulty     Difficulty
@@ -228,6 +236,7 @@ model InterviewEvaluation {
 
   typeSpecificAnalysis Json? // behavioral / system design
   recommendations      Json?
+  adaptiveProgress      Json? // historical competency comparison for adaptive interviews
 
   jobId            String?           @unique
   modelUsed        String?
