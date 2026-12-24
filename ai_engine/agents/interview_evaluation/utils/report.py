@@ -132,11 +132,18 @@ def _enforce_insufficient_data_report(
     if has_candidate_response and has_assessable_answer:
         return report
 
-    limitation = (
-        "No candidate responses were saved, so interview performance and role fit could not be assessed."
-        if not has_candidate_response
-        else "Candidate responses were saved, but none could be reliably linked to an assessable interview question."
-    )
+    if session.interviewMode == "adaptive":
+        limitation = (
+            "No candidate responses were saved, so adaptive learning progress could not be assessed."
+            if not has_candidate_response
+            else "Candidate responses were saved, but none could be reliably linked to an assessable adaptive interview question."
+        )
+    else:
+        limitation = (
+            "No candidate responses were saved, so interview performance and role fit could not be assessed."
+            if not has_candidate_response
+            else "Candidate responses were saved, but none could be reliably linked to an assessable interview question."
+        )
     resume_claims = report.resumeClaimEvaluations
     if resume_claims is not None:
         resume_claims = [
@@ -155,6 +162,24 @@ def _enforce_insufficient_data_report(
         if not has_candidate_response
         else "No candidate answer could be reliably linked to an assessable question."
     )
+    adaptive_progress = report.adaptiveProgress
+    if session.interviewMode == "adaptive" and isinstance(adaptive_progress, dict):
+        adaptive_progress = {
+            **adaptive_progress,
+            "summary": limitation,
+            "comparisons": [
+                {
+                    **item,
+                    "status": "unassessed",
+                    "currentScore": None,
+                    "currentEvidenceTurns": [],
+                    "rationale": response_note,
+                }
+                for item in adaptive_progress.get("comparisons", [])
+                if isinstance(item, dict)
+            ],
+            "limitations": list(adaptive_progress.get("limitations", [])) + [response_note],
+        }
     behavioral = report.typeSpecificAnalysis.behavioralAnalysis
     if behavioral is not None:
         behavioral = behavioral.model_copy(
@@ -216,8 +241,9 @@ def _enforce_insufficient_data_report(
                     "missingRequirements": [],
                     "summary": response_note,
                 }
-            ),
+            ) if report.jobAlignmentAnalysis is not None else None,
             "resumeClaimEvaluations": resume_claims,
+            "adaptiveProgress": adaptive_progress,
             "typeSpecificAnalysis": report.typeSpecificAnalysis.model_copy(
                 update={
                     "behavioralAnalysis": behavioral,
