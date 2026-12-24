@@ -48,10 +48,11 @@ const evaluationCallbackSchema = z.discriminatedUnion("status", [
       weaknesses: z.array(z.unknown()),
       speechAnalytics: jsonObject,
       jobAlignmentScore: nullableScore,
-      jobAlignmentAnalysis: jsonObject,
+      jobAlignmentAnalysis: jsonObject.nullable(),
       resumeClaimEvaluations: z.array(z.unknown()).nullable(),
       typeSpecificAnalysis: jsonObject,
       recommendations: jsonObject,
+      adaptiveProgress: jsonObject.nullable().optional(),
     })
     .passthrough(),
 ]);
@@ -88,6 +89,11 @@ export const listInterviewHistory = async (req: Request, res: Response) => {
       req.query.type !== "all"
         ? req.query.type
         : undefined;
+    const mode =
+      typeof req.query.mode === "string" &&
+      ["standard", "adaptive"].includes(req.query.mode)
+        ? req.query.mode
+        : undefined;
     const rangeDays =
       typeof req.query.range === "string" &&
       ["7", "30", "90"].includes(req.query.range)
@@ -111,6 +117,7 @@ export const listInterviewHistory = async (req: Request, res: Response) => {
       ...(type
         ? { interviewType: type as "technical" | "behavioral" | "mixed" }
         : {}),
+      ...(mode ? { interviewMode: mode as "standard" | "adaptive" } : {}),
       ...(rangeDays
         ? {
             startedAt: {
@@ -138,6 +145,7 @@ export const listInterviewHistory = async (req: Request, res: Response) => {
           position: true,
           difficulty: true,
           interviewType: true,
+          interviewMode: true,
           focusAreas: true,
           status: true,
           duration: true,
@@ -513,6 +521,9 @@ export const requestInterviewEvaluation = async (
       where: { id: String(req.params.id), userId: req.userId! },
       select: {
         id: true,
+        interviewMode: true,
+        adaptiveContext: true,
+        learningTrack: true,
         companyName: true,
         position: true,
         difficulty: true,
@@ -595,6 +606,7 @@ export const requestInterviewEvaluation = async (
         resumeClaimEvaluations: Prisma.DbNull,
         typeSpecificAnalysis: Prisma.DbNull,
         recommendations: Prisma.DbNull,
+        adaptiveProgress: Prisma.DbNull,
         jobId: null,
         modelUsed: null,
         errorMessage: null,
@@ -921,6 +933,7 @@ export const receiveInterviewEvaluationCallback = async (
       resumeClaimEvaluations: toPrismaJson(callback.resumeClaimEvaluations),
       typeSpecificAnalysis: toPrismaJson(callback.typeSpecificAnalysis),
       recommendations: toPrismaJson(callback.recommendations),
+      adaptiveProgress: toPrismaJson(callback.adaptiveProgress),
       jobId: callback.jobId,
       modelUsed: callback.modelUsed,
       errorMessage: null,
