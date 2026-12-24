@@ -4,6 +4,7 @@ import json
 import logging
 
 from ai_engine.agents.interview_evaluation.prompts.performance_analyzer import PERFORMANCE_ANALYZER_PROMPT
+from ai_engine.agents.interview_evaluation.prompts.adaptive_performance_analyzer import ADAPTIVE_PERFORMANCE_ANALYZER_PROMPT
 from ai_engine.agents.interview_evaluation.schemas.performance_analysis import PerformanceAnalysisResult
 from ai_engine.services.llm_service import generate_json
 
@@ -12,16 +13,23 @@ logger = logging.getLogger("uvicorn")
 
 def analyze_performance_node(state: dict) -> dict:
     context = state["interview_configuration"]
-    prompt = PERFORMANCE_ANALYZER_PROMPT.format(
-        position=context["position"],
-        level=context["level"],
-        interview_type=context["type"],
-        focus_areas=context["focusAreas"] or "Not specified",
-        job_description=str(context["jobDescription"])[:16000],
-        resume_text=str(context["resumeText"] or "Not provided")[:12000],
-        question_evaluations=json.dumps(state["question_evaluations"], ensure_ascii=False, separators=(",", ":")),
-        candidate_turns=json.dumps(state["candidate_turns"], ensure_ascii=False, separators=(",", ":")),
-    )
+    if context["mode"] == "adaptive":
+        prompt = ADAPTIVE_PERFORMANCE_ANALYZER_PROMPT.format(
+            learning_track=context["learningTrack"] or "Personalized learning",
+            question_evaluations=json.dumps(state["question_evaluations"], ensure_ascii=False, separators=(",", ":")),
+            candidate_turns=json.dumps(state["candidate_turns"], ensure_ascii=False, separators=(",", ":")),
+        )
+    else:
+        prompt = PERFORMANCE_ANALYZER_PROMPT.format(
+            position=context["position"],
+            level=context["level"],
+            interview_type=context["type"],
+            focus_areas=context["focusAreas"] or "Not specified",
+            job_description=str(context["jobDescription"])[:16000],
+            resume_text=str(context["resumeText"] or "Not provided")[:12000],
+            question_evaluations=json.dumps(state["question_evaluations"], ensure_ascii=False, separators=(",", ":")),
+            candidate_turns=json.dumps(state["candidate_turns"], ensure_ascii=False, separators=(",", ":")),
+        )
     generated = generate_json(
         prompt=prompt,
         schema=PerformanceAnalysisResult,
