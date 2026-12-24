@@ -691,7 +691,7 @@ footer p,footer a { color:var(--muted-foreground); }
 .story-marquee-crossing::after { position:absolute;inset:0;z-index:10;pointer-events:none;border-radius:inherit;content:"";box-shadow:inset 0 0 0 1px rgb(255 255 255 / .14),inset 0 0 54px 22px rgb(0 0 0 / .92); }
 .story-marquee-crossing .story-marquee { position:absolute;top:110px;left:-3%;width:106%;height:36px;margin:0;overflow:visible;border:0;background:transparent;box-shadow:none;will-change:transform; }
 .story-marquee-crossing .story-marquee--one { --counter-angle:4deg;--track-angle:-4deg;z-index:1;transform:rotate(var(--track-angle)); }
-.story-marquee-crossing .story-marquee--two { --counter-angle:-4deg;--track-angle:4deg;top:calc(110px + min(220px,max(150px,8vw)));z-index:2;transform:rotate(var(--track-angle)); }
+.story-marquee-crossing .story-marquee--two { --counter-angle:-4deg;--track-angle:4deg;top:calc(118px + min(220px,max(150px,8vw)));z-index:2;transform:rotate(var(--track-angle)); }
 .story-marquee-crossing .story-marquee__track { display:flex;width:max-content;height:100%;will-change:transform; }
 .story-marquee-crossing .story-marquee__set { position:relative;display:flex;flex:none;height:36px; }
 .story-marquee-crossing .story-marquee__rail { position:absolute;inset:0 0 auto;z-index:0;height:36px;border-top:2px solid #0a0a0a;border-bottom:2px solid #0a0a0a;background:radial-gradient(circle,#797979 0 2px,transparent 2.7px) 0 5px / 90px 36px repeat-x,linear-gradient(180deg,#f5f5f5 0%,#bdbdbd 45%,#ededed 80%,#cfcfcf 100%);box-shadow:inset 0 1px 0 #fff,0 5px 0 rgb(0 0 0 / .55); }
@@ -783,7 +783,7 @@ footer p,footer a { color:var(--muted-foreground); }
   .home-shell > .home-hero { width:calc(100% - 16px);min-height:unset;margin-top:10px !important;padding:34px 20px 40px;border-radius:23px; }
   .home-hero h1 { font-size:clamp(2.7rem,12vw,4.1rem); }.home-hero__lead { font-size:1rem; }
   .home-hero-art { min-height:345px; }
-  .story-marquee-crossing { height:480px;margin-top:24px;background-size:40px 40px; }.story-marquee-crossing .story-marquee { top:92px; }.story-marquee-crossing .story-marquee--two { top:232px; }
+  .story-marquee-crossing { height:480px;margin-top:24px;background-size:40px 40px; }.story-marquee-crossing .story-marquee { top:92px; }.story-marquee-crossing .story-marquee--two { top:240px; }
   .story-marquee-crossing .story-marquee__unit { width:300px; }.story-marquee-crossing .story-marquee__board { padding-inline:14px;font-size:13px; }.story-marquee-crossing .story-marquee__unit:nth-child(odd) .story-marquee__board { min-width:220px;min-height:72px; }.story-marquee-crossing .story-marquee__unit:nth-child(even) .story-marquee__board { min-width:175px;min-height:56px; }
   .story-section { margin:0 8px 16px;padding:60px 20px; }.story-intro { padding:64px 18px 40px; }.story-intro h2,.story-section__heading h2 { font-size:2.5rem; }
   .evaluation-rubric,.evaluation-extras,.resume-deliverables { grid-template-columns:1fr; }.workflow-steps { grid-template-columns:1fr; }
