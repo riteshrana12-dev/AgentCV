@@ -44,6 +44,7 @@ def finalize_evaluation_node(state: dict) -> dict:
             "resumeClaimEvaluations": performance["resumeClaimEvaluations"],
             "typeSpecificAnalysis": performance["typeSpecificAnalysis"],
             "recommendations": recommendations["recommendations"],
+            "adaptiveProgress": state.get("adaptive_progress"),
         }
     )
     report = _normalize_evidence_references(report, session)
