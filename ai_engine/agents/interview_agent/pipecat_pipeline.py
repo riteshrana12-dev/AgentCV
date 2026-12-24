@@ -98,6 +98,7 @@ class InterviewFrameObserver(FrameProcessor):
         record_turn: TurnRecorder,
         on_user_speech: Callable[[], None],
         on_user_speech_stopped: Callable[[], None],
+        on_interviewer_response_started: Callable[[], None],
         on_barge_in: Callable[[], None],
         llm_response_text: list[str],
     ):
@@ -107,6 +108,7 @@ class InterviewFrameObserver(FrameProcessor):
         self._record_turn = record_turn
         self._on_user_speech = on_user_speech
         self._on_user_speech_stopped = on_user_speech_stopped
+        self._on_interviewer_response_started = on_interviewer_response_started
         self._on_barge_in = on_barge_in
         self._llm_response_text = llm_response_text
         self._assistant_parts: list[str] = []
@@ -202,6 +204,7 @@ class InterviewFrameObserver(FrameProcessor):
 
         elif isinstance(frame, LLMFullResponseStartFrame):
             logger.info("Pipecat started an interviewer response")
+            self._on_interviewer_response_started()
             self._interrupted = False
             self._audio_final_sent = False
             self._audio_started = False
@@ -348,6 +351,7 @@ def create_interview_pipeline(
     record_turn: TurnRecorder,
     on_user_speech: Callable[[], None],
     on_user_speech_stopped: Callable[[], None],
+    on_interviewer_response_started: Callable[[], None],
     on_barge_in: Callable[[], None],
     tts_service: FrameProcessor,
     prepare_turn_instruction: TurnInstructionProvider,
@@ -442,6 +446,7 @@ to one or two short spoken sentences. Do not output analysis, labels, or markdow
         record_turn=record_turn,
         on_user_speech=on_user_speech,
         on_user_speech_stopped=on_user_speech_stopped,
+        on_interviewer_response_started=on_interviewer_response_started,
         on_barge_in=on_barge_in,
         llm_response_text=llm_response_text,
     )
