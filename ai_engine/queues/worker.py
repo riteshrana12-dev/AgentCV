@@ -47,7 +47,8 @@ _RESUME_STAGES = [
 _INTERVIEW_STAGES = [
     {"id": "prepare_context", "label": "Preparing interview context"},
     {"id": "evaluate_questions", "label": "Evaluating your answers"},
-    {"id": "analyze_performance", "label": "Analyzing performance and role alignment"},
+    {"id": "analyze_performance", "label": "Analyzing current performance"},
+    {"id": "compare_adaptive_progress", "label": "Preparing report insights"},
     {"id": "generate_recommendations", "label": "Building improvement recommendations"},
     {"id": "finalize_evaluation", "label": "Finalizing evaluation report"},
 ]
@@ -142,7 +143,7 @@ def _fail_job_progress(job, workflow: str, stages: list[dict], message: str):
 
 
 def _write_interview_node_progress(job, stage_id: str, stage_status: str) -> None:
-    """Persist the five actual graph node transitions in the RQ status snapshot."""
+    """Persist actual graph node transitions in the RQ status snapshot."""
     if not job:
         return
     stage_ids = {stage["id"] for stage in _INTERVIEW_STAGES}
@@ -167,9 +168,20 @@ def _write_interview_node_progress(job, stage_id: str, stage_status: str) -> Non
             else:
                 value = previous_stages.get(stage["id"], "pending")
             stages.append({**stage, "status": value})
+        adaptive_mode = job.meta.get("interview_mode") == "adaptive"
+        stages = [
+            {
+                **stage,
+                "label": "Comparing learning progress"
+                if stage["id"] == "compare_adaptive_progress" and adaptive_mode
+                else stage["label"],
+            }
+            for stage in stages
+        ]
+        stage_label = next(stage["label"] for stage in stages if stage["id"] == stage_id)
         job.meta["interview_progress"] = {
             "stage": stage_id if stage_status == "processing" else None,
-            "message": next(stage["label"] for stage in _INTERVIEW_STAGES if stage["id"] == stage_id),
+            "message": stage_label,
             "stages": stages,
         }
         job.save_meta()
@@ -448,6 +460,9 @@ def enqueue_interview_evaluation_task(
         session = InterviewSession.model_validate(interview_data)
         if not session_id or session.id != session_id:
             raise ValueError("Interview session data is missing a valid session id")
+        if job:
+            job.meta["interview_mode"] = session.interviewMode
+            job.save_meta()
         def report_node_progress(stage: str, stage_status: str) -> None:
             _write_interview_node_progress(job, stage, stage_status)
 
