@@ -2,9 +2,9 @@
 
 from enum import IntEnum
 import struct
-from typing import Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class FrameType(IntEnum):
@@ -54,8 +54,12 @@ class GitHubProjectContext(BaseModel):
     readme: str = ""
 
 
-class InterviewContext(BaseModel):
-    """Sent by Node as the first message: {"type": "init", "context": {...}}"""
+class StrictContextModel(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+
+class StandardInterviewContext(StrictContextModel):
+    mode: Literal["standard"]
     resume_text: str = Field(..., min_length=50)
     jd_text: str = Field(..., min_length=20)
     position: str
@@ -66,3 +70,18 @@ class InterviewContext(BaseModel):
     duration_minutes: int = Field(default=15, ge=5, le=60)
     githubUsername: str = ""
     github_projects: list[GitHubProjectContext] = Field(default_factory=list)
+
+
+class AdaptiveInterviewContext(StrictContextModel):
+    mode: Literal["adaptive"]
+    duration_minutes: int = Field(ge=5, le=60)
+    learning_track: str | None = Field(default=None, max_length=100)
+    sourceInterviewCount: int = Field(ge=3, le=4)
+    interviews: list[dict[str, Any]] = Field(min_length=3, max_length=4)
+    roadmaps: list[dict[str, Any]] = Field(default_factory=list, max_length=4)
+
+
+InterviewContext = Annotated[
+    StandardInterviewContext | AdaptiveInterviewContext,
+    Field(discriminator="mode"),
+]
