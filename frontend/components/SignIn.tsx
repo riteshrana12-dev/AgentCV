@@ -40,7 +40,10 @@ export default function SignIn() {
     setError("");
     try {
       const response = await api.post("/auth/signin", { email, password });
-      setAuthenticated(response.data?.user?.email ?? email, response.data?.user?.name ?? null);
+      setAuthenticated(
+        response.data?.user?.email ?? email,
+        response.data?.user?.name ?? null,
+      );
       toast.success("Signed in successfully");
       router.push(postAuthDestination("/resume"));
     } catch (cause) {
@@ -61,79 +64,79 @@ export default function SignIn() {
     <div className="auth-layout">
       <AuthBrandPanel mode="signin" />
       <section className="auth-form-side" aria-label="Sign in to AgentCV">
-      <Card className="auth-form-card w-full shadow-sm">
-        <CardHeader className="text-center">
-          <div className="mx-auto mb-2 flex size-12 items-center justify-center rounded-2xl bg-primary/10 text-primary">
-            <LockKeyhole className="size-5" />
-          </div>
-          <CardTitle className="text-2xl">Welcome back</CardTitle>
-          <CardDescription>
-            Sign in to continue preparing for your next role.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <form onSubmit={handleSubmit} className="space-y-5">
-            <div className="space-y-2">
-              <Label htmlFor="signin-email">Email</Label>
-              <Input
-                id="signin-email"
-                type="email"
-                autoComplete="email"
-                value={email}
-                onChange={(event) => setEmail(event.target.value)}
-                placeholder="you@example.com"
-                required
-              />
+        <Card className="auth-form-card w-full shadow-sm">
+          <CardHeader className="text-center">
+            <div className="mx-auto mb-2 flex size-12 items-center justify-center rounded-2xl bg-primary/10 text-primary">
+              <LockKeyhole className="size-5" />
             </div>
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <Label htmlFor="signin-password">Password</Label>
+            <CardTitle className="text-2xl">Welcome back</CardTitle>
+            <CardDescription>
+              Sign in to continue preparing for your next role.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <form onSubmit={handleSubmit} className="space-y-5">
+              <div className="space-y-2">
+                <Label htmlFor="signin-email">Email</Label>
+                <Input
+                  id="signin-email"
+                  type="email"
+                  autoComplete="email"
+                  value={email}
+                  onChange={(event) => setEmail(event.target.value)}
+                  placeholder="you@example.com"
+                  required
+                />
               </div>
-              <Input
-                id="signin-password"
-                type="password"
-                autoComplete="current-password"
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-                placeholder="Your password"
-                required
-              />
-            </div>
-            {error && (
-              <Alert variant="destructive">
-                <AlertTitle>Sign in failed</AlertTitle>
-                <AlertDescription>{error}</AlertDescription>
-              </Alert>
-            )}
-            <Button
-              type="submit"
-              className="w-full"
-              size="lg"
-              disabled={loading}
-            >
-              {loading ? (
-                <>
-                  <LoaderCircle className="animate-spin" /> Signing in…
-                </>
-              ) : (
-                <>
-                  Sign in <ArrowRight />
-                </>
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <Label htmlFor="signin-password">Password</Label>
+                </div>
+                <Input
+                  id="signin-password"
+                  type="password"
+                  autoComplete="current-password"
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                  placeholder="Your password"
+                  required
+                />
+              </div>
+              {error && (
+                <Alert variant="destructive">
+                  <AlertTitle>Sign in failed</AlertTitle>
+                  <AlertDescription>{error}</AlertDescription>
+                </Alert>
               )}
-            </Button>
-            <p className="text-center text-sm text-muted-foreground">
-              New to AgentCV?{" "}
-              <Link
-                className="font-medium text-primary hover:underline"
-                href="/signup"
+              <Button
+                type="submit"
+                className="w-full"
+                size="lg"
+                disabled={loading}
               >
-                Create an account
-              </Link>
-            </p>
-            <OAuthButtons />
-          </form>
-        </CardContent>
-      </Card>
+                {loading ? (
+                  <>
+                    <LoaderCircle className="animate-spin" /> Signing in…
+                  </>
+                ) : (
+                  <>
+                    Sign in <ArrowRight />
+                  </>
+                )}
+              </Button>
+              <p className="text-center text-sm text-muted-foreground">
+                New to AgentCV?{" "}
+                <Link
+                  className="font-medium text-primary hover:underline"
+                  href="/signup"
+                >
+                  Create an account
+                </Link>
+              </p>
+              <OAuthButtons />
+            </form>
+          </CardContent>
+        </Card>
       </section>
     </div>
   );
