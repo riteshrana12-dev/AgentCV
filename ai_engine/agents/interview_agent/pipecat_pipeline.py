@@ -54,6 +54,35 @@ EventSender = Callable[..., Awaitable[None]]
 TurnRecorder = Callable[[str, str], Awaitable[None]]
 TurnInstructionProvider = Callable[[str], Awaitable[str]]
 
+WHISPER_NO_SPEECH_THRESHOLD = 0.6
+
+
+def _transcription_is_likely_silence(frame: TranscriptionFrame) -> bool:
+    """Reject Whisper text that its own segment metrics identify as silence."""
+    result = frame.result
+    if isinstance(result, dict):
+        segments = result.get("segments")
+    else:
+        segments = getattr(result, "segments", None)
+
+    if not isinstance(segments, (list, tuple)) or not segments:
+        return False
+
+    no_speech_probabilities: list[float] = []
+    for segment in segments:
+        if isinstance(segment, dict):
+            value = segment.get("no_speech_prob")
+        else:
+            value = getattr(segment, "no_speech_prob", None)
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            no_speech_probabilities.append(float(value))
+
+    # Keep normal transcription behavior if the provider omits confidence data.
+    return bool(no_speech_probabilities) and all(
+        probability >= WHISPER_NO_SPEECH_THRESHOLD
+        for probability in no_speech_probabilities
+    )
+
 
 def _pcm_wav(audio: bytes, sample_rate: int, channels: int) -> bytes:
     """Wrap a Pipecat PCM frame in WAV so the existing browser can decode it."""
@@ -300,6 +329,12 @@ class InterviewTranscriptObserver(FrameProcessor):
         await super().process_frame(frame, direction)
         if isinstance(frame, TranscriptionFrame):
             text = frame.text.strip()
+            if _transcription_is_likely_silence(frame):
+                logger.info(
+                    "Dropped likely-silence Whisper transcription (chars=%d)",
+                    len(text),
+                )
+                return
             if text:
                 # A Whisper result is only a fragment. Keep it live in the UI;
                 # the aggregator decides when the complete answer has ended.
@@ -409,6 +444,7 @@ to one or two short spoken sentences. Do not output analysis, labels, or markdow
             language="en",
             temperature=0.0,
         ),
+        include_prob_metrics=True,
     )
     fallback_model = os.environ.get(
         "OPENROUTER_INTERVIEW_FALLBACK_MODEL", "google/gemma-4-31b-it:free"
