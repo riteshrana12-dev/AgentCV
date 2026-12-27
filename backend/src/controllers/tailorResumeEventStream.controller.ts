@@ -3,6 +3,7 @@ import Client from "../config/prismaClient";
 import api from "../config/api";
 import { withSignedResumeDocuments } from "../services/resumeDocuments.service";
 import { hideInternalExperienceEvaluation } from "../services/resumeAnalysisResponse.service";
+import { getResumeExpiresAt } from "../services/retentionPolicy.service";
 
 const POLL_INTERVAL_MS = 2_500;
 
@@ -20,11 +21,20 @@ const tailorResumeEventStream = async (
   const resumeId = String(req.params.id);
   const owner = await Client.resume.findFirst({
     where: { id: resumeId, userId: req.userId! },
-    select: { id: true },
+    select: {
+      id: true,
+      createdAt: true,
+      completedAt: true,
+      retentionClaimedAt: true,
+    },
   });
 
   if (!owner) {
     res.status(404).json({ message: "Resume analysis was not found." });
+    return;
+  }
+  if (owner.retentionClaimedAt || getResumeExpiresAt(owner) <= new Date()) {
+    res.status(410).json({ message: "This resume analysis has expired or is being removed." });
     return;
   }
 
@@ -67,10 +77,28 @@ const tailorResumeEventStream = async (
         stop();
         return;
       }
+      if (resume.retentionClaimedAt || getResumeExpiresAt(resume) <= new Date()) {
+        writeProgress(res, {
+          analysisId: resumeId,
+          sequence: lastSequence + 1,
+          status: "expired",
+          message: "This resume analysis has expired or is being removed.",
+          timestamp: new Date().toISOString(),
+          stages: [],
+        });
+        res.end();
+        stop();
+        return;
+      }
 
       if (resume.status === "finished") {
+        const {
+          retentionClaimedAt: _claimAt,
+          retentionClaimToken: _claimToken,
+          ...visibleResume
+        } = resume;
         const signedResume = hideInternalExperienceEvaluation(
-          await withSignedResumeDocuments(resume),
+          await withSignedResumeDocuments(visibleResume),
         );
         writeProgress(res, {
           analysisId: resumeId,
@@ -132,8 +160,16 @@ const tailorResumeEventStream = async (
         if (snapshot.status === "failed") {
           await Client.resume
             .updateMany({
-              where: { id: resumeId, userId: req.userId!, status: "pending" },
-              data: { status: "failed" },
+              where: {
+                id: resumeId,
+                userId: req.userId!,
+                status: "pending",
+                retentionClaimedAt: null,
+                createdAt: {
+                  gt: new Date(Date.now() - 15 * 24 * 60 * 60 * 1000),
+                },
+              },
+              data: { status: "failed", completedAt: new Date() },
             })
             .catch((error) => {
               console.error(
