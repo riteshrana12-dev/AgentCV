@@ -11,6 +11,7 @@ import {
   streamRoadmap,
   updateRoadmapItemProgress,
 } from "../controllers/learningRoadmap.controller";
+import { downloadLearningRoadmapPdf } from "../controllers/reportPdf.controller";
 
 const learningRoadmapRouter = Router();
 learningRoadmapRouter.post(
@@ -20,6 +21,7 @@ learningRoadmapRouter.post(
 );
 learningRoadmapRouter.use(authMiddleware);
 learningRoadmapRouter.get("/", listRoadmaps);
+learningRoadmapRouter.get("/:id/report.pdf", downloadLearningRoadmapPdf);
 learningRoadmapRouter.get("/:id/events", streamRoadmap);
 learningRoadmapRouter.get("/:id", getRoadmap);
 learningRoadmapRouter.post("/interview/:id", createLearningRoadmap);
