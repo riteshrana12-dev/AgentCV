@@ -48,6 +48,8 @@ export type LearningRoadmap = {
   weeklyCommitmentMins: number | null;
   generatedAt: string | null;
   createdAt: string;
+  expiresAt?: string;
+  sourceEvaluationAvailable?: boolean;
   updatedAt: string;
   goals: RoadmapGoal[];
 };
