@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1440" height="860" viewBox="0 0 1440 860" role="img" aria-labelledby="title desc">
   <title id="title">AgentCV resume tailoring workflow</title>
-  <desc id="desc">The Node API saves a resume task and requests FastAPI enqueue it in Redis RQ. A five-node LangGraph evaluates, tailors, advises, generates files, and re-evaluates the resume. Evidence IDs and dimension scores are validated, and the application calculates experience scores deterministically before saving results and sending SSE updates.</desc>
+  <desc id="desc">The Node API saves a resume task and requests FastAPI enqueue it in Redis RQ. A five-node LangGraph evaluates the original resume, creates evidence-based bullet candidates, builds the tailored resume, re-evaluates it, and generates files. Evidence IDs and dimension scores are validated, and the application calculates experience scores deterministically before saving results and sending SSE updates.</desc>
   <defs>
     <linearGradient id="bg" x2="0" y2="1"><stop stop-color="#171717"/><stop offset="1" stop-color="#101010"/></linearGradient>
     <filter id="shadow" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="7" stdDeviation="7" flood-color="#000" flood-opacity=".34"/></filter>
@@ -34,10 +34,10 @@
     <rect class="box" x="1126" y="359" width="230" height="184" rx="16" fill="#b8b3f8"/>
   </g>
   <text x="92" y="394" class="tag">01 · EVALUATE</text><text x="92" y="430" class="head">Original resume</text><text x="92" y="463" class="body">JD fit, requirements,</text><text x="92" y="486" class="body">skills and resume evidence</text><text x="92" y="520" class="body">Dimension evidence IDs</text>
-  <text x="356" y="394" class="tag">02 · TAILOR</text><text x="356" y="430" class="head">Role-aligned edits</text><text x="356" y="463" class="body">Preserve supported facts</text><text x="356" y="486" class="body">and candidate context</text>
-  <text x="620" y="394" class="tag">03 · ADVISE</text><text x="620" y="430" class="head">Skills + bullets</text><text x="620" y="463" class="body">Coverage gaps, bullet</text><text x="620" y="486" class="body">and project suggestions</text>
-  <text x="884" y="394" class="tag">04 · GENERATE</text><text x="884" y="430" class="head" style="font-size:20px">Application materials</text><text x="884" y="463" class="body">Tailored PDF/DOCX, cover</text><text x="884" y="486" class="body">letter, email and message</text>
-  <text x="1148" y="394" class="tag">05 · RE-EVALUATE</text><text x="1148" y="430" class="head">Verify tailored claims</text><text x="1148" y="463" class="body">Evidence must also exist</text><text x="1148" y="486" class="body">in the original resume</text>
+  <text x="356" y="394" class="tag">02 · REWRITE</text><text x="356" y="430" class="head" style="font-size:20px">Bullet candidates</text><text x="356" y="463" class="body">Synthesize supported facts</text><text x="356" y="486" class="body">and give project advice</text>
+  <text x="620" y="394" class="tag">03 · TAILOR</text><text x="620" y="430" class="head" style="font-size:20px">Complete resume</text><text x="620" y="463" class="body">Place valid bullets in the</text><text x="620" y="486" class="body">matching source sections</text>
+  <text x="884" y="394" class="tag">04 · RE-EVALUATE</text><text x="884" y="430" class="head" style="font-size:20px">Verify final resume</text><text x="884" y="463" class="body">Check claims against the</text><text x="884" y="486" class="body">original and compare fit</text>
+  <text x="1148" y="394" class="tag">05 · GENERATE</text><text x="1148" y="430" class="head" style="font-size:20px">Application materials</text><text x="1148" y="463" class="body">Export PDF/DOCX, cover</text><text x="1148" y="486" class="body">letter, email and message</text>
   <path class="line" d="M300 451 H324"/><path class="line" d="M564 451 H588"/><path class="line" d="M828 451 H852"/><path class="line" d="M1092 451 H1116"/>
   <text x="720" y="570" text-anchor="middle" class="body" style="font-size:17px;fill:#d4f849;font-weight:700">Gemini fallbacks → Pydantic validation → deterministic experience scoring</text>
 
