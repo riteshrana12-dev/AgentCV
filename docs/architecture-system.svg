@@ -6,7 +6,7 @@
     <filter id="shadow" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="8" stdDeviation="8" flood-color="#000" flood-opacity=".32"/></filter>
     <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#d4f849"/></marker>
     <style>
-      .title{font:700 34px Inter,Arial,sans-serif;fill:#f6f5ef}.sub{font:500 15px Inter,Arial,sans-serif;fill:#bdbbb3;letter-spacing:.08em}.label{font:700 14px Inter,Arial,sans-serif;fill:#111}.head{font:700 21px Inter,Arial,sans-serif;fill:#161616}.body{font:500 14px Inter,Arial,sans-serif;fill:#292929}.small{font:600 12px Inter,Arial,sans-serif;fill:#555}.box{stroke:#111;stroke-width:2}.path{fill:none;stroke:#d4f849;stroke-width:3;marker-end:url(#arrow)}.note{font:600 12px Inter,Arial,sans-serif;fill:#d4f849;letter-spacing:.05em}
+      .title{font:700 40px Inter,Arial,sans-serif;fill:#f6f5ef}.sub{font:500 19px Inter,Arial,sans-serif;fill:#bdbbb3;letter-spacing:.08em}.label{font:700 17px Inter,Arial,sans-serif;fill:#111}.head{font:700 25px Inter,Arial,sans-serif;fill:#161616}.body{font:500 18px Inter,Arial,sans-serif;fill:#292929}.small{font:600 15px Inter,Arial,sans-serif;fill:#555}.box{stroke:#111;stroke-width:2}.path{fill:none;stroke:#d4f849;stroke-width:3;marker-end:url(#arrow)}.note{font:600 15px Inter,Arial,sans-serif;fill:#d4f849;letter-spacing:.05em}
     </style>
   </defs>
   <rect width="1440" height="820" rx="24" fill="url(#bg)" stroke="#393832" stroke-width="2"/>
@@ -46,7 +46,7 @@
   <text x="100" y="526" class="label">RAILWAY · RQ WORKER</text><text x="100" y="558" class="head">Three background queues</text>
   <text x="100" y="585" class="body">Resume tailoring · interview evaluation · roadmaps</text>
   <text x="564" y="526" class="label">SUPABASE</text><text x="564" y="558" class="head">PostgreSQL</text>
-  <text x="564" y="585" class="body">Prisma-backed users, sessions, reports, plans</text>
+  <text x="564" y="582" class="body" style="font-size:16px">Users, sessions and evaluation reports</text><text x="564" y="605" class="body" style="font-size:16px">Roadmaps · Prisma persistence</text>
   <text x="1008" y="526" class="label">SUPABASE</text><text x="1008" y="558" class="head">Auth + private storage</text>
   <text x="1008" y="585" class="body">Identity and resume documents</text>
   <text x="100" y="701" class="head" style="font-size:16px">Worker callbacks → Node persistence → frontend updates</text>
