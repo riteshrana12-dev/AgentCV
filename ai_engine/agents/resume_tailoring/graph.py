@@ -20,11 +20,11 @@ agent_workflow.add_node("re_evaluate_ats", re_evaluate_tailored_ats_node)
 
 # Flow -> Connecting edges between nodes
 agent_workflow.add_edge(START, "evaluate_ats")
-agent_workflow.add_edge("evaluate_ats", "tailor_resume")
-agent_workflow.add_edge("tailor_resume", "rewriter_bullets")
-agent_workflow.add_edge("rewriter_bullets", "generator_docs")
-agent_workflow.add_edge("generator_docs", "re_evaluate_ats")
-agent_workflow.add_edge("re_evaluate_ats", END)
+agent_workflow.add_edge("evaluate_ats", "rewriter_bullets")
+agent_workflow.add_edge("rewriter_bullets", "tailor_resume")
+agent_workflow.add_edge("tailor_resume", "re_evaluate_ats")
+agent_workflow.add_edge("re_evaluate_ats", "generator_docs")
+agent_workflow.add_edge("generator_docs", END)
 
 compiled_workflow = agent_workflow.compile()
 
