@@ -32,7 +32,10 @@ export function ResumeHistoryDetail() {
 
   if (loading) return <div className="mx-auto max-w-7xl space-y-5"><Skeleton className="h-10 w-64" /><Skeleton className="h-48 w-full" /><Skeleton className="h-[32rem] w-full" /></div>;
   if (error || !result) {
-    return <div className="mx-auto max-w-3xl space-y-5"><Button variant="ghost" render={<Link href="/history" />}><ArrowLeft /> History</Button><Alert variant="destructive"><AlertTitle>Analysis unavailable</AlertTitle><AlertDescription>{error || "This saved resume analysis could not be found."}</AlertDescription></Alert></div>;
+    const unavailableMessage = /not found|could not be found/i.test(error)
+      ? "This saved analysis is no longer available. It may have expired under the 15-day retention policy or been deleted."
+      : error || "This saved resume analysis could not be found.";
+    return <div className="mx-auto max-w-3xl space-y-5"><Button variant="ghost" render={<Link href="/history" />}><ArrowLeft /> History</Button><Alert><AlertTitle>Analysis unavailable</AlertTitle><AlertDescription>{unavailableMessage}</AlertDescription></Alert></div>;
   }
 
   if (result.status !== "finished") {
