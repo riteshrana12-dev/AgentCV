@@ -5,7 +5,7 @@
     <linearGradient id="bg" x2="0" y2="1"><stop stop-color="#171717"/><stop offset="1" stop-color="#101010"/></linearGradient>
     <filter id="shadow" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="7" stdDeviation="7" flood-color="#000" flood-opacity=".34"/></filter>
     <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="9" markerHeight="9" orient="auto"><path d="M0 0L10 5L0 10z" fill="#d4f849"/></marker>
-    <style>.title{font:700 34px Inter,Arial,sans-serif;fill:#f6f5ef}.sub{font:500 15px Inter,Arial,sans-serif;fill:#bdbbb3;letter-spacing:.08em}.tag{font:700 12px Inter,Arial,sans-serif;fill:#171717;letter-spacing:.08em}.head{font:700 20px Inter,Arial,sans-serif;fill:#171717}.body{font:500 14px Inter,Arial,sans-serif;fill:#292929}.small{font:600 12px Inter,Arial,sans-serif;fill:#d4f849}.line{fill:none;stroke:#d4f849;stroke-width:3;marker-end:url(#arrow)}.box{stroke:#111;stroke-width:2}</style>
+    <style>.title{font:700 40px Inter,Arial,sans-serif;fill:#f6f5ef}.sub{font:500 19px Inter,Arial,sans-serif;fill:#bdbbb3;letter-spacing:.08em}.tag{font:700 15px Inter,Arial,sans-serif;fill:#171717;letter-spacing:.08em}.head{font:700 25px Inter,Arial,sans-serif;fill:#171717}.body{font:500 18px Inter,Arial,sans-serif;fill:#292929}.small{font:600 15px Inter,Arial,sans-serif;fill:#d4f849}.line{fill:none;stroke:#d4f849;stroke-width:3;marker-end:url(#arrow)}.box{stroke:#111;stroke-width:2}</style>
   </defs>
   <rect width="1440" height="880" rx="24" fill="url(#bg)" stroke="#393832" stroke-width="2"/>
   <text x="64" y="68" class="title">Background work · retained data · reports</text>
@@ -25,9 +25,10 @@
   <text x="1012" y="275" class="body">Create plan → optional YouTube search</text><text x="1012" y="298" class="body">→ save resources + progress</text>
 
   <path class="line" d="M262 324 V366"/><path class="line" d="M720 324 V366"/><path class="line" d="M1177 324 V366"/>
-  <rect x="255" y="367" width="930" height="86" rx="17" fill="#e7e5dc" stroke="#111" stroke-width="2" filter="url(#shadow)"/>
-  <text x="288" y="403" class="tag">NODE RETENTION SCHEDULER</text>
-  <text x="288" y="432" class="body">Checks every 15 minutes · bounded cleanup batches · cancels associated queued work · logs counts and failures only</text>
+  <rect x="255" y="367" width="930" height="98" rx="17" fill="#e7e5dc" stroke="#111" stroke-width="2" filter="url(#shadow)"/>
+  <text x="288" y="401" class="tag">NODE RETENTION SCHEDULER</text>
+  <text x="288" y="430" class="body" style="font-size:16px">Every 15 minutes · bounded batches · cancels associated queued work</text>
+  <text x="288" y="452" class="body" style="font-size:16px">Logs deletion counts and failure categories, never resume or transcript content</text>
 
   <text x="74" y="505" class="small">RETENTION STARTS AT COMPLETION WHEN AVAILABLE · CREATION TIME IS THE FALLBACK</text>
   <g filter="url(#shadow)">
@@ -44,6 +45,6 @@
   <path class="line" d="M380 687 V729 H510"/><path class="line" d="M1060 687 V729 H930"/>
   <rect x="410" y="716" width="620" height="112" rx="18" fill="#d4f849" stroke="#111" stroke-width="2" filter="url(#shadow)"/>
   <text x="444" y="754" class="tag">PRIVATE, ON-DEMAND PDF REPORTS</text>
-  <text x="444" y="785" class="head">Authenticated owner check → render → download</text>
-  <text x="444" y="811" class="body">Evaluation and roadmap PDFs are generated per request and not retained as extra files</text>
+  <text x="444" y="785" class="head" style="font-size:22px">Owner check → render → secure download</text>
+  <text x="444" y="811" class="body" style="font-size:16px">Built per request, downloaded securely, then discarded</text>
 </svg>
