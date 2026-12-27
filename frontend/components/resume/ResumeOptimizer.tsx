@@ -27,10 +27,10 @@ const MAX_JD_LENGTH = 3000;
 const MAX_FILE_BYTES = 2 * 1024 * 1024;
 const API_STAGES: ResumeProgressStage[] = [
   { id: "evaluate_ats", label: "Evaluate role fit and ATS alignment", status: "pending" },
-  { id: "tailor_resume", label: "Tailor resume content to the role", status: "pending" },
-  { id: "rewriter_bullets", label: "Review bullets and project recommendations", status: "pending" },
-  { id: "generator_docs", label: "Generate application documents", status: "pending" },
+  { id: "rewriter_bullets", label: "Generate evidence-based bullet candidates", status: "pending" },
+  { id: "tailor_resume", label: "Build the tailored resume from verified content", status: "pending" },
   { id: "re_evaluate_ats", label: "Recheck scores and factual support", status: "pending" },
+  { id: "generator_docs", label: "Generate application documents", status: "pending" },
 ];
 
 function validFile(file: File) {
