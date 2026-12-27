@@ -9,13 +9,14 @@ import time
 from rq import Queue, get_current_job
 from redis import Redis
 import logging
+from urllib.parse import urljoin
 
 from ai_engine.agents.resume_tailoring.graph import compiled_workflow
 from ai_engine.agents.interview_evaluation.graph import run_interview_evaluation
 from ai_engine.agents.roadmap_agent import generate_roadmap
 from ai_engine.schemas.interview_evaluation_schema import InterviewSession
 from ai_engine.services.llm_service.exceptions import LLMServiceError
-from ai_engine.queues.resume_progress import write_progress
+from ai_engine.queues.resume_progress import delete_progress, write_progress
 
 logger = logging.getLogger("uvicorn")
 
@@ -27,6 +28,38 @@ _TRANSIENT_LLM_FAILURES = (
     "CONNECTION_ERROR",
 )
 _INTERVIEW_LLM_RETRY_DELAY_SECONDS = 65
+SECONDS_PER_DAY = 24 * 60 * 60
+RESUME_JOB_RETENTION_SECONDS = 15 * SECONDS_PER_DAY
+INTERVIEW_DATA_JOB_RETENTION_SECONDS = 30 * SECONDS_PER_DAY
+
+
+def _source_is_active(
+    workflow: str,
+    source_id: str,
+    job_id: str | None,
+    *,
+    allow_completed_resume: bool = False,
+) -> bool:
+    """Ask Node whether a job may still use or save results for its source."""
+    node_host = os.getenv("NODEJS_HOST", "").strip().rstrip("/")
+    worker_secret = os.getenv("WORKER_SECRET", "")
+    if not node_host or not worker_secret:
+        raise RuntimeError("Workflow source validation is not configured")
+
+    response = requests.post(
+        urljoin(f"{node_host}/", "api/v1/internal/workflows/validate-source"),
+        json={
+            "workflow": workflow,
+            "sourceId": source_id,
+            "jobId": job_id,
+            "allowCompletedResume": allow_completed_resume,
+        },
+        headers={"x-worker-secret": worker_secret},
+        timeout=5,
+    )
+    response.raise_for_status()
+    result = response.json()
+    return result.get("active") is True
 
 redis_url = os.getenv("REDIS_URL", "redis://localhost:6379/0")
 # RQ stores serialized job data in Redis hashes, so its connection must keep
@@ -198,6 +231,15 @@ def _write_interview_node_progress(job, stage_id: str, stage_status: str) -> Non
 
 def _report_resume_progress(resume_id: str, **fields):
     """Progress is observability; Redis reporting must never fail the AI job."""
+    job = get_current_job()
+    if not _source_is_active(
+        "resume_tailoring",
+        resume_id,
+        job.id if job else None,
+        allow_completed_resume=fields.get("status") == "completed",
+    ):
+        delete_progress(resume_id)
+        return
     logger.info(
         "Resume worker progress | resume_id=%s | status=%s | stage=%s",
         resume_id,
@@ -205,7 +247,6 @@ def _report_resume_progress(resume_id: str, **fields):
         fields.get("stage"),
     )
     try:
-        job = get_current_job()
         snapshot = write_progress(
             resume_id,
             jobId=job.id if job else None,
@@ -214,14 +255,40 @@ def _report_resume_progress(resume_id: str, **fields):
         if job:
             job.meta["resume_progress"] = snapshot
             job.save_meta()
+        if not _source_is_active(
+            "resume_tailoring",
+            resume_id,
+            job.id if job else None,
+            allow_completed_resume=fields.get("status") == "completed",
+        ):
+            delete_progress(resume_id)
     except Exception:
         logger.exception("Could not persist resume progress | resume_id=%s", resume_id)
+
+
+def _remove_generated_resume_files(state: dict) -> None:
+    from ai_engine.config.supabase_config import supabase
+
+    paths = []
+    for field in ("generated_docx_url", "generated_pdf_url"):
+        value = state.get(field)
+        prefix = "storage://resumes/"
+        if isinstance(value, str) and value.startswith(prefix):
+            path = value[len(prefix):]
+            if path.startswith("tailored/") and ".." not in path.split("/"):
+                paths.append(path)
+    if paths:
+        supabase.storage.from_("resumes").remove(list(set(paths)))
 
 
 def enqueue_resume_tailoring_task(state: dict, callback_url: str):
     resume_id = str(state.get("resume_id", ""))
     job = get_current_job()
     logger.info("Resume worker started | resume_id=%s | job_id=%s", resume_id, job.id if job else None)
+    if not _source_is_active("resume_tailoring", resume_id, job.id if job else None):
+        delete_progress(resume_id)
+        logger.info("Resume worker skipped because its source is no longer active | resume_id=%s", resume_id)
+        return {"status": "ignored", "resume_id": resume_id}
     stages = [{**stage, "status": "pending"} for stage in _RESUME_STAGES]
     _report_resume_progress(
         resume_id,
@@ -277,6 +344,11 @@ def enqueue_resume_tailoring_task(state: dict, callback_url: str):
             failure_code = "PROCESSING_FAILED"
 
         logger.error("Resume worker failed | resume_id=%s | job_id=%s", resume_id, job.id if job else None)
+
+        if not _source_is_active("resume_tailoring", resume_id, job.id if job else None):
+            delete_progress(resume_id)
+            logger.info("Resume failure callback skipped because its source is no longer active | resume_id=%s", resume_id)
+            return {"status": "ignored", "resume_id": resume_id}
 
         failure_payload = {
             "resume_id": state.get("resume_id"),
@@ -340,6 +412,12 @@ def enqueue_resume_tailoring_task(state: dict, callback_url: str):
         "tailoredResumeUrlDocx": result_state["generated_docx_url"],
         "tailoredResumeUrlPdf": result_state["generated_pdf_url"],
     }
+
+    if not _source_is_active("resume_tailoring", resume_id, job.id if job else None):
+        _remove_generated_resume_files(result_state)
+        delete_progress(resume_id)
+        logger.info("Resume result discarded because its source is no longer active | resume_id=%s", resume_id)
+        return {"status": "ignored", "resume_id": resume_id}
 
     headers = {"x-worker-secret": os.getenv("WORKER_SECRET")}
     try:
@@ -452,6 +530,9 @@ def enqueue_interview_evaluation_task(
 
     headers = {"x-worker-secret": worker_secret}
     logger.info("Interview evaluation worker started | session_id=%s | job_id=%s", session_id, job_id)
+    if not _source_is_active("interview_evaluation", session_id, job_id):
+        logger.info("Interview evaluation skipped because its source is no longer active | session_id=%s", session_id)
+        return {"status": "ignored", "interviewSessionId": session_id}
     if job:
         job.meta["interview_session_id"] = session_id
         job.save_meta()
@@ -472,6 +553,9 @@ def enqueue_interview_evaluation_task(
             progress_callback=report_node_progress,
         )
     except Exception:
+        if not _source_is_active("interview_evaluation", session_id, job_id):
+            logger.info("Interview failure callback skipped because its source is no longer active | session_id=%s", session_id)
+            return {"status": "ignored", "interviewSessionId": session_id}
         _fail_job_progress(
             job, "interview", _INTERVIEW_STAGES,
             "The evaluation could not be completed. You can retry it.",
@@ -513,6 +597,9 @@ def enqueue_interview_evaluation_task(
         "schemaVersion": "1",
         "completedAt": completed_at,
     }
+    if not _source_is_active("interview_evaluation", session_id, job_id):
+        logger.info("Interview result discarded because its source is no longer active | session_id=%s", session_id)
+        return {"status": "ignored", "interviewSessionId": session_id}
     try:
         _post_interview_evaluation_callback(
             callback_url,
@@ -555,6 +642,9 @@ def enqueue_roadmap_generation_task(
 
     headers = {"x-worker-secret": worker_secret}
     logger.info("Roadmap worker started | roadmap_id=%s | job_id=%s", roadmap_id, job_id)
+    if not _source_is_active("roadmap_generation", roadmap_id, job_id):
+        logger.info("Roadmap generation skipped because its source is no longer active | roadmap_id=%s", roadmap_id)
+        return {"status": "ignored", "roadmapId": roadmap_id}
     try:
         def report_progress(stage: str, message: str):
             _write_job_progress(job, "roadmap", _ROADMAP_STAGES, stage, message)
@@ -573,6 +663,9 @@ def enqueue_roadmap_generation_task(
             job, "roadmap", _ROADMAP_STAGES,
             "prepare_result", "Sending the roadmap and resources to your history.",
         )
+        if not _source_is_active("roadmap_generation", roadmap_id, job_id):
+            logger.info("Roadmap result discarded because its source is no longer active | roadmap_id=%s", roadmap_id)
+            return {"status": "ignored", "roadmapId": roadmap_id}
         _post_interview_evaluation_callback(callback_url, callback_payload, headers)
         logger.info(
             "Learning roadmap callback delivered | roadmap_id=%s | job_id=%s",
@@ -582,6 +675,9 @@ def enqueue_roadmap_generation_task(
         _complete_job_progress(job, "roadmap", _ROADMAP_STAGES, "Your learning roadmap is ready.")
         return callback_payload
     except Exception:
+        if not _source_is_active("roadmap_generation", roadmap_id, job_id):
+            logger.info("Roadmap failure callback skipped because its source is no longer active | roadmap_id=%s", roadmap_id)
+            return {"status": "ignored", "roadmapId": roadmap_id}
         _fail_job_progress(
             job, "roadmap", _ROADMAP_STAGES,
             "The roadmap could not be completed. You can retry generation.",
