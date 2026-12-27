@@ -12,6 +12,7 @@ import {
   Check,
   CheckCircle2,
   Clock3,
+  Download,
   ExternalLink,
   LoaderCircle,
   Map,
@@ -30,6 +31,7 @@ import {
   getLearningRoadmap,
   updateRoadmapProgress,
 } from "@/services/learningRoadmap.service";
+import { downloadLearningRoadmapPdf } from "@/services/reportPdf.service";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import {
   AlertDialog,
@@ -60,7 +62,15 @@ import type {
 import type { WorkerWorkflowProgress } from "@/types/workerWorkflow";
 import { WorkerWorkflowProgress as WorkerWorkflowProgressView } from "@/components/workflow/WorkerWorkflowProgress";
 
-type ApiError = { response?: { data?: { message?: string } } };
+type ApiError = { response?: { status?: number; data?: { message?: string } } };
+
+function formatExpiry(value?: string) {
+  if (!value) return "Retention date unavailable";
+  const date = new Date(value);
+  return Number.isNaN(date.valueOf())
+    ? "Retention date unavailable"
+    : new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(date);
+}
 
 function statusText(status: string) {
   return status
@@ -125,6 +135,7 @@ export function RoadmapDetail() {
   );
   const [refreshing, setRefreshing] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
   const [cancellingGeneration, setCancellingGeneration] = useState(false);
   const [cancellationRequested, setCancellationRequested] = useState(false);
   const [cancelDialogOpen, setCancelDialogOpen] = useState(false);
@@ -137,7 +148,10 @@ export function RoadmapDetail() {
     try {
       setRoadmap(await getLearningRoadmap(roadmapId));
     } catch (error) {
-      const message = (error as ApiError).response?.data?.message;
+      const failure = error as ApiError;
+      const message = failure.response?.status === 404
+        ? "This roadmap is no longer available. It may have expired under the 30-day retention policy or been deleted."
+        : failure.response?.data?.message;
       setLoadError(message ?? "This learning roadmap could not be loaded.");
     } finally {
       setRefreshing(false);
@@ -156,7 +170,9 @@ export function RoadmapDetail() {
       .catch((error: ApiError) => {
         if (active)
           setLoadError(
-            error.response?.data?.message ??
+            (error.response?.status === 404
+              ? "This roadmap is no longer available. It may have expired under the 30-day retention policy or been deleted."
+              : error.response?.data?.message) ??
               "This learning roadmap could not be loaded.",
           );
       })
@@ -350,6 +366,19 @@ export function RoadmapDetail() {
       toast.error("Could not delete this learning roadmap.");
     } finally {
       setDeleting(false);
+    }
+  }
+
+  async function downloadRoadmap() {
+    if (!roadmap || downloadingPdf) return;
+    setDownloadingPdf(true);
+    try {
+      await downloadLearningRoadmapPdf(roadmap.id);
+    } catch (error) {
+      const message = (error as ApiError).response?.data?.message;
+      toast.error(message ?? "Could not download this learning roadmap.");
+    } finally {
+      setDownloadingPdf(false);
     }
   }
 
@@ -569,6 +598,15 @@ export function RoadmapDetail() {
           <ArrowLeft /> All roadmaps
         </Button>
         <Button
+          type="button"
+          variant="outline"
+          onClick={() => void downloadRoadmap()}
+          disabled={downloadingPdf}
+        >
+          {downloadingPdf ? <LoaderCircle className="animate-spin" /> : <Download />}
+          Download PDF
+        </Button>
+        <Button
           // variant="ghost"
           variant="outline"
           className="border-2 border-foreground text-muted-foreground shadow-[2px_2px_0_var(--foreground)] hover:border-destructive hover:bg-destructive/10 hover:text-destructive active:translate-x-0.5 active:translate-y-0.5 active:shadow-none"
@@ -617,6 +655,9 @@ export function RoadmapDetail() {
                     {roadmap.summary}
                   </CardDescription>
                 )}
+                <p className="mt-3 text-sm font-medium text-[#171717]/70">
+                  Saved until {formatExpiry(roadmap.expiresAt)}
+                </p>
               </div>
               <div
                 aria-hidden="true"
@@ -625,6 +666,14 @@ export function RoadmapDetail() {
                 <Map className="size-12 xl:size-14" />
               </div>
             </div>
+            {roadmap.sourceEvaluationAvailable === false && (
+              <Alert className="relative z-[1] border-foreground bg-[#C7B5FF] text-[#171717]">
+                <AlertTitle>Source interview no longer available</AlertTitle>
+                <AlertDescription className="text-[#171717]/80">
+                  The interview or evaluation this roadmap came from has expired or was deleted. This saved roadmap remains available until its own retention date.
+                </AlertDescription>
+              </Alert>
+            )}
             <div className="relative z-[1] grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
               <OverviewMetric
                 accent="bg-[#F7F6F0]"
