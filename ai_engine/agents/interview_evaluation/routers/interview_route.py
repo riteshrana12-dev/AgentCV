@@ -13,6 +13,7 @@ from rq.exceptions import InvalidJobOperation, NoSuchJobError
 from redis.exceptions import RedisError
 
 from ai_engine.queues.worker import (
+    INTERVIEW_DATA_JOB_RETENTION_SECONDS,
     enqueue_interview_evaluation_task,
     queue_interview_evaluation,
     rq_redis_conn,
@@ -81,6 +82,9 @@ def enqueue_interview_evaluation(
             enqueue_interview_evaluation_task,
             req.interviewData.model_dump(mode="json"),
             callback_url,
+            ttl=INTERVIEW_DATA_JOB_RETENTION_SECONDS,
+            result_ttl=0,
+            failure_ttl=0,
         )
     except Exception as error:
         logger.exception(
@@ -273,6 +277,7 @@ def cancel_interview_evaluation(req: dict, request: Request):
         if latest_status == "started":
             job_status = "started"
         elif latest_status in {"canceled", "cancelled", "stopped"}:
+            latest.delete()
             logger.info("Queued interview evaluation cancelled | session_id=%s | job_id=%s", session_id, job_id)
             return {"status": "cancelled"}
         else:
@@ -319,6 +324,7 @@ def cancel_interview_evaluation(req: dict, request: Request):
                 latest_status = getattr(latest_status_raw, "value", str(latest_status_raw))
                 if latest_status != "started":
                     if latest_status in {"canceled", "cancelled", "stopped"}:
+                        latest.delete()
                         return {"status": "cancelled"}
                     return {"status": latest_status}
                 if attempt < 9:
@@ -328,5 +334,6 @@ def cancel_interview_evaluation(req: dict, request: Request):
             detail="The worker has not registered this evaluation yet. Please retry shortly.",
         )
     if job_status in {"canceled", "cancelled", "stopped"}:
+        job.delete()
         return {"status": "cancelled"}
     return {"status": job_status}
