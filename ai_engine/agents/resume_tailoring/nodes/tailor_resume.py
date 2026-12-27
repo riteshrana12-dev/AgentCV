@@ -20,6 +20,7 @@ def _json_prompt(state: AgentState) -> str:
 
     prompt = TAILOR_RESUME_PROMPT.format(
         requirements=json.dumps(requirements,indent=2),
+        tailored_bullets=json.dumps(state.get("tailored_bullets", []), indent=2),
         raw_resume=state["raw_resume"],
         raw_jd=state["raw_jd"],
         formatting_alerts=json.dumps(state.get("formatting_alerts",[]),indent=2),
