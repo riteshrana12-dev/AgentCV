@@ -41,6 +41,11 @@ export async function createLearningRoadmap(req: Request, res: Response) {
       return res
         .status(404)
         .json({ error: message, message: "Interview not found." });
+    if (message === "INTERVIEW_EXPIRED")
+      return res.status(410).json({
+        error: message,
+        message: "This interview has passed its retention date.",
+      });
     if (message === "EVALUATION_NOT_COMPLETED")
       return res.status(409).json({
         error: message,
