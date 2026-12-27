@@ -3,12 +3,22 @@ import os
 from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Header, HTTPException, status
+from rq.exceptions import InvalidJobOperation, NoSuchJobError
+from rq.command import send_stop_job_command
+from redis.exceptions import RedisError
 from ai_engine.schemas.resume_schema import TailorResumeRequest, JdRequest
 from ai_engine.services.resume_bytes import get_file_bytes_from_supabase
 from ai_engine.services.resume_service import _extract_raw_text
-from ai_engine.queues.worker import enqueue_resume_tailoring_task, queue_resume_evaluation, redis_conn
+from ai_engine.queues.worker import (
+    RESUME_JOB_RETENTION_SECONDS,
+    enqueue_resume_tailoring_task,
+    queue_resume_evaluation,
+    rq_redis_conn,
+    redis_conn,
+)
 from ai_engine.queues.resume_progress import (
     PROGRESS_TTL_SECONDS,
+    delete_progress,
     job_key,
     read_progress,
     write_progress,
@@ -64,6 +74,38 @@ def _validate_resume_callback(callback_url: str, resume_id: str) -> None:
             status_code=400,
             detail="The callback URL must target the configured Node resume callback.",
         )
+
+
+@router.post("/cancel/{resume_id}")
+def cancel_resume_tailoring(
+    resume_id: str,
+    x_worker_secret: str | None = Header(default=None),
+):
+    _require_worker_secret(x_worker_secret)
+    current_job_id = redis_conn.get(job_key(resume_id))
+    try:
+        job = queue_resume_evaluation.fetch_job(current_job_id) if current_job_id else None
+        if job and job.origin == queue_resume_evaluation.name:
+            job_status = getattr(job.get_status(refresh=True), "value", "")
+            if job_status == "queued":
+                try:
+                    job.cancel()
+                    job.delete()
+                except (InvalidJobOperation, NoSuchJobError):
+                    pass
+            elif job_status == "started":
+                try:
+                    send_stop_job_command(rq_redis_conn, job.id)
+                except (InvalidJobOperation, NoSuchJobError):
+                    pass
+    except RedisError as error:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="The resume queue is temporarily unavailable.",
+        ) from error
+    finally:
+        delete_progress(resume_id)
+    return {"status": "cancel_requested" if current_job_id else "missing"}
 
 
 @router.post("/tailor_resume")
@@ -131,7 +173,14 @@ async def tailor_resume(
         message="Your analysis is waiting for an available worker.",
         stages=_RESUME_STAGES,
     )
-    job = queue_resume_evaluation.enqueue(enqueue_resume_tailoring_task, state, req.callback_url)
+    job = queue_resume_evaluation.enqueue(
+        enqueue_resume_tailoring_task,
+        state,
+        req.callback_url,
+        ttl=RESUME_JOB_RETENTION_SECONDS,
+        result_ttl=0,
+        failure_ttl=0,
+    )
     redis_conn.setex(job_key(req.resume_id), PROGRESS_TTL_SECONDS, job.id)
     current = read_progress(req.resume_id) or {}
     if current.get("status") == "queued":
