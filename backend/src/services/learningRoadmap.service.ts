@@ -1,6 +1,25 @@
 import { z } from "zod";
 import client from "../config/prismaClient";
 import api from "../config/api";
+import {
+  getInterviewExpiresAt,
+  getRoadmapExpiresAt,
+  INTERVIEW_RETENTION_DAYS,
+} from "./retentionPolicy.service";
+
+function presentRoadmap<T extends {
+  sourceEvaluationId: string | null;
+  completedAt: Date | null;
+  generatedAt: Date | null;
+  createdAt: Date;
+  sourceEvaluation?: { completedAt: Date | null; createdAt: Date } | null;
+}>(roadmap: T) {
+  return {
+    ...roadmap,
+    expiresAt: getRoadmapExpiresAt(roadmap).toISOString(),
+    sourceEvaluationAvailable: Boolean(roadmap.sourceEvaluationId),
+  };
+}
 
 const roadmapResponseSchema = z.object({
   title: z.string().min(1),
@@ -66,6 +85,8 @@ export async function generateLearningRoadmap(
     include: { evaluation: true, turns: { orderBy: { idx: "asc" } } },
   });
   if (!interview) throw new Error("INTERVIEW_NOT_FOUND");
+  if (getInterviewExpiresAt(interview, interview.evaluation) <= new Date())
+    throw new Error("INTERVIEW_EXPIRED");
   if (interview.evaluation?.status !== "completed")
     throw new Error("EVALUATION_NOT_COMPLETED");
   if (!interview.turns.some((turn) => turn.role === "user" && turn.text.trim()))
@@ -87,9 +108,16 @@ export async function generateLearningRoadmap(
           },
         },
       },
+      sourceEvaluation: {
+        select: {
+          completedAt: true,
+          createdAt: true,
+          session: { select: { status: true, startedAt: true, endedAt: true } },
+        },
+      },
     },
   });
-  if (existing) return { roadmap: existing, created: false };
+  if (existing) return { roadmap: presentRoadmap(existing), created: false };
 
   const roadmap = await client.learningRoadmap.create({
     data: {
@@ -100,6 +128,7 @@ export async function generateLearningRoadmap(
       generationStatus: "queued",
     },
   });
+  let submittedJobId: string | null = null;
   try {
     const nodeHost = process.env.NODEJS_HOST?.replace(/\/+$/, "");
     const workerSecret = process.env.WORKER_SECRET;
@@ -127,12 +156,56 @@ export async function generateLearningRoadmap(
       { timeout: 10_000, headers: { "x-worker-secret": workerSecret } },
     );
     const jobId = z.string().min(1).parse(queueResponse.data?.jobId);
-    const queuedRoadmap = await client.learningRoadmap.update({
-      where: { id: roadmap.id },
+    submittedJobId = jobId;
+    const queuedRoadmap = await client.learningRoadmap.updateMany({
+      where: {
+        id: roadmap.id,
+        generationStatus: "queued",
+        jobId: null,
+      },
       data: { generationStatus: "processing", jobId },
     });
-    return { roadmap: queuedRoadmap, created: true };
+    const latestRoadmap = await client.learningRoadmap.findUnique({
+      where: { id: roadmap.id },
+      include: {
+        sourceEvaluation: {
+          select: {
+            completedAt: true,
+            createdAt: true,
+            session: { select: { status: true, startedAt: true, endedAt: true } },
+          },
+        },
+        goals: {
+          orderBy: { sortOrder: "asc" },
+          include: {
+            steps: {
+              orderBy: { sortOrder: "asc" },
+              include: { resources: true },
+            },
+          },
+        },
+      },
+    });
+    if (!latestRoadmap) throw new Error("ROADMAP_SOURCE_DELETED");
+    if (!queuedRoadmap.count && latestRoadmap.generationStatus !== "completed") {
+      throw new Error("ROADMAP_JOB_STATE_CHANGED");
+    }
+    return { roadmap: presentRoadmap(latestRoadmap), created: true };
   } catch (error) {
+    if (submittedJobId && process.env.WORKER_SECRET) {
+      await api
+        .post(
+          "interview/roadmap-generation-cancel",
+          { roadmapId: roadmap.id, jobId: submittedJobId },
+          { headers: { "x-worker-secret": process.env.WORKER_SECRET }, timeout: 5_000 },
+        )
+        .catch((cancelError) => {
+          console.warn(
+            "Could not cancel roadmap job after source creation failed:",
+            cancelError instanceof Error ? cancelError.message : "unknown_error",
+          );
+        });
+    }
     await client.learningRoadmap.deleteMany({
       where: { id: roadmap.id, userId },
     });
@@ -163,14 +236,34 @@ export async function receiveRoadmapGenerationCallback(
     throw new Error("INVALID_ROADMAP_CALLBACK");
   const currentRoadmap = await client.learningRoadmap.findUnique({
     where: { id: roadmapId },
-    select: { jobId: true },
+    select: {
+      jobId: true,
+      generationStatus: true,
+      completedAt: true,
+      generatedAt: true,
+      createdAt: true,
+      sourceEvaluation: {
+        select: {
+          completedAt: true,
+          createdAt: true,
+          session: { select: { status: true, startedAt: true, endedAt: true } },
+        },
+      },
+    },
   });
+  if (!currentRoadmap) return;
   if (
     result.data.jobId &&
     currentRoadmap?.jobId &&
     result.data.jobId !== currentRoadmap.jobId
   )
     throw new Error("INVALID_ROADMAP_CALLBACK");
+  if (
+    !["queued", "processing"].includes(currentRoadmap.generationStatus) ||
+    getRoadmapExpiresAt(currentRoadmap) <= new Date()
+  ) {
+    return;
+  }
   if (result.data.status === "failed") {
     await client.learningRoadmap.deleteMany({
       where: {
@@ -269,7 +362,7 @@ export async function listLearningRoadmaps(userId: string) {
     );
   }
 
-  return client.learningRoadmap.findMany({
+  const roadmaps = await client.learningRoadmap.findMany({
     where: { userId },
     orderBy: { updatedAt: "desc" },
     include: {
@@ -282,12 +375,23 @@ export async function listLearningRoadmaps(userId: string) {
           },
         },
       },
+      sourceEvaluation: {
+        select: {
+          completedAt: true,
+          createdAt: true,
+          session: { select: { status: true, startedAt: true, endedAt: true } },
+        },
+      },
     },
   });
+  const now = Date.now();
+  return roadmaps
+    .map(presentRoadmap)
+    .filter((roadmap) => Date.parse(roadmap.expiresAt) > now);
 }
 
 export async function getLearningRoadmap(userId: string, roadmapId: string) {
-  return client.learningRoadmap.findFirst({
+  const roadmap = await client.learningRoadmap.findFirst({
     where: { id: roadmapId, userId },
     include: {
       goals: {
@@ -299,8 +403,18 @@ export async function getLearningRoadmap(userId: string, roadmapId: string) {
           },
         },
       },
+        sourceEvaluation: {
+          select: {
+            completedAt: true,
+            createdAt: true,
+            session: { select: { status: true, startedAt: true, endedAt: true } },
+          },
+        },
     },
   });
+  return roadmap && getRoadmapExpiresAt(roadmap) > new Date()
+    ? presentRoadmap(roadmap)
+    : null;
 }
 
 export async function removeFailedRoadmap(userId: string, roadmapId: string) {
@@ -384,7 +498,7 @@ export async function updateRoadmapProgress(
   const roadmap = await client.learningRoadmap.findFirst({
     where: { id: roadmapId, userId, generationStatus: "completed" },
   });
-  if (!roadmap) return null;
+  if (!roadmap || getRoadmapExpiresAt(roadmap) <= new Date()) return null;
   const completedAt = status === "completed" ? new Date() : null;
   if (kind === "goal") {
     const result = await client.learningRoadmapGoal.updateMany({
