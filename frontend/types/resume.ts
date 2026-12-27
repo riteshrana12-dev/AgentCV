@@ -27,6 +27,7 @@ export type ResumeResult = {
   fileType?: string;
   jd?: string;
   createdAt?: string;
+  expiresAt?: string;
   updatedAt?: string;
   originalResumeUrl?: string;
   tailoredResumeUrlPdf?: string;
@@ -75,6 +76,7 @@ export function normalizeResumeResult(value: unknown): ResumeResult {
     fileType: asString(source.fileType ?? source.file_type),
     jd: asString(source.jd),
     createdAt: asString(source.createdAt ?? source.created_at),
+    expiresAt: asString(source.expiresAt ?? source.expires_at),
     updatedAt: asString(source.updatedAt ?? source.updated_at),
     originalResumeUrl: asString(
       source.originalResumeUrl ?? source.original_resume_url,
