@@ -1,5 +1,6 @@
 import type { Difficulty, InterviewType } from "@prisma/client";
 import client from "../config/prismaClient";
+import { getInterviewExpiresAt } from "./retentionPolicy.service";
 
 export type ReusedInterviewContextInput = {
   sourceInterviewId: string;
@@ -38,14 +39,21 @@ export async function getReusableInterviewContext(
       duration: true,
       status: true,
       startedAt: true,
+      endedAt: true,
       resumeText: true,
       jd: true,
       focusAreas: true,
       githubUsername: true,
+      evaluation: {
+        select: { status: true, completedAt: true, createdAt: true, updatedAt: true },
+      },
     },
   });
 
   if (!interview) return null;
+  if (getInterviewExpiresAt(interview, interview.evaluation) <= new Date()) {
+    throw new InterviewContextServiceError("This interview context has expired.", 410);
+  }
 
   if (!interview.resumeText?.trim() || !interview.jd.trim()) {
     throw new InterviewContextServiceError(
@@ -68,7 +76,15 @@ export async function createInterviewFromSavedContext(
         userId,
         interviewMode: "standard",
       },
-      select: { resumeText: true },
+      select: {
+        resumeText: true,
+        status: true,
+        startedAt: true,
+        endedAt: true,
+        evaluation: {
+          select: { status: true, completedAt: true, createdAt: true, updatedAt: true },
+        },
+      },
     });
 
     if (!source) {
@@ -76,6 +92,9 @@ export async function createInterviewFromSavedContext(
         "The selected interview context was not found.",
         404,
       );
+    }
+    if (getInterviewExpiresAt(source, source.evaluation) <= new Date()) {
+      throw new InterviewContextServiceError("This interview context has expired.", 410);
     }
 
     const resumeText = source.resumeText?.trim();
