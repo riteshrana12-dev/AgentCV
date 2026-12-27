@@ -25,22 +25,22 @@ class AgentState(TypedDict):
     curation_signals: Dict[str, Any]            
     strategic_recommendation: str                
     
-    # Node 2 Outputs (complete JD-aligned resume)
-    tailored_resume: Dict[str, Any]
-
-    # Node 3 Outputs (Rewriter + GitHub Analysis)
+    # Node 2 Outputs (rewritten bullet candidates and project advice)
     tailored_bullets: List[str]
     project_recommendation_type: str  
     project_advice_message: str      
     
-    # Node 4 Outputs (Generator)
+    # Node 3 Output (complete JD-aligned resume, including valid candidates)
+    tailored_resume: Dict[str, Any]
+
+    # Node 5 Outputs (document generator)
     cover_letter: str
     cold_email: str
     linkedin_message: str
     generated_docx_url: Optional[str]
     generated_pdf_url: Optional[str]
 
-     # Node 5 Outputs (reEvaluator)
+     # Node 4 Outputs (reEvaluator)
     tailored_ats_score: int
     tailored_score_breakdown: Dict[str, int]
     tailored_experience_dimensions: Dict[str, Any]
