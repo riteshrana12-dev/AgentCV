@@ -10,6 +10,7 @@ import {
   CalendarDays,
   ClipboardCheck,
   Clock3,
+  Download,
   LoaderCircle,
   Mic2,
   RotateCw,
@@ -20,6 +21,7 @@ import {
 import { toast } from "sonner";
 import api from "@/config/api";
 import { createRoadmapFromInterview } from "@/services/learningRoadmap.service";
+import { downloadInterviewEvaluationPdf } from "@/services/reportPdf.service";
 import { authenticatedFetch } from "@/services/authenticatedFetch";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -71,6 +73,7 @@ type InterviewDetails = {
   duration: number;
   startedAt: string;
   endedAt: string;
+  expiresAt: string;
   turns: Turn[];
   evaluation: InterviewEvaluation | null;
 };
@@ -85,6 +88,14 @@ function formatDate(value: string) {
         dateStyle: "full",
         timeStyle: "short",
       }).format(date);
+}
+
+function formatExpiry(value?: string) {
+  if (!value) return "Retention date unavailable";
+  const date = new Date(value);
+  return Number.isNaN(date.valueOf())
+    ? "Retention date unavailable"
+    : new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(date);
 }
 
 function actualDurationLabel(startedAt: string, endedAt: string) {
@@ -110,6 +121,7 @@ export function InterviewHistoryDetail() {
   const [creatingRoadmap, setCreatingRoadmap] = useState(false);
   const [cancellingEvaluation, setCancellingEvaluation] = useState(false);
   const [deletingEvaluation, setDeletingEvaluation] = useState(false);
+  const [downloadingEvaluation, setDownloadingEvaluation] = useState(false);
   const [deleteEvaluationDialogOpen, setDeleteEvaluationDialogOpen] = useState(false);
   const [evaluationStreamError, setEvaluationStreamError] = useState("");
   const [evaluationWorkerProgress, setEvaluationWorkerProgress] = useState<WorkerProgress | null>(null);
@@ -133,6 +145,19 @@ export function InterviewHistoryDetail() {
     }
   }
 
+  async function downloadEvaluation() {
+    if (downloadingEvaluation) return;
+    setDownloadingEvaluation(true);
+    try {
+      await downloadInterviewEvaluationPdf(sessionId);
+    } catch (cause) {
+      const message = (cause as ApiError).response?.data?.message;
+      toast.error(message ?? "Could not download this interview report.");
+    } finally {
+      setDownloadingEvaluation(false);
+    }
+  }
+
   useEffect(() => {
     let active = true;
     api
@@ -140,9 +165,11 @@ export function InterviewHistoryDetail() {
       .then((response) => {
         if (active) setInterview(response.data?.data ?? null);
       })
-      .catch((cause: ApiError) => {
+      .catch((cause: ApiError & { response?: { status?: number; data?: { message?: string } } }) => {
         if (active) {
-          setError(cause.response?.data?.message ?? "This interview could not be loaded.");
+          setError(cause.response?.status === 404
+            ? "This interview is no longer available. It may have expired under the 30-day retention policy or been deleted."
+            : cause.response?.data?.message ?? "This interview could not be loaded.");
         }
       })
       .finally(() => {
@@ -388,6 +415,9 @@ export function InterviewHistoryDetail() {
                 <span className="inline-flex items-center gap-1.5">
                   <CalendarDays className="size-3.5" /> {formatDate(interview.startedAt)}
                 </span>
+                <span className="text-xs text-muted-foreground">
+                  Interview saved until {formatExpiry(interview.expiresAt)}
+                </span>
               </CardDescription>
             </div>
             <Badge variant={interview.status === "completed" ? "default" : "outline"}>
@@ -434,6 +464,18 @@ export function InterviewHistoryDetail() {
             </CardDescription>
           </div>
           <div className="flex items-center gap-2">
+            {evaluation?.status === "completed" && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => void downloadEvaluation()}
+                disabled={downloadingEvaluation}
+              >
+                {downloadingEvaluation ? <LoaderCircle className="animate-spin" /> : <Download />}
+                Download PDF
+              </Button>
+            )}
             {canRequestEvaluation && evaluation?.status !== "completed" && !evaluationPending && (
               <Button onClick={requestEvaluation} disabled={requestingEvaluation}>
                 {requestingEvaluation ? <LoaderCircle className="animate-spin" /> : canRetryEvaluation ? <RotateCw /> : <ClipboardCheck />}
@@ -461,6 +503,11 @@ export function InterviewHistoryDetail() {
           </div>
         </CardHeader>
         <CardContent>
+          {evaluation?.expiresAt && (
+            <p className="mb-4 text-xs text-muted-foreground">
+              Evaluation saved until {formatExpiry(evaluation.expiresAt)}.
+            </p>
+          )}
           {!evaluation && !canRequestEvaluation && (
             <p className="rounded-xl border border-dashed p-5 text-sm text-muted-foreground">
               Evaluation becomes available after the interview ends.
