@@ -137,6 +137,9 @@ model Resume {
   atsScore             Int
   tailoredAtsScore     Int?
   status               String
+  completedAt          DateTime?
+  retentionClaimedAt   DateTime?
+  retentionClaimToken  String?
   createdAt            DateTime @default(now())
   updatedAt            DateTime @updatedAt
 
@@ -147,6 +150,7 @@ model Resume {
 
   @@index([userId])
   @@index([userId, status, createdAt])
+  @@index([completedAt])
 }
 
 model Suggestion {
@@ -256,7 +260,7 @@ model LearningRoadmap {
   userId             String
   user               User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
   sourceEvaluationId String?
-  sourceEvaluation   InterviewEvaluation? @relation(fields: [sourceEvaluationId], references: [id], onDelete: SetNull)
+  sourceEvaluation   InterviewEvaluation? @relation(fields: [sourceEvaluationId], references: [id], onDelete: Cascade)
 
   title                String
   summary              String?                         @db.Text
