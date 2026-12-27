@@ -116,6 +116,7 @@ type AdaptiveProgressAnalysis = {
 };
 
 export type InterviewEvaluation = {
+  expiresAt?: string;
   status: "queued" | "processing" | "completed" | "failed" | "cancelled";
   overallScore: Score;
   performanceLevel: string | null;
