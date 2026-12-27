@@ -27,6 +27,14 @@ function formatDate(value?: string) {
   return Number.isNaN(date.valueOf()) ? "Date unavailable" : new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(date);
 }
 
+function formatExpiry(value?: string) {
+  if (!value) return "Retention date unavailable";
+  const date = new Date(value);
+  return Number.isNaN(date.valueOf())
+    ? "Retention date unavailable"
+    : `Saved until ${new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(date)}`;
+}
+
 export function ResumeHistoryList({ showHeader = true }: { showHeader?: boolean }) {
   const [entries, setEntries] = useState<HistoryEntry[]>([]);
   const [loadedQueryKey, setLoadedQueryKey] = useState<string | null>(null);
@@ -129,7 +137,7 @@ export function ResumeHistoryList({ showHeader = true }: { showHeader?: boolean 
                 <CardContent className="flex flex-col justify-between gap-5 p-5 sm:flex-row sm:items-center sm:p-6">
                   <Link href={historyUrl} className="flex min-w-0 flex-1 items-start gap-4 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring">
                     <div className="resume-history-file-icon"><FileText /></div>
-                    <div className="min-w-0 space-y-2"><div className="flex flex-wrap items-center gap-2"><h2 className="font-semibold">{entry.fileName || "Resume tailoring session"}</h2><Badge data-status={entry.status} variant={entry.status === "finished" ? "default" : "secondary"}>{entry.status === "finished" ? "Completed" : entry.status === "failed" ? "Needs attention" : "Processing"}</Badge></div><p className="line-clamp-2 text-sm text-muted-foreground">{entry.jd?.trim() || "No job description was saved for this session."}</p><p className="text-xs text-muted-foreground">{formatDate(entry.createdAt)}</p></div>
+                    <div className="min-w-0 space-y-2"><div className="flex flex-wrap items-center gap-2"><h2 className="font-semibold">{entry.fileName || "Resume tailoring session"}</h2><Badge data-status={entry.status} variant={entry.status === "finished" ? "default" : "secondary"}>{entry.status === "finished" ? "Completed" : entry.status === "failed" ? "Needs attention" : "Processing"}</Badge></div><p className="line-clamp-2 text-sm text-muted-foreground">{entry.jd?.trim() || "No job description was saved for this session."}</p><p className="text-xs text-muted-foreground">{formatDate(entry.createdAt)} · {formatExpiry(entry.expiresAt)}</p></div>
                   </Link>
                   <div className="flex shrink-0 items-center justify-between gap-4 border-t pt-4 sm:justify-end sm:border-0 sm:pt-0">
                     <div className="text-right"><p className="text-xs text-muted-foreground">Tailored ATS estimate</p><p className="text-xl font-semibold tabular-nums">{entry.status === "finished" && typeof score === "number" ? `${score}%` : "—"}</p><small className="text-xs text-muted-foreground">{entry.status === "finished" && delta !== undefined ? `Original ${original}% · ${delta > 0 ? "+" : ""}${delta} pts` : ""}</small></div>
