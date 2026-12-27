@@ -4,6 +4,7 @@ import supabase from "../config/supabase";
 import Client from "../config/prismaClient";
 import api from "../config/api";
 import { z } from "zod";
+import { cancelResumeTailoringJob } from "../services/workflowCancellation.service";
 
 const uploadResumeSchema = z.object({
   jd: z.string().max(3000).min(200),
@@ -110,10 +111,16 @@ export const uploadResume = async (req: Request, res: Response) => {
       error?.message ?? "unknown error",
     );
     if (createdResumeId) {
+      await cancelResumeTailoringJob(createdResumeId);
       await Client.resume
         .updateMany({
-          where: { id: createdResumeId, userId: req.userId! },
-          data: { status: "failed" },
+          where: {
+            id: createdResumeId,
+            userId: req.userId!,
+            status: "pending",
+            retentionClaimedAt: null,
+          },
+          data: { status: "failed", completedAt: new Date() },
         })
         .catch(() => undefined);
     }
