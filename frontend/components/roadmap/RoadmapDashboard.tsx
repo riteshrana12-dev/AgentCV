@@ -57,6 +57,14 @@ function roadmapProgress(roadmap: LearningRoadmap) {
   return { completed, total: steps.length };
 }
 
+function formatExpiry(value?: string) {
+  if (!value) return "Retention date unavailable";
+  const date = new Date(value);
+  return Number.isNaN(date.valueOf())
+    ? "Retention date unavailable"
+    : `Saved until ${new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(date)}`;
+}
+
 const metricAccents = [
   { fill: "bg-[#D4FA52]", icon: Map },
   { fill: "bg-[#C7B5FF]", icon: Clock3 },
@@ -446,6 +454,9 @@ export function RoadmapDashboard() {
                           <span className="inline-flex items-center gap-1.5">
                             <Check className="size-4" />
                             {progress.completed}/{progress.total} steps complete
+                          </span>
+                          <span className="basis-full text-xs">
+                            {formatExpiry(roadmap.expiresAt)}
                           </span>
                         </div>
                         <Link
