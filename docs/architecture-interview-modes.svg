@@ -5,7 +5,7 @@
     <linearGradient id="bg" x2="0" y2="1"><stop stop-color="#171717"/><stop offset="1" stop-color="#101010"/></linearGradient>
     <filter id="shadow" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="7" stdDeviation="7" flood-color="#000" flood-opacity=".34"/></filter>
     <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="9" markerHeight="9" orient="auto"><path d="M0 0L10 5L0 10z" fill="#d4f849"/></marker>
-    <style>.title{font:700 34px Inter,Arial,sans-serif;fill:#f6f5ef}.sub{font:500 15px Inter,Arial,sans-serif;fill:#bdbbb3;letter-spacing:.08em}.tag{font:700 12px Inter,Arial,sans-serif;fill:#171717;letter-spacing:.08em}.head{font:700 20px Inter,Arial,sans-serif;fill:#171717}.body{font:500 14px Inter,Arial,sans-serif;fill:#252525}.small{font:600 12px Inter,Arial,sans-serif;fill:#d4f849}.line{fill:none;stroke:#d4f849;stroke-width:3;marker-end:url(#arrow)}.box{stroke:#111;stroke-width:2}</style>
+    <style>.title{font:700 40px Inter,Arial,sans-serif;fill:#f6f5ef}.sub{font:500 19px Inter,Arial,sans-serif;fill:#bdbbb3;letter-spacing:.08em}.tag{font:700 15px Inter,Arial,sans-serif;fill:#171717;letter-spacing:.08em}.head{font:700 25px Inter,Arial,sans-serif;fill:#171717}.body{font:500 18px Inter,Arial,sans-serif;fill:#252525}.small{font:600 15px Inter,Arial,sans-serif;fill:#d4f849}.line{fill:none;stroke:#d4f849;stroke-width:3;marker-end:url(#arrow)}.box{stroke:#111;stroke-width:2}</style>
   </defs>
   <rect width="1440" height="900" rx="24" fill="url(#bg)" stroke="#393832" stroke-width="2"/>
   <text x="64" y="68" class="title">Two interview modes · one live interview track</text>
@@ -33,14 +33,15 @@
   <path class="line" d="M1085 375 V422 H720 V454"/>
   <rect x="480" y="454" width="480" height="126" rx="18" fill="#ffa678" stroke="#111" stroke-width="2" filter="url(#shadow)"/>
   <text x="512" y="491" class="tag">SHARED LIVE RUNTIME</text>
-  <text x="512" y="526" class="head">Browser WebRTC → Node Werift → Pipecat</text>
-  <text x="512" y="553" class="body">VAD · Groq Whisper · Gemini / optional OpenRouter · Groq TTS</text>
+  <text x="512" y="526" class="head" style="font-size:21px">Browser WebRTC → Node Werift → Pipecat</text>
+  <text x="512" y="551" class="body" style="font-size:16px">VAD + Whisper → Gemini (optional OpenRouter fallback)</text>
+  <text x="512" y="573" class="body" style="font-size:16px">Groq TTS returns the spoken response</text>
 
   <path class="line" d="M720 580 V621"/>
   <rect x="245" y="622" width="950" height="120" rx="18" fill="#e7e5dc" stroke="#111" stroke-width="2" filter="url(#shadow)"/>
   <text x="278" y="660" class="tag">AFTER THE SESSION · USER REQUESTS AN EVALUATION</text>
   <text x="278" y="695" class="head">Interview evaluation LangGraph</text>
-  <text x="278" y="721" class="body">Question evidence → performance analysis → adaptive comparison when applicable → recommendations → validated report</text>
+  <text x="278" y="721" class="body" style="font-size:16px">Question evidence → performance analysis → mode-aware comparison → recommendations → validated report</text>
 
   <path class="line" d="M720 742 V783"/>
   <rect x="340" y="784" width="760" height="76" rx="17" fill="#d4f849" stroke="#111" stroke-width="2" filter="url(#shadow)"/>
