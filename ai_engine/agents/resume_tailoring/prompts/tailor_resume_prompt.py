@@ -23,6 +23,10 @@ without inventing qualifications or losing meaningful information.
 {requirements}
 </requirements_and_evidence>
 
+<rewriter_bullet_candidates>
+{tailored_bullets}
+</rewriter_bullet_candidates>
+
 <formatting_alerts>
 {formatting_alerts}
 </formatting_alerts>
@@ -39,6 +43,8 @@ without inventing qualifications or losing meaningful information.
 
 - The original resume is the source of truth for candidate facts.
 - Evaluation outputs provide guidance, not independent factual evidence.
+- Rewriter bullet candidates are suggestions, not independent proof.
+- Verify every candidate bullet against the original resume before use.
 - The JD defines requirements, not candidate qualifications.
 - Never invent employers, dates, skills, technologies, projects,
   responsibilities, ownership, education, achievements or metrics.
@@ -57,6 +63,18 @@ This is a transformation task, not a copying task.
 
 Use requirements and curation signals to identify important JD
 priorities and the strongest supporting candidate evidence.
+
+Integrate each valid rewriter bullet candidate into the matching
+employment, internship, project or open-source entry. Preserve the
+candidate bullet's supported technical contribution and outcome.
+Do not place a bullet under an unrelated experience, create a new
+experience entry, or duplicate the same contribution elsewhere.
+
+If a candidate bullet cannot be confidently mapped to one specific
+source entry, or any part of it is not supported by the original
+resume, omit that candidate bullet and rely on the original evidence.
+Do not treat GitHub recommendations or proposed future projects as
+completed resume content.
 
 For each summary, experience bullet, project bullet and skills line:
 
@@ -328,6 +346,8 @@ Before returning the resume, verify:
 - No missing skills, invented metrics or future projects are introduced.
 - Technologies and responsibilities remain associated with their
   original experiences.
+- Valid rewriter bullet candidates appear once in the matching source
+  experience or project, without duplicate claims.
 - Original contact details and hyperlink destinations are preserved.
 - No empty sections or placeholder content are included.
 
