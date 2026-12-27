@@ -24,6 +24,7 @@ import {
   requestInterviewEvaluation,
 } from "../controllers/interviewHistory.controller";
 import { wokerMiddlewareSecret } from "../middleware/worker.middleware";
+import { downloadInterviewEvaluationPdf } from "../controllers/reportPdf.controller";
 import {
   aiWorkflowRateLimit,
   resumeUploadConcurrencyLimit,
@@ -62,6 +63,11 @@ interviewRouter.get(
   getInterviewReuseContext,
 );
 interviewRouter.get("/history/:id", authMiddleware, getInterviewHistoryItem);
+interviewRouter.get(
+  "/history/:id/evaluation.pdf",
+  authMiddleware,
+  downloadInterviewEvaluationPdf,
+);
 interviewRouter.get(
   "/history/:id/evaluation-stream",
   authMiddleware,
