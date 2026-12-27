@@ -13,6 +13,7 @@ from rq.command import send_stop_job_command
 from rq.exceptions import InvalidJobOperation, NoSuchJobError
 from rq.job import Job
 from ai_engine.queues.worker import (
+    INTERVIEW_DATA_JOB_RETENTION_SECONDS,
     enqueue_roadmap_generation_task,
     queue_roadmap_generation,
     rq_redis_conn,
@@ -36,7 +37,7 @@ class InterviewRoadmapRequest(BaseModel):
     """Interview evidence loaded and ownership-checked by the Node backend."""
 
     model_config = ConfigDict(extra="ignore")
-
+ 
     interviewSessionId: str = Field(min_length=1)
     roadmapId: str = Field(min_length=1)
     position: str | None = None
@@ -106,6 +107,9 @@ def generate_interview_learning_roadmap(
             enqueue_roadmap_generation_task,
             request_data.model_dump(mode="json"),
             callback_url,
+            ttl=INTERVIEW_DATA_JOB_RETENTION_SECONDS,
+            result_ttl=0,
+            failure_ttl=0,
         )
     except Exception as error:
         raise HTTPException(
@@ -242,6 +246,7 @@ def cancel_roadmap_generation(req: CancelRoadmapRequest, request: Request):
         except RedisError as error:
             raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="The roadmap queue is temporarily unavailable.") from error
         if latest_status in {"canceled", "cancelled", "stopped"}:
+            latest.delete()
             logger.info("Queued roadmap generation cancelled | roadmap_id=%s | job_id=%s", req.roadmapId, req.jobId)
             return {"status": "cancelled"}
         job_status = latest_status
@@ -266,6 +271,7 @@ def cancel_roadmap_generation(req: CancelRoadmapRequest, request: Request):
                 except RedisError as error:
                     raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="The roadmap queue is temporarily unavailable.") from error
                 if latest_status in {"canceled", "cancelled", "stopped"}:
+                    latest.delete()
                     return {"status": "cancelled"}
                 if latest_status != "started":
                     return {"status": latest_status}
@@ -274,5 +280,6 @@ def cancel_roadmap_generation(req: CancelRoadmapRequest, request: Request):
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="The worker has not registered this roadmap yet. Please retry shortly.")
 
     if job_status in {"canceled", "cancelled", "stopped"}:
+        job.delete()
         return {"status": "cancelled"}
     return {"status": job_status}
