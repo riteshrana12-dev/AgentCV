@@ -14,9 +14,11 @@ import dashboardRouter from "./routes/dashboard.route";
 import learningRoadmapRouter from "./routes/learningRoadmap.route";
 import historyRouter from "./routes/history.route";
 import adaptiveInterviewRouter from "./routes/adaptiveInterview.route";
+import internalWorkflowRouter from "./routes/internalWorkflow.route";
 import Client from "./config/prismaClient";
 import { connectRedis, redisClient } from "./config/redisClient";
 import { destroyAllBranches } from "./webrtc/peerManager";
+import { startDataRetentionScheduler } from "./services/dataRetentionScheduler.service";
 
 const app = express();
 app.set("trust proxy", Number(process.env.TRUST_PROXY_HOPS ?? 1));
@@ -63,12 +65,14 @@ app.use("/api/v1/adaptive-interview", adaptiveInterviewRouter);
 app.use("/api/v1/dashboard", dashboardRouter);
 app.use("/api/v1/learning-roadmaps", learningRoadmapRouter);
 app.use("/api/v1/history", historyRouter);
+app.use("/api/v1/internal/workflows", internalWorkflowRouter);
 
 const PORT = Number(process.env.PORT) || 3001;
 const server = createServer(app);
 
 server.listen(PORT, "0.0.0.0", () => {
   console.log(`Server is running on port ${PORT}`);
+  startDataRetentionScheduler();
 });
 
 void connectRedis().catch((error) => {
