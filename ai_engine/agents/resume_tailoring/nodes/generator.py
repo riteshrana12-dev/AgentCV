@@ -36,6 +36,7 @@ def generate_docs_node(state: AgentState)-> dict:
     prompt = GENERATOR_PROMPT.format(
         matched_skills = json.dumps(state.get("matched_skills",[])),
         missing_skills = json.dumps(state.get("missing_skills",[])),
+        tailored_resume = json.dumps(state.get("tailored_resume", {}), ensure_ascii=False, indent=2),
         raw_jd=state["raw_jd"],
         raw_resume=state["raw_resume"]
     )
