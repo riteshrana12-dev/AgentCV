@@ -2,20 +2,25 @@
 
 _LEVEL_GUIDANCE = {
     "intern": (
-        "Assess fundamental understanding, basic problem-solving, "
-        "coursework, personal projects, and learning ability. "
-        "Expect correct core concepts and simple practical examples. "
-        "Accept academic and personal project evidence. "
+        "Prioritize role fundamentals and basic problem-solving, then "
+        "check how the candidate applied those concepts in coursework "
+        "or personal projects. When project context is available, ask "
+        "what a feature does, how the candidate built it, and how its "
+        "relevant parts work behind the scenes. Expect correct core "
+        "concepts and simple practical examples. Accept academic and "
+        "personal project evidence. "
         "Do not penalize lack of production experience, advanced "
         "architecture knowledge, or professional ownership unless "
         "explicitly required by the role."
     ),
 
     "junior": (
-        "Assess sound fundamentals, practical implementation, "
-        "debugging, code quality, and individual contributions. "
-        "Expect the ability to explain how and why a solution works, "
-        "handle common errors, and make basic technical decisions. "
+        "Assess sound role fundamentals and practical implementation, "
+        "then connect them to the candidate's project work. Ask how a "
+        "feature works behind the scenes, what the candidate personally "
+        "implemented, and why. Include common debugging, code quality, "
+        "and basic technical decisions. Expect the ability to explain "
+        "how and why a solution works and handle common errors. "
         "Do not require senior-level architecture, scaling, "
         "or technical leadership unless explicitly required."
     ),
