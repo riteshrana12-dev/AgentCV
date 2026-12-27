@@ -72,10 +72,10 @@ queue_roadmap_generation = Queue("roadmap_generation", connection=rq_redis_conn,
 
 _RESUME_STAGES = [
     {"id": "evaluate_ats", "label": "Evaluate role fit and ATS alignment"},
-    {"id": "tailor_resume", "label": "Tailor resume content to the role"},
-    {"id": "rewriter_bullets", "label": "Review bullets and project recommendations"},
-    {"id": "generator_docs", "label": "Generate application documents"},
+    {"id": "rewriter_bullets", "label": "Generate evidence-based bullet candidates"},
+    {"id": "tailor_resume", "label": "Build the tailored resume from verified content"},
     {"id": "re_evaluate_ats", "label": "Recheck scores and factual support"},
+    {"id": "generator_docs", "label": "Generate application documents"},
 ]
 _INTERVIEW_STAGES = [
     {"id": "prepare_context", "label": "Preparing interview context"},
