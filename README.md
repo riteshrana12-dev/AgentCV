@@ -35,7 +35,7 @@ The current product is focused on individual career preparation. Company hiring 
 1. The candidate uploads a resume and enters a job description.
 2. The Node API authenticates the request and creates the resume record.
 3. FastAPI prepares the work and enqueues it in Redis/RQ.
-4. The worker runs a LangGraph workflow: evaluate the original resume, tailor it, produce skills and application advice, generate files, and evaluate the tailored version.
+4. The worker runs a LangGraph workflow: evaluate the original resume, generate evidence-based bullet candidates and project advice, build the tailored resume using suitable verified bullets, re-evaluate that resume, and then generate the final files and application materials.
 5. Resume PDFs and DOCX files are stored in Supabase Storage; the structured report is saved in PostgreSQL through Prisma.
 6. The frontend receives progress through server-sent events (SSE) and displays the finished report and resume comparison.
 
