@@ -37,6 +37,14 @@ export function interviewReconnectTtlSeconds(
 
 async function writeSnapshot(snapshot: InterviewRecoverySnapshot) {
   if (!redisClient.isReady) return;
+  const sourceExists = await Client.interviewSession.findUnique({
+    where: { id: snapshot.sessionId },
+    select: { id: true, status: true },
+  });
+  if (!sourceExists || ["completed", "abandoned"].includes(sourceExists.status)) {
+    await redisClient.del(cacheKey(snapshot.sessionId));
+    return;
+  }
   const ttlSeconds = interviewReconnectTtlSeconds(snapshot);
   const key = cacheKey(snapshot.sessionId);
   if (ttlSeconds <= 0) {
@@ -96,6 +104,15 @@ function snapshotFromCache(
 export async function getInterviewRecoverySnapshot(
   sessionId: string,
 ): Promise<InterviewRecoverySnapshot | null> {
+  const sourceExists = await Client.interviewSession.findUnique({
+    where: { id: sessionId },
+    select: { id: true, status: true },
+  });
+  if (!sourceExists || ["completed", "abandoned"].includes(sourceExists.status)) {
+    if (redisClient.isReady) await redisClient.del(cacheKey(sessionId));
+    return null;
+  }
+
   if (redisClient.isReady) {
     try {
       const cached = snapshotFromCache(
@@ -172,26 +189,19 @@ export async function cacheInterviewRecoveryTurn(
 
   try {
     const key = cacheKey(sessionId);
-    const cachedSession = await redisClient.hGet(key, "session");
-    let ttlSeconds = 0;
-    if (cachedSession) {
-      const session = JSON.parse(cachedSession) as Pick<
-        InterviewRecoverySnapshot,
-        "startedAt" | "durationMinutes"
-      >;
-      ttlSeconds = interviewReconnectTtlSeconds(session);
-    } else {
-      const session = await Client.interviewSession.findUnique({
-        where: { id: sessionId },
-        select: { startedAt: true, duration: true },
-      });
-      if (session) {
-        ttlSeconds = interviewReconnectTtlSeconds({
-          startedAt: session.startedAt.toISOString(),
-          durationMinutes: session.duration,
-        });
-      }
+    const session = await Client.interviewSession.findUnique({
+      where: { id: sessionId },
+      select: { status: true, startedAt: true, duration: true },
+    });
+    if (!session || ["completed", "abandoned"].includes(session.status)) {
+      await redisClient.del(key);
+      return;
     }
+    const recoveryWindow = {
+      startedAt: session.startedAt.toISOString(),
+      durationMinutes: session.duration,
+    };
+    const ttlSeconds = interviewReconnectTtlSeconds(recoveryWindow);
 
     if (ttlSeconds <= 0) {
       await redisClient.del(key);
@@ -200,6 +210,11 @@ export async function cacheInterviewRecoveryTurn(
 
     await redisClient.hSet(key, `turn:${turn.idx}`, JSON.stringify(turn));
     await redisClient.expire(key, ttlSeconds);
+    const sourceStillExists = await Client.interviewSession.findUnique({
+      where: { id: sessionId },
+      select: { id: true },
+    });
+    if (!sourceStillExists) await redisClient.del(key);
   } catch (error) {
     console.warn("Could not update interview recovery cache:", error);
   }
