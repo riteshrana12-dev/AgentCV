@@ -5,7 +5,7 @@
     <linearGradient id="bg" x2="0" y2="1"><stop stop-color="#171717"/><stop offset="1" stop-color="#101010"/></linearGradient>
     <filter id="shadow" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="7" stdDeviation="7" flood-color="#000" flood-opacity=".34"/></filter>
     <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="9" markerHeight="9" orient="auto"><path d="M0 0L10 5L0 10z" fill="#d4f849"/></marker>
-    <style>.title{font:700 34px Inter,Arial,sans-serif;fill:#f6f5ef}.sub{font:500 15px Inter,Arial,sans-serif;fill:#bdbbb3;letter-spacing:.08em}.tag{font:700 11px Inter,Arial,sans-serif;fill:#171717;letter-spacing:.06em}.head{font:700 18px Inter,Arial,sans-serif;fill:#171717}.body{font:500 13px Inter,Arial,sans-serif;fill:#292929}.line{fill:none;stroke:#d4f849;stroke-width:3;marker-end:url(#arrow)}.box{stroke:#111;stroke-width:2}</style>
+    <style>.title{font:700 40px Inter,Arial,sans-serif;fill:#f6f5ef}.sub{font:500 19px Inter,Arial,sans-serif;fill:#bdbbb3;letter-spacing:.08em}.tag{font:700 14px Inter,Arial,sans-serif;fill:#171717;letter-spacing:.06em}.head{font:700 22px Inter,Arial,sans-serif;fill:#171717}.body{font:500 16px Inter,Arial,sans-serif;fill:#292929}.line{fill:none;stroke:#d4f849;stroke-width:3;marker-end:url(#arrow)}.box{stroke:#111;stroke-width:2}</style>
   </defs>
   <rect width="1440" height="860" rx="24" fill="url(#bg)" stroke="#393832" stroke-width="2"/>
   <text x="64" y="68" class="title">Resume tailoring · evidence-backed workflow</text>
@@ -36,10 +36,10 @@
   <text x="92" y="394" class="tag">01 · EVALUATE</text><text x="92" y="430" class="head">Original resume</text><text x="92" y="463" class="body">JD fit, requirements,</text><text x="92" y="486" class="body">skills and resume evidence</text><text x="92" y="520" class="body">Dimension evidence IDs</text>
   <text x="356" y="394" class="tag">02 · TAILOR</text><text x="356" y="430" class="head">Role-aligned edits</text><text x="356" y="463" class="body">Preserve supported facts</text><text x="356" y="486" class="body">and candidate context</text>
   <text x="620" y="394" class="tag">03 · ADVISE</text><text x="620" y="430" class="head">Skills + bullets</text><text x="620" y="463" class="body">Coverage gaps, bullet</text><text x="620" y="486" class="body">and project suggestions</text>
-  <text x="884" y="394" class="tag">04 · GENERATE</text><text x="884" y="430" class="head">Application materials</text><text x="884" y="463" class="body">Tailored PDF/DOCX, cover</text><text x="884" y="486" class="body">letter, email and message</text>
+  <text x="884" y="394" class="tag">04 · GENERATE</text><text x="884" y="430" class="head" style="font-size:20px">Application materials</text><text x="884" y="463" class="body">Tailored PDF/DOCX, cover</text><text x="884" y="486" class="body">letter, email and message</text>
   <text x="1148" y="394" class="tag">05 · RE-EVALUATE</text><text x="1148" y="430" class="head">Verify tailored claims</text><text x="1148" y="463" class="body">Evidence must also exist</text><text x="1148" y="486" class="body">in the original resume</text>
   <path class="line" d="M300 451 H324"/><path class="line" d="M564 451 H588"/><path class="line" d="M828 451 H852"/><path class="line" d="M1092 451 H1116"/>
-  <text x="720" y="570" text-anchor="middle" class="body" style="fill:#d4f849;font-weight:700">Gemini model fallback → Pydantic validation → deterministic experience score calculation</text>
+  <text x="720" y="570" text-anchor="middle" class="body" style="font-size:17px;fill:#d4f849;font-weight:700">Gemini fallbacks → Pydantic validation → deterministic experience scoring</text>
 
   <path class="line" d="M1240 592 V631 H1070"/>
   <g filter="url(#shadow)">
