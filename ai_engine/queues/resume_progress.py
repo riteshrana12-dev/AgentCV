@@ -38,3 +38,7 @@ def write_progress(resume_id: str, **fields: Any) -> dict[str, Any]:
     }
     _redis().setex(progress_key(resume_id), PROGRESS_TTL_SECONDS, json.dumps(snapshot))
     return snapshot
+
+
+def delete_progress(resume_id: str) -> None:
+    _redis().delete(progress_key(resume_id), job_key(resume_id))
