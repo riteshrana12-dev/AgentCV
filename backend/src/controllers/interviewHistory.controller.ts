@@ -4,6 +4,15 @@ import { Request, Response } from "express";
 import { z } from "zod";
 import client from "../config/prismaClient";
 import api from "../config/api";
+import {
+  cancelInterviewJobsForSessions,
+  cancelRoadmapJobs,
+} from "../services/workflowCancellation.service";
+import {
+  getEvaluationExpiresAt,
+  getInterviewExpiresAt,
+  INTERVIEW_RETENTION_DAYS,
+} from "../services/retentionPolicy.service";
 
 const jsonObject = z.record(z.string(), z.unknown());
 const nullableScore = z.number().min(0).max(100).nullable();
@@ -103,8 +112,42 @@ export const listInterviewHistory = async (req: Request, res: Response) => {
       typeof req.query.search === "string"
         ? req.query.search.trim().slice(0, 100)
         : "";
-    const where = {
+    const retentionCutoff = new Date(Date.now() - INTERVIEW_RETENTION_DAYS * 24 * 60 * 60 * 1000);
+    const where: Prisma.InterviewSessionWhereInput = {
       userId: req.userId!,
+      AND: [
+        {
+          OR: [
+            {
+              status: { in: ["completed", "abandoned"] },
+              endedAt: { gt: retentionCutoff },
+            },
+            {
+              status: { notIn: ["completed", "abandoned"] },
+              startedAt: { gt: retentionCutoff },
+            },
+          ],
+        },
+        {
+          OR: [
+            { evaluation: { is: null } },
+            { evaluation: { is: { completedAt: { gt: retentionCutoff } } } },
+            {
+              evaluation: {
+                is: { completedAt: null, createdAt: { gt: retentionCutoff } },
+              },
+            },
+          ],
+        },
+        ...(search
+          ? [{
+              OR: [
+                { position: { contains: search, mode: "insensitive" as const } },
+                { companyName: { contains: search, mode: "insensitive" as const } },
+              ],
+            }]
+          : []),
+      ],
       ...(status
         ? {
             status: status as
@@ -123,16 +166,6 @@ export const listInterviewHistory = async (req: Request, res: Response) => {
             startedAt: {
               gte: new Date(Date.now() - rangeDays * 24 * 60 * 60 * 1000),
             },
-          }
-        : {}),
-      ...(search
-        ? {
-            OR: [
-              { position: { contains: search, mode: "insensitive" as const } },
-              {
-                companyName: { contains: search, mode: "insensitive" as const },
-              },
-            ],
           }
         : {}),
     };
@@ -159,6 +192,8 @@ export const listInterviewHistory = async (req: Request, res: Response) => {
               performanceLevel: true,
               executiveSummary: true,
               completedAt: true,
+              createdAt: true,
+              updatedAt: true,
             },
           },
         },
@@ -168,8 +203,18 @@ export const listInterviewHistory = async (req: Request, res: Response) => {
       }),
       client.interviewSession.count({ where }),
     ]);
+    const data = interviewSessions.map((session) => ({
+      ...session,
+      expiresAt: getInterviewExpiresAt(session, session.evaluation).toISOString(),
+      evaluation: session.evaluation
+        ? {
+            ...session.evaluation,
+            expiresAt: getEvaluationExpiresAt(session.evaluation, session).toISOString(),
+          }
+        : null,
+    }));
     return res.status(200).json({
-      data: interviewSessions,
+      data,
       pagination: {
         page,
         limit,
@@ -223,7 +268,23 @@ export const getInterviewHistoryItem = async (req: Request, res: Response) => {
         .json({ message: "Interview session was not found." });
     }
 
-    return res.status(200).json({ data: interviewSession });
+    if (getInterviewExpiresAt(interviewSession, interviewSession.evaluation) <= new Date()) {
+      return res.status(410).json({ message: "This interview history has expired." });
+    }
+
+    const { evaluation, ...session } = interviewSession;
+    return res.status(200).json({
+      data: {
+        ...session,
+        expiresAt: getInterviewExpiresAt(session, evaluation).toISOString(),
+        evaluation: evaluation
+          ? {
+              ...evaluation,
+              expiresAt: getEvaluationExpiresAt(evaluation, session).toISOString(),
+            }
+          : null,
+      },
+    });
   } catch (error) {
     console.error("Could not load interview history item:", error);
     return res
@@ -241,12 +302,21 @@ export const interviewEvaluationEventStream = async (
   try {
     const ownedSession = await client.interviewSession.findFirst({
       where: { id: sessionId, userId: req.userId! },
-      select: { id: true },
+      select: {
+        id: true,
+        status: true,
+        startedAt: true,
+        endedAt: true,
+        evaluation: { select: { completedAt: true, createdAt: true, status: true, updatedAt: true } },
+      },
     });
     if (!ownedSession) {
       return res
         .status(404)
         .json({ message: "Interview session was not found." });
+    }
+    if (getInterviewExpiresAt(ownedSession, ownedSession.evaluation) <= new Date()) {
+      return res.status(410).json({ message: "This interview evaluation has expired." });
     }
 
     res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
@@ -279,13 +349,29 @@ export const interviewEvaluationEventStream = async (
       try {
         const session = await client.interviewSession.findFirst({
           where: { id: sessionId, userId: req.userId! },
-          select: { evaluation: true },
+          select: {
+            status: true,
+            startedAt: true,
+            endedAt: true,
+            evaluation: true,
+          },
         });
         if (!session) {
           res.write(
             `data: ${JSON.stringify({
               status: "failed",
               message: "Interview session was not found.",
+            })}\n\n`,
+          );
+          closeStream();
+          return;
+        }
+
+        if (getInterviewExpiresAt(session, session.evaluation) <= new Date()) {
+          res.write(
+            `data: ${JSON.stringify({
+              status: "expired",
+              message: "This interview evaluation has passed its retention date.",
             })}\n\n`,
           );
           closeStream();
@@ -474,15 +560,30 @@ export const deleteInterviewHistoryItem = async (
 ) => {
   try {
     const sessionId = String(req.params.id);
+    const ownedSession = await client.interviewSession.findFirst({
+      where: { id: sessionId, userId: req.userId! },
+      select: { id: true },
+    });
+    if (!ownedSession) {
+      return res
+        .status(404)
+        .json({ message: "Interview session was not found." });
+    }
+    await cancelInterviewJobsForSessions([sessionId]);
 
     const deleted = await client.$transaction(async (tx) => {
       const session = await tx.interviewSession.findFirst({
         where: { id: sessionId, userId: req.userId! },
-        select: { id: true },
+        select: { id: true, evaluation: { select: { id: true } } },
       });
 
       if (!session) return false;
 
+      if (session.evaluation) {
+        await tx.learningRoadmap.deleteMany({
+          where: { sourceEvaluationId: session.evaluation.id },
+        });
+      }
       await tx.interviewSession.delete({ where: { id: sessionId } });
       return true;
     });
@@ -564,6 +665,9 @@ export const requestInterviewEvaluation = async (
     const existingEvaluation = await client.interviewEvaluation.findUnique({
       where: { sessionId: interviewSession.id },
     });
+    if (getInterviewExpiresAt(interviewSession, existingEvaluation) <= new Date()) {
+      return res.status(410).json({ message: "This interview evaluation has expired." });
+    }
     if (existingEvaluation?.status === "completed") {
       return res.status(200).json({
         status: "completed",
@@ -812,31 +916,53 @@ export const deleteInterviewEvaluation = async (
       sessionId,
       session: { userId: req.userId! },
     };
-    const deleted = await client.interviewEvaluation.deleteMany({
-      where: {
-        ...ownerFilter,
-        status: { in: ["completed", "failed", "cancelled"] },
+    const existingEvaluation = await client.interviewEvaluation.findFirst({
+      where: ownerFilter,
+      select: {
+        status: true,
+        learningRoadmaps: { select: { id: true } },
       },
     });
-
-    if (deleted.count > 0) {
-      return res.status(200).json({
-        message: "Interview evaluation deleted successfully.",
-      });
+    if (
+      existingEvaluation &&
+      ["completed", "failed", "cancelled"].includes(existingEvaluation.status)
+    ) {
+      await cancelRoadmapJobs(
+        existingEvaluation.learningRoadmaps.map(({ id }) => id),
+      );
     }
+    const deletion = await client.$transaction(async (tx) => {
+      const evaluation = await tx.interviewEvaluation.findFirst({
+        where: ownerFilter,
+        select: { id: true, status: true },
+      });
+      if (!evaluation) return "not_found" as const;
+      if (!["completed", "failed", "cancelled"].includes(evaluation.status)) {
+        return "active" as const;
+      }
 
-    const evaluation = await client.interviewEvaluation.findFirst({
-      where: ownerFilter,
-      select: { status: true },
+      await tx.learningRoadmap.deleteMany({
+        where: { sourceEvaluationId: evaluation.id },
+      });
+      await tx.interviewEvaluation.deleteMany({
+        where: { id: evaluation.id, ...ownerFilter },
+      });
+      return "deleted" as const;
     });
-    if (!evaluation) {
+
+    if (deletion === "not_found") {
       return res.status(404).json({
         message: "No interview evaluation was found.",
       });
     }
+    if (deletion === "active") {
+      return res.status(409).json({
+        message: "Cancel or wait for the active evaluation before deleting it.",
+      });
+    }
 
-    return res.status(409).json({
-      message: "Cancel or wait for the active evaluation before deleting it.",
+    return res.status(200).json({
+      message: "Interview evaluation deleted successfully.",
     });
   } catch (error) {
     console.error("Could not delete interview evaluation:", error);
@@ -876,7 +1002,7 @@ export const receiveInterviewEvaluationCallback = async (
   try {
     const session = await client.interviewSession.findUnique({
       where: { id: sessionId },
-      select: { id: true },
+      select: { id: true, status: true, startedAt: true, endedAt: true },
     });
     if (!session) {
       return res
@@ -886,8 +1012,17 @@ export const receiveInterviewEvaluationCallback = async (
 
     const currentEvaluation = await client.interviewEvaluation.findUnique({
       where: { sessionId },
-      select: { status: true, jobId: true },
+      select: {
+        status: true,
+        jobId: true,
+        completedAt: true,
+        createdAt: true,
+        updatedAt: true,
+      },
     });
+    if (getInterviewExpiresAt(session, currentEvaluation) <= new Date()) {
+      return res.status(200).json({ status: "ignored", received: true });
+    }
     if (currentEvaluation?.status === "cancelled") {
       return res.status(200).json({ status: "cancelled", received: true });
     }
