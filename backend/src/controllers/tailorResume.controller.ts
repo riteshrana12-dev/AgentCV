@@ -2,7 +2,11 @@ import { Request, Response } from "express";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import client from "../config/prismaClient";
-import { privateStorageReference } from "../services/resumeDocuments.service";
+import supabase from "../config/supabase";
+import {
+  privateStorageReference,
+  resumeStoragePath,
+} from "../services/resumeDocuments.service";
 
 const ATS_SCORE_TIE_MARGIN = 3;
 
@@ -72,16 +76,22 @@ const tailorResumeSchema = z.object({
       relevance_score: z.number(),
     }),
   ),
-  experience_dimensions: z.record(z.string(), z.object({
-    score: z.number().int().min(0).max(100).nullable(),
-    evidence_ids: z.array(z.string().regex(/^E[1-9][0-9]*$/)),
-    reason: z.string(),
-  })),
-  tailored_experience_dimensions: z.record(z.string(), z.object({
-    score: z.number().int().min(0).max(100).nullable(),
-    evidence_ids: z.array(z.string().regex(/^E[1-9][0-9]*$/)),
-    reason: z.string(),
-  })),
+  experience_dimensions: z.record(
+    z.string(),
+    z.object({
+      score: z.number().int().min(0).max(100).nullable(),
+      evidence_ids: z.array(z.string().regex(/^E[1-9][0-9]*$/)),
+      reason: z.string(),
+    }),
+  ),
+  tailored_experience_dimensions: z.record(
+    z.string(),
+    z.object({
+      score: z.number().int().min(0).max(100).nullable(),
+      evidence_ids: z.array(z.string().regex(/^E[1-9][0-9]*$/)),
+      reason: z.string(),
+    }),
+  ),
   tailored_experience_evidence: z.array(
     z.object({
       id: z.string().regex(/^E[1-9][0-9]*$/),
@@ -141,11 +151,19 @@ const tailorResumeResult = async (req: Request, res: Response) => {
           .json({ error: "Invalid failure callback payload" });
       }
 
-      await client.resume.update({
-        where: { id: failure.data.resume_id },
-        data: { status: "failed" },
+      const failed = await client.resume.updateMany({
+        where: {
+          id: failure.data.resume_id,
+          status: "pending",
+          retentionClaimedAt: null,
+          createdAt: { gt: new Date(Date.now() - 15 * 24 * 60 * 60 * 1000) },
+        },
+        data: { status: "failed", completedAt: new Date() },
       });
-      return res.status(200).json({ success: true, status: "failed" });
+      return res.status(200).json({
+        success: true,
+        status: failed.count ? "failed" : "ignored",
+      });
     }
 
     const parseResult = tailorResumeSchema.safeParse(req.body);
@@ -243,15 +261,24 @@ const tailorResumeResult = async (req: Request, res: Response) => {
     } satisfies Prisma.InputJsonObject;
 
     const resumeResult = await client.$transaction(async (transaction) => {
-      const updatedResume = await transaction.resume.update({
-        where: { id: resume_id },
+      const completed = await transaction.resume.updateMany({
+        where: {
+          id: resume_id,
+          status: "pending",
+          retentionClaimedAt: null,
+          createdAt: { gt: new Date(Date.now() - 15 * 24 * 60 * 60 * 1000) },
+        },
         data: {
           atsScore: ats_score,
           tailoredAtsScore: tailored_ats_score,
           tailoredResumeUrlPdf: privateStorageReference(tailoredResumeUrlPdf),
           tailoreResumeUrlDocx: privateStorageReference(tailoredResumeUrlDocx),
+          status: "finished",
+          completedAt: new Date(),
         },
       });
+
+      if (!completed.count) return null;
 
       await transaction.suggestion.upsert({
         where: { resumeId: resume_id },
@@ -280,13 +307,45 @@ const tailorResumeResult = async (req: Request, res: Response) => {
         },
       });
 
-      await transaction.resume.update({
+      return transaction.resume.findUniqueOrThrow({
         where: { id: resume_id },
-        data: { status: "finished" },
+        select: { originalResumeUrl: true },
       });
-
-      return updatedResume;
     });
+
+    if (!resumeResult) {
+      const currentResume = await client.resume.findUnique({
+        where: { id: resume_id },
+        select: {
+          retentionClaimedAt: true,
+          createdAt: true,
+          completedAt: true,
+        },
+      });
+      if (
+        !currentResume ||
+        currentResume.retentionClaimedAt ||
+        (currentResume.completedAt ?? currentResume.createdAt) <=
+          new Date(Date.now() - 15 * 24 * 60 * 60 * 1000)
+      ) {
+        const generatedPaths = [
+          resumeStoragePath(tailoredResumeUrlDocx),
+          resumeStoragePath(tailoredResumeUrlPdf),
+        ].filter((path): path is string => Boolean(path));
+        if (generatedPaths.length) {
+          const { error } = await supabase.storage
+            .from("resumes")
+            .remove(generatedPaths);
+          if (error) {
+            console.error(
+              "Could not remove tailored files from an expired resume callback:",
+              error.message,
+            );
+          }
+        }
+      }
+      return res.status(200).json({ success: true, status: "ignored" });
+    }
 
     return res.status(200).json({
       data: {
