@@ -58,6 +58,8 @@ type InterviewHistoryEntry = {
   duration: number;
   startedAt: string;
   endedAt: string;
+  expiresAt: string;
+  evaluation?: { expiresAt?: string } | null;
   _count?: { turns: number };
 };
 
@@ -72,6 +74,14 @@ function formatDate(value: string) {
         dateStyle: "medium",
         timeStyle: "short",
       }).format(date);
+}
+
+function formatExpiry(value?: string) {
+  if (!value) return "Retention date unavailable";
+  const date = new Date(value);
+  return Number.isNaN(date.valueOf())
+    ? "Retention date unavailable"
+    : `Saved until ${new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(date)}`;
 }
 
 function statusLabel(status: string) {
@@ -298,6 +308,11 @@ export function InterviewHistoryList() {
                         </span>
                         <span>
                           {entry._count?.turns ?? 0} conversation turns
+                        </span>
+                        <span className="basis-full text-xs font-medium text-muted-foreground">
+                          {entry.evaluation?.expiresAt
+                            ? `Interview and evaluation · ${formatExpiry(entry.evaluation.expiresAt)}`
+                            : `Interview · ${formatExpiry(entry.expiresAt)}`}
                         </span>
                       </div>
                     </div>
