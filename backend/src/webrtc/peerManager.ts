@@ -15,6 +15,10 @@ import {
   deleteInterviewRecoverySnapshot,
   getInterviewRecoverySnapshot,
 } from "../services/interviewRecoveryCache.service";
+import {
+  deleteInterviewGithubPreparation,
+  getPreparedStandardInterviewContext,
+} from "../services/interviewGithubContext.service";
 
 export type InterviewSessionInit = {
   interviewMode?: InterviewMode;
@@ -83,6 +87,7 @@ function buildAiInitPayload(
   session: InterviewSessionInit,
   recovery: Awaited<ReturnType<typeof getInterviewRecoverySnapshot>>,
   isReconnect: boolean,
+  preparedContext: Awaited<ReturnType<typeof getPreparedStandardInterviewContext>>,
 ) {
   const standardContext = {
     mode: "standard",
@@ -103,9 +108,14 @@ function buildAiInitPayload(
       ? session.adaptiveContext
       : (() => { throw new Error("Adaptive interview context is missing or invalid."); })()
     : standardContext;
+  const context =
+    session.interviewMode === "standard" && preparedContext
+      ? preparedContext
+      : recovery?.context ?? sessionContext;
+
   return {
     type: "init",
-    context: recovery?.context ?? sessionContext,
+    context,
     resume_state: recovery
       ? {
           is_reconnect: isReconnect,
@@ -238,6 +248,7 @@ function forwardAiMessage(
         data: { status: "completed", endedAt: new Date() },
       });
       await deleteInterviewRecoverySnapshot(bridge.sessionId);
+      await deleteInterviewGithubPreparation(bridge.sessionId);
     });
   }
 
@@ -280,15 +291,35 @@ function connectAiSocket(
   aiSocket.on("open", () => {
     void (async () => {
       await previousPersistence;
-      const recovery = await getInterviewRecoverySnapshot(bridge.sessionId);
+      const preparedContext = await getPreparedStandardInterviewContext(
+        bridge.sessionId,
+      );
+      const recovery = await getInterviewRecoverySnapshot(
+        bridge.sessionId,
+        preparedContext as Prisma.JsonObject | undefined,
+      );
       if (bridge.closing || bridge.aiSocket !== aiSocket) {
         aiSocket.close();
         return;
       }
 
       aiSocket.send(
-        JSON.stringify(buildAiInitPayload(session, recovery, isReconnect)),
+        JSON.stringify(
+          buildAiInitPayload(session, recovery, isReconnect, preparedContext),
+        ),
       );
+      if (preparedContext) {
+        if (recovery?.contextCached) {
+          console.info(
+            `Prepared interview context attached and promoted to recovery cache | session_id=${bridge.sessionId} | github_projects=${preparedContext.github_projects.length}`,
+          );
+          await deleteInterviewGithubPreparation(bridge.sessionId);
+        } else {
+          console.warn(
+            `Prepared interview context remains cached for reconnect | session_id=${bridge.sessionId} | reason=recovery_cache_unavailable`,
+          );
+        }
+      }
       for (const queued of bridge.pendingClientMessages.splice(0)) {
         aiSocket.send(queued.data, { binary: queued.binary });
       }
