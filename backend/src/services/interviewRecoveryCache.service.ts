@@ -19,6 +19,7 @@ export type InterviewRecoverySnapshot = {
   remainingSeconds: number;
   context: Prisma.JsonObject;
   turns: InterviewRecoveryTurn[];
+  contextCached?: boolean;
 };
 
 function cacheKey(sessionId: string) {
@@ -36,20 +37,20 @@ export function interviewReconnectTtlSeconds(
 }
 
 async function writeSnapshot(snapshot: InterviewRecoverySnapshot) {
-  if (!redisClient.isReady) return;
+  if (!redisClient.isReady) return false;
   const sourceExists = await Client.interviewSession.findUnique({
     where: { id: snapshot.sessionId },
     select: { id: true, status: true },
   });
   if (!sourceExists || ["completed", "abandoned"].includes(sourceExists.status)) {
     await redisClient.del(cacheKey(snapshot.sessionId));
-    return;
+    return false;
   }
   const ttlSeconds = interviewReconnectTtlSeconds(snapshot);
   const key = cacheKey(snapshot.sessionId);
   if (ttlSeconds <= 0) {
     await redisClient.del(key);
-    return;
+    return false;
   }
 
   const turnsByIndex = Object.fromEntries(
@@ -66,6 +67,7 @@ async function writeSnapshot(snapshot: InterviewRecoverySnapshot) {
     ...turnsByIndex,
   });
   await redisClient.expire(key, ttlSeconds);
+  return true;
 }
 
 function snapshotFromCache(
@@ -103,6 +105,7 @@ function snapshotFromCache(
 /** Read the active snapshot from Redis; rebuild it from the database on a cache miss. */
 export async function getInterviewRecoverySnapshot(
   sessionId: string,
+  contextOverride?: Prisma.JsonObject,
 ): Promise<InterviewRecoverySnapshot | null> {
   const sourceExists = await Client.interviewSession.findUnique({
     where: { id: sessionId },
@@ -118,7 +121,13 @@ export async function getInterviewRecoverySnapshot(
       const cached = snapshotFromCache(
         await redisClient.hGetAll(cacheKey(sessionId)),
       );
-      if (cached) return cached;
+      if (cached) {
+        if (!contextOverride) return cached;
+
+        const refreshed = { ...cached, context: contextOverride };
+        const contextCached = await writeSnapshot(refreshed);
+        return { ...refreshed, contextCached };
+      }
     } catch (error) {
       console.warn(
         "Could not read interview recovery cache; using database:",
@@ -134,6 +143,25 @@ export async function getInterviewRecoverySnapshot(
   if (!session) return null;
 
   const startedAt = session.startedAt.toISOString();
+  const storedContext: Prisma.JsonObject = contextOverride ?? (
+    session.interviewMode === "adaptive" &&
+    session.adaptiveContext !== null &&
+    typeof session.adaptiveContext === "object" &&
+    !Array.isArray(session.adaptiveContext)
+      ? session.adaptiveContext as Prisma.JsonObject
+      : {
+          mode: "standard",
+          resume_text: session.resumeText ?? "",
+          jd_text: session.jd ?? "",
+          position: session.position ?? "",
+          company_name: session.companyName ?? "",
+          difficulty: session.difficulty ?? "mid",
+          interview_type: session.interviewType ?? "mixed",
+          focus_areas: session.focusAreas ?? "",
+          duration_minutes: session.duration,
+          githubUsername: session.githubUsername ?? "",
+        }
+  );
   const snapshot: InterviewRecoverySnapshot = {
     sessionId: session.id,
     status: session.status,
@@ -146,23 +174,7 @@ export async function getInterviewRecoverySnapshot(
           1000,
       ),
     ),
-    context: session.interviewMode === "adaptive" &&
-      session.adaptiveContext !== null &&
-      typeof session.adaptiveContext === "object" &&
-      !Array.isArray(session.adaptiveContext)
-      ? session.adaptiveContext as Prisma.JsonObject
-      : {
-      mode: "standard",
-      resume_text: session.resumeText ?? "",
-      jd_text: session.jd ?? "",
-      position: session.position ?? "",
-      company_name: session.companyName ?? "",
-      difficulty: session.difficulty ?? "mid",
-      interview_type: session.interviewType ?? "mixed",
-      focus_areas: session.focusAreas ?? "",
-      duration_minutes: session.duration,
-      githubUsername: session.githubUsername ?? "",
-    },
+    context: storedContext,
     turns: session.turns.map((turn) => ({
       idx: turn.idx,
       role: turn.role,
@@ -170,14 +182,15 @@ export async function getInterviewRecoverySnapshot(
     })),
   };
 
+  let contextCached = false;
   if (redisClient.isReady) {
     try {
-      await writeSnapshot(snapshot);
+      contextCached = await writeSnapshot(snapshot);
     } catch (error) {
       console.warn("Could not rebuild interview recovery cache:", error);
     }
   }
-  return snapshot;
+  return contextOverride ? { ...snapshot, contextCached } : snapshot;
 }
 
 /** Cache a finalized turn only after its durable database write succeeds. */
