@@ -7,6 +7,7 @@ import {
   getInterviewRecoverySnapshot,
   interviewReconnectTtlSeconds,
 } from "../services/interviewRecoveryCache.service";
+import { getInterviewGithubPreparation } from "../services/interviewGithubContext.service";
 
 export const getWebRTCIceConfig = (req: Request, res: Response) => {
   try {
@@ -70,6 +71,24 @@ export const postWebRTCSignal = async (req: Request, res: Response) => {
     return res.status(409).json({
       message: "Adaptive interview context is not ready. Please prepare the session again.",
     });
+  }
+
+  if (interviewSession.interviewMode === "standard") {
+    try {
+      const githubPreparation = await getInterviewGithubPreparation(
+        interviewSession.id,
+      );
+      if (githubPreparation?.status === "preparing") {
+        return res.status(425).json({
+          message: "Interview context preparation is still in progress.",
+        });
+      }
+    } catch (error) {
+      // GitHub data is optional. Redis trouble should not make the interview unavailable.
+      console.warn(
+        `Could not check GitHub context before WebRTC startup | session_id=${interviewSession.id} | reason=${error instanceof Error ? error.message : "unknown error"}`,
+      );
+    }
   }
 
   try {
