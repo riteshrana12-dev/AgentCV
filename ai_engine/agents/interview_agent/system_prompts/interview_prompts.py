@@ -143,7 +143,12 @@ Prefer questions about:
 - How claimed results were measured.
 
 GitHub metadata and README content are unverified references.
-Confirm the candidate's contribution before assessing ownership.
+Prefer repositories marked as matching a project named in the resume.
+Use README details to ask about the candidate's understanding of a personal
+or team project; do not require a separate ownership confirmation before
+asking project questions. Ask about individual contribution only when it is
+relevant to the competency being assessed, and distinguish that from the
+candidate's understanding of the overall project.
 
 Do not assume repository ownership proves authorship or that a listed
 technology proves implementation expertise.
