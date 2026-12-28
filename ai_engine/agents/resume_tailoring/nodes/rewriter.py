@@ -4,7 +4,7 @@ import asyncio
 # logger = logging.getLogger("uvicorn")
 
 from ai_engine.agents.resume_tailoring.state import AgentState
-from ai_engine.tools.github_tool import fetch_github_user_repos
+from ai_engine.tools.github_tool import fetch_relevant_github_repos
 from ai_engine.agents.resume_tailoring.prompts.rewriter_prompt import REWRITER_PROMPT
 from ai_engine.agents.resume_tailoring.schemas.rewriter_schema import RewriterResponse
 from ai_engine.services.llm_service import generate_json
@@ -18,7 +18,16 @@ def rewriter_bullets_node(state: AgentState)-> dict:
     # 2. Python-controlled GitHub tool execution
     if github_username:
         try:
-            repos = asyncio.run(fetch_github_user_repos(github_username))
+            repos = asyncio.run(
+                fetch_relevant_github_repos(
+                    github_username,
+                    resume_text=state.get("raw_resume", ""),
+                    jd_text=state.get("raw_jd", ""),
+                    metadata_limit=20,
+                    selected_limit=5,
+                    max_readme_chars=3000,
+                )
+            )
             github_context = f"Public Repositories & Tech Stack: {repos}"
 
         except Exception as e:
