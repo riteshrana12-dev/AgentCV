@@ -40,7 +40,6 @@ export function ResumeAgentWorkflow({
           </motion.div>
         ))}
       </div>
-      <p className="resume-studio-workflow-footnote">Stages update from the resume-processing worker. There is no estimated percentage.</p>
     </section>
   );
 }
