@@ -1,6 +1,7 @@
 import client from "../config/prismaClient";
 import { cancelInterviewJobsForSessions } from "./workflowCancellation.service";
 import { deleteOwnedResumeRecords } from "./resumeDeletion.service";
+import { deleteInterviewGithubPreparation } from "./interviewGithubContext.service";
 
 export async function bulkDeleteHistory(
   userId: string,
@@ -16,7 +17,7 @@ export async function bulkDeleteHistory(
     cancelInterviewJobsForSessions(ownedSessions.map(({ id }) => id)),
   ]);
 
-  return client.$transaction(async (tx) => {
+  const result = await client.$transaction(async (tx) => {
     const evaluations = interviewIds.length
       ? await tx.interviewEvaluation.findMany({
           where: {
@@ -44,4 +45,9 @@ export async function bulkDeleteHistory(
       deletedResumeCount,
     };
   });
+
+  await Promise.all(
+    ownedSessions.map(({ id }) => deleteInterviewGithubPreparation(id)),
+  );
+  return result;
 }
