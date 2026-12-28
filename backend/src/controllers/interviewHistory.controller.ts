@@ -13,6 +13,7 @@ import {
   getInterviewExpiresAt,
   INTERVIEW_RETENTION_DAYS,
 } from "../services/retentionPolicy.service";
+import { deleteInterviewGithubPreparation } from "../services/interviewGithubContext.service";
 
 const jsonObject = z.record(z.string(), z.unknown());
 const nullableScore = z.number().min(0).max(100).nullable();
@@ -593,6 +594,8 @@ export const deleteInterviewHistoryItem = async (
         .status(404)
         .json({ message: "Interview session was not found." });
     }
+
+    await deleteInterviewGithubPreparation(sessionId);
 
     return res
       .status(200)
