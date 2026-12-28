@@ -9,7 +9,6 @@ import os
 from fastapi import APIRouter, WebSocket
 from pipecat.frames.frames import InputAudioRawFrame, LLMMessagesAppendFrame
 from pipecat.workers.runner import WorkerRunner
-from ai_engine.tools.github_tool import fetch_github_user_repos
 from .pipecat_pipeline import create_interview_pipeline
 from .brain import get_turn_instruction
 from .runtime_config import (
@@ -19,9 +18,7 @@ from .runtime_config import (
 )
 from .schema import (
     FrameType,
-    GitHubProjectContext,
     ServerEvent,
-    StandardInterviewContext,
     unpack_binary_frame,
     unpack_opus_audio_frame,
 )
@@ -112,31 +109,6 @@ async def interview_ws(websocket: WebSocket, session_id: str):
         state["barge_in_pending"] = True
 
     await send_event(type="state_change", state="preparing")
-
-    if isinstance(context, StandardInterviewContext) and context.githubUsername.strip():
-        try:
-            projects = await asyncio.wait_for(
-                fetch_github_user_repos(
-                    context.githubUsername,
-                    max_repos=3,
-                    max_readme_chars=3000,
-                ),
-                timeout=8.0,
-            )
-            context = context.model_copy(
-                update={
-                    "github_projects": [
-                        GitHubProjectContext.model_validate(project) for project in projects
-                    ]
-                }
-            )
-            logger.info(
-                "Session %s: loaded %d GitHub project context(s) for Pipecat",
-                session_id,
-                len(projects),
-            )
-        except Exception as exc:
-            logger.warning("Session %s: GitHub lookup failed: %s", session_id, exc)
 
     try:
         from pipecat.services.groq.tts import GroqTTSService
