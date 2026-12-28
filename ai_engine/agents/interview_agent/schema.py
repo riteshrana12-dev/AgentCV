@@ -52,6 +52,7 @@ class GitHubProjectContext(BaseModel):
     url: str = ""
     topics: list[str] = Field(default_factory=list)
     readme: str = ""
+    resume_project_match: bool = False
 
 
 class StrictContextModel(BaseModel):
