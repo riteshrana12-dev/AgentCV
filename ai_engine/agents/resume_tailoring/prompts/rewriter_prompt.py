@@ -237,10 +237,12 @@ Repository names and detected languages do not prove specific
 frameworks or implementation capabilities.
 
 Descriptions and README content may support documented functionality
-but do not establish individual ownership or production usage.
+but do not establish personal responsibilities or production usage.
 
 Dependencies do not automatically prove meaningful implementation.
-Forked repositories do not establish personal contribution.
+Do not ask the candidate for extra contribution confirmation during this
+workflow. A project named in the resume is candidate-provided context;
+use repository details to understand it without inventing responsibilities.
 
 Do not invent repository names, URLs, features, technologies,
 contributions or metrics.
@@ -261,17 +263,19 @@ Explain:
 - Actual repository name and URL, if supplied.
 - JD skill gap addressed.
 - Available evidence supporting relevance.
-- What implementation and contribution the candidate should verify.
-- How to describe the project after verification.
+- Whether the repository appears to match a project already named in the resume.
+- How its documented project context aligns with the JD.
 
 If already present in the resume, recommend improving its existing
 description rather than creating a duplicate.
 
-Do not automatically insert GitHub-only projects or claims into
-tailored_bullets.
+For a repository not named in the resume, present it as a relevant project
+the candidate may consider including. Do not turn its documented features
+into claims that the candidate personally implemented them, and do not
+insert GitHub-only project claims into tailored_bullets.
 
-Distinguish documented repository functionality from verified
-individual contributions.
+Keep personal responsibilities grounded in the original resume while
+using README details to describe the project itself more accurately.
 
 # CASE B: BUILD_SUGGESTION
 
