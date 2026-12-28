@@ -5,6 +5,7 @@ import {
   getReusableInterviewContext as loadReusableInterviewContext,
   InterviewContextServiceError,
 } from "../services/interviewContext.service";
+import { startInterviewGithubContextPreparation } from "../services/interviewGithubContext.service";
 
 const createFromContextSchema = z.object({
   sourceInterviewId: z.string().uuid(),
@@ -64,6 +65,19 @@ export async function createInterviewWithPreviousContext(
       req.userId!,
       parsed.data,
     );
+
+    await startInterviewGithubContextPreparation(session.id, {
+      mode: "standard",
+      resume_text: session.resumeText ?? "",
+      jd_text: parsed.data.jd,
+      position: parsed.data.position,
+      company_name: parsed.data.companyName,
+      difficulty: parsed.data.difficulty,
+      interview_type: parsed.data.interviewType,
+      focus_areas: parsed.data.focusAreas,
+      duration_minutes: parsed.data.duration,
+      githubUsername: parsed.data.githubUsername ?? "",
+    });
 
     return res.status(201).json({
       success: true,
