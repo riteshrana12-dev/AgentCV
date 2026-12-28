@@ -3,6 +3,7 @@ import { z } from "zod";
 import FormData from "form-data";
 import api from "../config/api";
 import Client from "../config/prismaClient";
+import { startInterviewGithubContextPreparation } from "../services/interviewGithubContext.service";
 
 const interviewSessionSchema = z.object({
   companyName: z.string().min(2).max(100),
@@ -95,6 +96,19 @@ export const mockInterview = async (req: Request, res: Response) => {
     await Client.interviewSession.update({
       where: { id: session.id },
       data: { resumeText: aiContext.resumeText, jd: aiContext.parseJd },
+    });
+
+    await startInterviewGithubContextPreparation(session.id, {
+      mode: "standard",
+      resume_text: aiContext.resumeText,
+      jd_text: aiContext.parseJd,
+      position: data.position,
+      company_name: data.companyName,
+      difficulty: data.difficulty,
+      interview_type: data.interviewType,
+      focus_areas: data.focusAreas,
+      duration_minutes: data.duration,
+      githubUsername: data.githubUsername ?? "",
     });
 
     return res.status(200).json({
