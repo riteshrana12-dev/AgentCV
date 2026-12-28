@@ -11,6 +11,7 @@ import {
   INTERVIEW_RETENTION_DAYS,
   RESUME_RETENTION_DAYS,
 } from "./retentionPolicy.service";
+import { deleteInterviewGithubPreparation } from "./interviewGithubContext.service";
 
 const DELETE_BATCH_SIZE = 100;
 const RETENTION_CLAIM_LEASE_MS = 10 * 60 * 1000;
@@ -181,6 +182,10 @@ async function deleteExpiredInterviews(cutoff: Date): Promise<number> {
       RETURNING session."id"
     `;
   });
+
+  await Promise.all(
+    deletedSessions.map(({ id }) => deleteInterviewGithubPreparation(id)),
+  );
 
   return deletedSessions.length;
 }
