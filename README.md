@@ -41,6 +41,8 @@ The current product is focused on individual career preparation. Company hiring 
 
 The report includes ATS and role-fit information, requirement coverage, skills, evidence-backed experience dimensions, formatting findings, tailored bullets, project advice, and application drafts.
 
+When a GitHub username is provided, AgentCV checks metadata for up to 20 recent public repositories, ranks them against the resume and job description, and fetches README content only for a shortlist of up to five. Resume-named projects are marked separately; GitHub-only projects can inform project advice but are not turned into personal achievement bullets.
+
 Resume uploads accept PDF and DOCX files up to 2 MB.
 
 ### Standard voice interview
@@ -48,6 +50,10 @@ Resume uploads accept PDF and DOCX files up to 2 MB.
 The setup accepts the role, level, interview type, duration, resume text, job description, focus areas, and optional GitHub context. The interviewer follows the selected interview type and level, asks one question at a time, and adapts follow-ups to the candidate's answers.
 
 The browser sends microphone audio to Node over WebRTC. Node's Werift bridge connects to the Python Pipecat agent over an internal WebSocket. Candidate audio is decoded and passed through Silero VAD and Groq Whisper; Gemini generates interviewer responses, with an optional OpenRouter fallback if configured. Groq TTS speaks the response. Node persists turns in PostgreSQL and relays transcript, state, and timer events to the browser.
+
+Before WebRTC starts, Node prepares the complete standard interview context. For a supplied GitHub username, the AI service ranks metadata from up to 20 recent public repositories and fetches README content for up to three relevant projects. The frontend waits for this preparation to finish before opening the live transport, so GitHub requests are not part of AI WebSocket startup.
+
+The prepared context is temporarily cached in Redis with a one-hour fallback expiry. When the AI connection initializes, Node copies it into the interview recovery snapshot and removes the temporary cache entry. The recovery cache keeps the context and saved turns through the interview's duration and 30-minute reconnect grace period; completion and session deletion clean up the relevant cache entries.
 
 ### Adaptive learning interview
 
