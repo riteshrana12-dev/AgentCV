@@ -2,6 +2,7 @@ import { Router } from "express";
 import { authMiddleware } from "../middleware/auth.middleware";
 import multer from "../middleware/multer.middleware";
 import { mockInterview } from "../controllers/mockInterview.controller";
+import { getInterviewGithubContextStatus } from "../controllers/interviewGithubContext.controller";
 import {
   createInterviewWithPreviousContext,
   getInterviewReuseContext,
@@ -45,6 +46,11 @@ interviewRouter.post(
   authMiddleware,
   aiWorkflowRateLimit,
   createInterviewWithPreviousContext,
+);
+interviewRouter.get(
+  "/:id/github-context-status",
+  authMiddleware,
+  getInterviewGithubContextStatus,
 );
 
 interviewRouter.post("/webrtc/signal", authMiddleware, postWebRTCSignal);
