@@ -119,7 +119,7 @@ export async function createInterviewFromSavedContext(
         resumeText,
         status: "created",
       },
-      select: { id: true },
+      select: { id: true, resumeText: true },
     });
 
     return session;
