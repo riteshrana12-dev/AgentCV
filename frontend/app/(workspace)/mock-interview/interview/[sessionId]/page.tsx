@@ -187,6 +187,25 @@ export default function MockInterview() {
     const apiBaseUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001/api/v1";
 
     try {
+      // GitHub enrichment is started when the session is created. Wait here so
+      // its network calls do not sit between WebSocket startup and the first question.
+      const preparationDeadline = Date.now() + 12_000;
+      while (Date.now() < preparationDeadline) {
+        if (attempt !== transportAttemptRef.current) return;
+        try {
+          const response = await api.get(
+            `/interview/${encodeURIComponent(sessionId)}/github-context-status`,
+            { timeout: 3_000 },
+          );
+          if (response.data?.status !== "preparing") break;
+        } catch {
+          // GitHub enrichment is optional; a status endpoint failure must not block the interview.
+          break;
+        }
+        await new Promise((resolve) => window.setTimeout(resolve, 400));
+      }
+      if (attempt !== transportAttemptRef.current) return;
+
       await disconnectInterview();
       if (attempt !== transportAttemptRef.current) return;
       await connectInterview(apiBaseUrl, sessionId, stream);
