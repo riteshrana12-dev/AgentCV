@@ -45,17 +45,25 @@ export async function getReusableInterviewContext(
       focusAreas: true,
       githubUsername: true,
       evaluation: {
-        select: { status: true, completedAt: true, createdAt: true, updatedAt: true },
+        select: {
+          status: true,
+          completedAt: true,
+          createdAt: true,
+          updatedAt: true,
+        },
       },
     },
   });
 
   if (!interview) return null;
   if (getInterviewExpiresAt(interview, interview.evaluation) <= new Date()) {
-    throw new InterviewContextServiceError("This interview context has expired.", 410);
+    throw new InterviewContextServiceError(
+      "This interview context has expired.",
+      410,
+    );
   }
 
-  if (!interview.resumeText?.trim() || !interview.jd.trim()) {
+  if (!interview.resumeText?.trim() || !interview.jd?.trim()) {
     throw new InterviewContextServiceError(
       "This interview does not have saved resume and job context to reuse.",
       409,
@@ -82,7 +90,12 @@ export async function createInterviewFromSavedContext(
         startedAt: true,
         endedAt: true,
         evaluation: {
-          select: { status: true, completedAt: true, createdAt: true, updatedAt: true },
+          select: {
+            status: true,
+            completedAt: true,
+            createdAt: true,
+            updatedAt: true,
+          },
         },
       },
     });
@@ -94,7 +107,10 @@ export async function createInterviewFromSavedContext(
       );
     }
     if (getInterviewExpiresAt(source, source.evaluation) <= new Date()) {
-      throw new InterviewContextServiceError("This interview context has expired.", 410);
+      throw new InterviewContextServiceError(
+        "This interview context has expired.",
+        410,
+      );
     }
 
     const resumeText = source.resumeText?.trim();
