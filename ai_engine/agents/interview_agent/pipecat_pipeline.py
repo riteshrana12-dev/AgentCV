@@ -46,7 +46,7 @@ from pipecat.turns.user_turn_strategies import UserTurnStrategies
 
 from .brain import MODEL_NAME, _build_interview_prompt
 from .fallback_llm import GeminiWithOpenRouterFallback
-from .schema import InterviewContext, pack_audio_out
+from .schema import InterviewContext, InterviewResumeTurn, pack_audio_out
 
 logger = logging.getLogger(__name__)
 
@@ -390,6 +390,7 @@ def create_interview_pipeline(
     on_barge_in: Callable[[], None],
     tts_service: FrameProcessor,
     prepare_turn_instruction: TurnInstructionProvider,
+    resume_turns: list[InterviewResumeTurn] | None = None,
 ) -> tuple[PipelineWorker, InterviewFrameObserver, FrameProcessor]:
     """Build the STT -> turn manager -> streaming LLM -> interruptible TTS flow."""
     groq_api_key = os.environ.get("GROQ_API_KEY")
@@ -402,13 +403,27 @@ def create_interview_pipeline(
 
     system_prompt = _build_interview_prompt(context) + """
 
-This is a live spoken interview. On the first model run, welcome the candidate briefly
-and ask one concise opening question. On each later run, respond to the candidate's latest
-answer and ask exactly one adaptive follow-up or next interview question. Keep every turn
-to one or two short spoken sentences. Do not output analysis, labels, or markdown.
+This is a live spoken interview. For a new session, welcome the candidate briefly and ask
+one concise opening question. For a resumed session, follow the recovery instruction and
+continue from the saved conversation without restarting the interview. On later turns,
+respond to the candidate's latest answer and ask exactly one relevant follow-up or next
+interview question. Keep every turn to one or two short spoken sentences. Do not output
+analysis, labels, or markdown.
 """
 
     llm_context = LLMContext()
+    # Keep recovery context bounded so a long session cannot inflate every LLM
+    # request. The persisted transcript remains complete in Node and the database.
+    for turn in (resume_turns or [])[-32:]:
+        text = turn.text.strip()
+        if not text:
+            continue
+        llm_context.add_message(
+            {
+                "role": "assistant" if turn.role == "agent" else "user",
+                "content": text[:2_000],
+            }
+        )
     # Require a sustained, confident speech signal before starting a user turn.
     # The mic remains live during TTS for barge-in, so this filters brief echo/noise
     # spikes without disabling interruption detection.
