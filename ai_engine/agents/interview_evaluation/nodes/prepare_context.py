@@ -19,6 +19,7 @@ def prepare_context_node(state: dict) -> dict:
     configuration = {
         "mode": session.interviewMode,
         "adaptiveContext": session.adaptiveContext,
+        "projectContext": session.projectContext,
         "learningTrack": session.learningTrack,
         "companyName": session.companyName,
         "position": session.position,
