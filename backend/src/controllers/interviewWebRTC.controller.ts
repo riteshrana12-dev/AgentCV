@@ -69,7 +69,19 @@ export const postWebRTCSignal = async (req: Request, res: Response) => {
       Array.isArray(interviewSession.adaptiveContext))
   ) {
     return res.status(409).json({
-      message: "Adaptive interview context is not ready. Please prepare the session again.",
+      message:
+        "Adaptive interview context is not ready. Please prepare the session again.",
+    });
+  }
+  if (
+    interviewSession.interviewMode === "project" &&
+    (!interviewSession.projectContext ||
+      typeof interviewSession.projectContext !== "object" ||
+      Array.isArray(interviewSession.projectContext))
+  ) {
+    return res.status(409).json({
+      message:
+        "Project interview context is not ready. Prepare the project again.",
     });
   }
 
@@ -100,6 +112,7 @@ export const postWebRTCSignal = async (req: Request, res: Response) => {
       {
         interviewMode: interviewSession.interviewMode,
         adaptiveContext: interviewSession.adaptiveContext,
+        projectContext: interviewSession.projectContext,
         resumeText: interviewSession.resumeText,
         jd: interviewSession.jd,
         position: interviewSession.position,
@@ -209,6 +222,7 @@ export const getInterviewReconnectState = async (
         id: true,
         interviewMode: true,
         adaptiveContext: true,
+        projectContext: true,
         learningTrack: true,
         status: true,
         companyName: true,
@@ -264,6 +278,7 @@ export const getInterviewReconnectState = async (
       interviewContext: {
         mode: session.interviewMode,
         adaptiveContext: session.adaptiveContext,
+        projectContext: session.projectContext,
         learningTrack: session.learningTrack,
         resumeText: session.resumeText,
         jd: session.jd,
