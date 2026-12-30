@@ -53,7 +53,7 @@ type InterviewHistoryEntry = {
   position: string;
   difficulty: string;
   interviewType: string;
-  interviewMode: "standard" | "adaptive";
+  interviewMode: "standard" | "adaptive" | "project";
   status: "created" | "in_progress" | "completed" | "abandoned" | string;
   duration: number;
   startedAt: string;
@@ -64,7 +64,14 @@ type InterviewHistoryEntry = {
 };
 
 type DateRange = "all" | "7" | "30" | "90";
-type HistoryPage = { page: number; limit: number; total: number; totalPages: number; hasNextPage: boolean; hasPreviousPage: boolean };
+type HistoryPage = {
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
+  hasNextPage: boolean;
+  hasPreviousPage: boolean;
+};
 
 function formatDate(value: string) {
   const date = new Date(value);
@@ -112,18 +119,34 @@ export function InterviewHistoryList() {
     useState<InterviewHistoryEntry | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [page, setPage] = useState(1);
-  const [pagination, setPagination] = useState<HistoryPage>({ page: 1, limit: 20, total: 0, totalPages: 0, hasNextPage: false, hasPreviousPage: false });
+  const [pagination, setPagination] = useState<HistoryPage>({
+    page: 1,
+    limit: 20,
+    total: 0,
+    totalPages: 0,
+    hasNextPage: false,
+    hasPreviousPage: false,
+  });
 
   useEffect(() => {
     let active = true;
-    const query = new URLSearchParams({ page: String(page), limit: "20", search, status: statusFilter, type: typeFilter, mode: modeFilter, range: dateRange });
+    const query = new URLSearchParams({
+      page: String(page),
+      limit: "20",
+      search,
+      status: statusFilter,
+      type: typeFilter,
+      mode: modeFilter,
+      range: dateRange,
+    });
     const timer = window.setTimeout(() => {
       void api
         .get(`/interview/history?${query.toString()}`)
         .then((response) => {
           const rows = response.data?.data;
           if (active) setEntries(Array.isArray(rows) ? rows : []);
-          if (active && response.data?.pagination) setPagination(response.data.pagination as HistoryPage);
+          if (active && response.data?.pagination)
+            setPagination(response.data.pagination as HistoryPage);
         })
         .catch((cause) => {
           if (active) {
@@ -155,7 +178,8 @@ export function InterviewHistoryList() {
       const total = Math.max(0, pagination.total - 1);
       const totalPages = Math.ceil(total / pagination.limit);
       setPagination((current) => ({ ...current, total, totalPages }));
-      if (pagination.page > Math.max(1, totalPages)) setPage(Math.max(1, totalPages));
+      if (pagination.page > Math.max(1, totalPages))
+        setPage(Math.max(1, totalPages));
       setSessionToDelete(null);
       toast.success("Interview removed from your history");
     } catch (cause) {
@@ -174,7 +198,12 @@ export function InterviewHistoryList() {
           <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             value={search}
-            onChange={(event) => { setSearch(event.target.value); setPage(1); setLoading(true); setError(""); }}
+            onChange={(event) => {
+              setSearch(event.target.value);
+              setPage(1);
+              setLoading(true);
+              setError("");
+            }}
             placeholder="Search role or company"
             aria-label="Search interviews by role or company"
             className="pl-9"
@@ -182,7 +211,12 @@ export function InterviewHistoryList() {
         </div>
         <Select
           value={statusFilter}
-          onValueChange={(value) => { setStatusFilter(value ?? "all"); setPage(1); setLoading(true); setError(""); }}
+          onValueChange={(value) => {
+            setStatusFilter(value ?? "all");
+            setPage(1);
+            setLoading(true);
+            setError("");
+          }}
         >
           <SelectTrigger
             aria-label="Filter interviews by status"
@@ -200,7 +234,12 @@ export function InterviewHistoryList() {
         </Select>
         <Select
           value={typeFilter}
-          onValueChange={(value) => { setTypeFilter(value ?? "all"); setPage(1); setLoading(true); setError(""); }}
+          onValueChange={(value) => {
+            setTypeFilter(value ?? "all");
+            setPage(1);
+            setLoading(true);
+            setError("");
+          }}
         >
           <SelectTrigger
             aria-label="Filter interviews by type"
@@ -217,7 +256,12 @@ export function InterviewHistoryList() {
         </Select>
         <Select
           value={modeFilter}
-          onValueChange={(value) => { setModeFilter(value ?? "all"); setPage(1); setLoading(true); setError(""); }}
+          onValueChange={(value) => {
+            setModeFilter(value ?? "all");
+            setPage(1);
+            setLoading(true);
+            setError("");
+          }}
         >
           <SelectTrigger
             aria-label="Filter interviews by mode"
@@ -229,11 +273,17 @@ export function InterviewHistoryList() {
             <SelectItem value="all">All modes</SelectItem>
             <SelectItem value="standard">Standard</SelectItem>
             <SelectItem value="adaptive">Adaptive</SelectItem>
+            <SelectItem value="project">Project</SelectItem>
           </SelectContent>
         </Select>
         <Select
           value={dateRange}
-          onValueChange={(value) => { setDateRange((value ?? "all") as DateRange); setPage(1); setLoading(true); setError(""); }}
+          onValueChange={(value) => {
+            setDateRange((value ?? "all") as DateRange);
+            setPage(1);
+            setLoading(true);
+            setError("");
+          }}
         >
           <SelectTrigger
             aria-label="Filter interviews by date"
@@ -250,7 +300,40 @@ export function InterviewHistoryList() {
         </Select>
       </div>
 
-      {!loading && pagination.totalPages > 1 && <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card px-4 py-3"><p className="text-sm text-muted-foreground">Page {pagination.page} of {pagination.totalPages} · {pagination.total} interviews</p><div className="flex gap-2"><Button variant="outline" size="sm" disabled={!pagination.hasPreviousPage} onClick={() => { setLoading(true); setPage((current) => Math.max(1, current - 1)); }}><ChevronLeft />Previous</Button><Button variant="outline" size="sm" disabled={!pagination.hasNextPage} onClick={() => { setLoading(true); setPage((current) => current + 1); }}>Next<ChevronRight /></Button></div></div>}
+      {!loading && pagination.totalPages > 1 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card px-4 py-3">
+          <p className="text-sm text-muted-foreground">
+            Page {pagination.page} of {pagination.totalPages} ·{" "}
+            {pagination.total} interviews
+          </p>
+          <div className="flex gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={!pagination.hasPreviousPage}
+              onClick={() => {
+                setLoading(true);
+                setPage((current) => Math.max(1, current - 1));
+              }}
+            >
+              <ChevronLeft />
+              Previous
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={!pagination.hasNextPage}
+              onClick={() => {
+                setLoading(true);
+                setPage((current) => current + 1);
+              }}
+            >
+              Next
+              <ChevronRight />
+            </Button>
+          </div>
+        </div>
+      )}
 
       {error && (
         <Alert variant="destructive">
@@ -270,10 +353,7 @@ export function InterviewHistoryList() {
           {filteredEntries.map((entry) => {
             const detailsHref = `/history/interview/${encodeURIComponent(entry.id)}`;
             return (
-              <Card
-                key={entry.id}
-                className="interview-history-card"
-              >
+              <Card key={entry.id} className="interview-history-card">
                 <CardContent className="flex flex-col justify-between gap-5 p-5 sm:flex-row sm:items-center sm:p-6">
                   <Link
                     href={detailsHref}
@@ -288,7 +368,9 @@ export function InterviewHistoryList() {
                         <Badge variant={statusVariant(entry.status)}>
                           {statusLabel(entry.status)}
                         </Badge>
-                        <Badge variant="secondary" className="capitalize">{entry.interviewMode}</Badge>
+                        <Badge variant="secondary" className="capitalize">
+                          {entry.interviewMode}
+                        </Badge>
                         <Badge variant="outline">{entry.interviewType}</Badge>
                       </div>
                       <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
