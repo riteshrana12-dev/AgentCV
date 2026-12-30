@@ -23,6 +23,7 @@ import {
 export type InterviewSessionInit = {
   interviewMode?: InterviewMode;
   adaptiveContext?: Prisma.JsonValue | null;
+  projectContext?: Prisma.JsonValue | null;
   resumeText?: string | null;
   jd?: string | null;
   position?: string | null;
@@ -34,7 +35,9 @@ export type InterviewSessionInit = {
   githubUsername?: string | null;
 };
 
-function isJsonObject(value: Prisma.JsonValue | null | undefined): value is Prisma.JsonObject {
+function isJsonObject(
+  value: Prisma.JsonValue | null | undefined,
+): value is Prisma.JsonObject {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
@@ -86,8 +89,9 @@ function enqueuePersistence(bridge: PeerBridge, task: () => Promise<void>) {
 function buildAiInitPayload(
   session: InterviewSessionInit,
   recovery: Awaited<ReturnType<typeof getInterviewRecoverySnapshot>>,
-  isReconnect: boolean,
-  preparedContext: Awaited<ReturnType<typeof getPreparedStandardInterviewContext>>,
+  preparedContext: Awaited<
+    ReturnType<typeof getPreparedStandardInterviewContext>
+  >,
 ) {
   const standardContext = {
     mode: "standard",
@@ -103,22 +107,44 @@ function buildAiInitPayload(
     duration_minutes: session.duration ?? 15,
     githubUsername: session.githubUsername ?? "",
   };
-  const sessionContext = session.interviewMode === "adaptive"
-    ? isJsonObject(session.adaptiveContext) && session.adaptiveContext.mode === "adaptive"
-      ? session.adaptiveContext
-      : (() => { throw new Error("Adaptive interview context is missing or invalid."); })()
-    : standardContext;
+  let sessionContext: Prisma.JsonObject;
+  if (session.interviewMode === "adaptive") {
+    if (
+      !isJsonObject(session.adaptiveContext) ||
+      session.adaptiveContext.mode !== "adaptive"
+    ) {
+      throw new Error("Adaptive interview context is missing or invalid.");
+    }
+    sessionContext = session.adaptiveContext;
+  } else if (session.interviewMode === "project") {
+    if (!isJsonObject(session.projectContext)) {
+      throw new Error("Project interview context is missing or invalid.");
+    }
+    sessionContext = {
+      mode: "project",
+      duration_minutes: session.duration ?? 15,
+      difficulty: session.difficulty ?? "mid",
+      project: session.projectContext,
+    };
+  } else {
+    sessionContext = standardContext;
+  }
   const context =
-    session.interviewMode === "standard" && preparedContext
+    recovery?.context ??
+    (session.interviewMode === "standard" && preparedContext
       ? preparedContext
-      : recovery?.context ?? sessionContext;
+      : sessionContext);
+  const isConversationReconnect = Boolean(
+    recovery &&
+    (recovery.status === "in_progress" || recovery.turns.length > 0),
+  );
 
   return {
     type: "init",
     context,
     resume_state: recovery
       ? {
-          is_reconnect: isReconnect,
+          is_reconnect: isConversationReconnect,
           started_at: recovery.startedAt,
           duration_minutes: recovery.durationMinutes,
           remaining_seconds: recovery.remainingSeconds,
@@ -209,9 +235,13 @@ function forwardAiMessage(
   ) {
     bridge.interviewBegan = true;
     enqueuePersistence(bridge, async () => {
-      await Client.interviewSession.update({
-        where: { id: bridge.sessionId },
-        data: { status: "in_progress" },
+      // The duration clock starts when the candidate begins, not when setup or
+      // repository preparation created the session. A reconnect must never
+      // reset this timestamp, so only the initial created -> in_progress
+      // transition is allowed to write it.
+      await Client.interviewSession.updateMany({
+        where: { id: bridge.sessionId, status: "created" },
+        data: { status: "in_progress", startedAt: new Date() },
       });
     });
   }
@@ -272,7 +302,6 @@ function sendToAi(bridge: PeerBridge, message: QueuedMessage) {
 function connectAiSocket(
   bridge: PeerBridge,
   session: InterviewSessionInit,
-  isReconnect: boolean,
   previousPersistence: Promise<void>,
 ) {
   const aiEngineBaseUrl = (
@@ -304,9 +333,7 @@ function connectAiSocket(
       }
 
       aiSocket.send(
-        JSON.stringify(
-          buildAiInitPayload(session, recovery, isReconnect, preparedContext),
-        ),
+        JSON.stringify(buildAiInitPayload(session, recovery, preparedContext)),
       );
       if (preparedContext) {
         if (recovery?.contextCached) {
@@ -464,7 +491,6 @@ function createAndRegisterBridge(
   sessionId: string,
   peerId: string,
   session: InterviewSessionInit,
-  isReconnect = false,
   previousPersistence: Promise<void> = Promise.resolve(),
 ): PeerBridge {
   const peer = new RTCPeerConnection({
@@ -489,7 +515,7 @@ function createAndRegisterBridge(
   };
 
   bridgeBySession.set(sessionId, bridge);
-  connectAiSocket(bridge, session, isReconnect, previousPersistence);
+  connectAiSocket(bridge, session, previousPersistence);
 
   peer.onicecandidate = (event) => {
     if (!event.candidate) return;
@@ -551,7 +577,6 @@ export async function handleWebRTCSignal(
       sessionId,
       peerId,
       session,
-      true,
       previousPersistence,
     );
   }
