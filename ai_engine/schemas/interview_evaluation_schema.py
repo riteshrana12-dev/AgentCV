@@ -22,13 +22,14 @@ class InterviewTurn(StrictModel):
 
 class InterviewSession(StrictModel):
     id: str = Field(min_length=1)
-    interviewMode: Literal["standard", "adaptive"] = "standard"
+    interviewMode: Literal["standard", "adaptive", "project"] = "standard"
     adaptiveContext: dict[str, Any] | None = None
+    projectContext: dict[str, Any] | None = None
     learningTrack: str | None = None
     companyName: str | None = None
     position: str = Field(min_length=1)
     difficulty: Literal["intern","junior", "mid", "senior"]
-    jd: str = ""
+    jd: str | None = None
     resumeText: str | None = None
     interviewType: Literal["technical", "behavioral", "mixed"]
     focusAreas: str | None = None
@@ -43,7 +44,10 @@ class InterviewSession(StrictModel):
         if self.interviewMode == "adaptive":
             if not self.adaptiveContext or self.adaptiveContext.get("mode") != "adaptive":
                 raise ValueError("Adaptive interview evaluation requires its saved adaptive context.")
-        elif not self.jd.strip():
+        elif self.interviewMode == "project":
+            if not self.projectContext:
+                raise ValueError("Project interview evaluation requires its saved project context.")
+        elif not (self.jd or "").strip():
             raise ValueError("Standard interview evaluation requires a job description.")
         return self
 
