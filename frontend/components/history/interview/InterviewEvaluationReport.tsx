@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { LoaderCircle, Map as MapIcon, Search } from "lucide-react";
+import { ExternalLink, LoaderCircle, Map as MapIcon, Search } from "lucide-react";
 import {
   Award,
   BookOpenCheck,
@@ -140,6 +140,15 @@ export type InterviewEvaluation = {
   errorMessage?: string | null;
 };
 
+type ProjectReportContext = {
+  owner: string;
+  name: string;
+  description: string;
+  url: string;
+  language: string | null;
+  topics: string[];
+};
+
 function formatLabel(value: string) {
   return value
     .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
@@ -213,12 +222,16 @@ function TypeAnalysisCard({ title, value }: { title: string; value: Record<strin
 export function InterviewEvaluationReport({
   evaluation,
   turns = [],
+  interviewMode = "standard",
+  projectContext,
   onBuildRoadmap,
   isBuildingRoadmap = false,
   canBuildRoadmap = true,
 }: {
   evaluation: InterviewEvaluation;
   turns?: InterviewTurnSummary[];
+  interviewMode?: "standard" | "adaptive" | "project";
+  projectContext?: ProjectReportContext | null;
   onBuildRoadmap?: () => void;
   isBuildingRoadmap?: boolean;
   canBuildRoadmap?: boolean;
@@ -231,7 +244,9 @@ export function InterviewEvaluationReport({
   const alignment = evaluation.jobAlignmentAnalysis;
   const recommendations = evaluation.recommendations;
   const typeAnalysis = evaluation.typeSpecificAnalysis;
-  const sections = ["overview", "questions", "competencies", "communication", "alignment", "roadmap"];
+  const sections = ["overview", "questions", "competencies", "communication"];
+  if (alignment || evaluation.jobAlignmentScore != null) sections.push("alignment");
+  sections.push("roadmap");
   if (evaluation.adaptiveProgress) sections.splice(4, 0, "progress");
   const filteredQuestions = (evaluation.questionEvaluations ?? []).filter((item) =>
     `${item.question} ${item.feedback} ${item.questionType}`.toLowerCase().includes(questionSearch.trim().toLowerCase()),
@@ -269,6 +284,32 @@ export function InterviewEvaluationReport({
           <h3 className="font-medium">Executive summary</h3>
           <p className="mt-2 text-sm leading-6 text-muted-foreground">{evaluation.executiveSummary}</p>
         </div>
+      )}
+
+      {interviewMode === "project" && projectContext && (
+        <Card>
+          <CardHeader className="gap-3 sm:flex-row sm:items-start sm:justify-between">
+            <div>
+              <CardTitle className="text-base">Project discussed</CardTitle>
+              <CardDescription>
+                This report assesses your answers about the repository you selected.
+              </CardDescription>
+            </div>
+            <Button variant="outline" size="sm" render={<a href={projectContext.url} target="_blank" rel="noreferrer" />}>
+              Open repository <ExternalLink />
+            </Button>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <p className="break-words font-semibold">{projectContext.owner}/{projectContext.name}</p>
+            <p className="text-sm leading-6 text-muted-foreground">
+              {projectContext.description || "No repository description was provided."}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {projectContext.language && <Badge variant="secondary">{projectContext.language}</Badge>}
+              {projectContext.topics.map((topic) => <Badge key={topic} variant="outline">{topic}</Badge>)}
+            </div>
+          </CardContent>
+        </Card>
       )}
 
       <div className="grid gap-4 lg:grid-cols-2">
