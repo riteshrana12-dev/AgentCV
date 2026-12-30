@@ -67,6 +67,13 @@ ADAPTIVE_TURN_INSTRUCTIONS = {
         "within the adaptive learning track. Do not repeat the interrupted question. Return "
         "only words to speak."
     ),
+    "resume_interview": (
+        "Continue this adaptive learning interview from the recovered conversation. Do not "
+        "welcome the candidate again. If the last saved interviewer turn is an unanswered "
+        "question, repeat it once; otherwise ask one fresh question based on the saved exchange "
+        "and selected learning track. Do not repeat a question that already received an answer. "
+        "Return only words to speak."
+    ),
 }
 
 
