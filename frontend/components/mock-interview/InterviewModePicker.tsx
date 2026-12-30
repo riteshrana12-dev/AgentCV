@@ -9,8 +9,10 @@ import {
   BrainCircuit,
   Check,
   Clock3,
+  Code2,
   FileSearch,
   History,
+  GitBranch,
   Map,
   Mic2,
   Sparkles,
@@ -20,7 +22,10 @@ import { Button } from "@/components/ui/button";
 import api from "@/config/api";
 
 const standardDetails = [
-  { icon: FileSearch, text: "Use a resume and job description, or reuse saved context." },
+  {
+    icon: FileSearch,
+    text: "Use a resume and job description, or reuse saved context.",
+  },
   { icon: Mic2, text: "Choose the role, level, question style, and duration." },
   { icon: AudioLines, text: "Answer aloud; follow-ups adapt to your answers." },
 ];
@@ -28,7 +33,25 @@ const standardDetails = [
 const adaptiveDetails = [
   { icon: History, text: "Unlocks after three evaluated interviews." },
   { icon: BrainCircuit, text: "Revisit recurring gaps with fresh questions." },
-  { icon: Map, text: "Past answers, feedback, and roadmap progress guide practice." },
+  {
+    icon: Map,
+    text: "Past answers, feedback, and roadmap progress guide practice.",
+  },
+];
+
+const projectDetails = [
+  {
+    icon: GitBranch,
+    text: "Choose one public repository by username and repo name.",
+  },
+  {
+    icon: Code2,
+    text: "Practise explaining its design, implementation, and trade-offs.",
+  },
+  {
+    icon: AudioLines,
+    text: "Use the voice interviewer for project-focused questions.",
+  },
 ];
 
 export default function InterviewModePicker() {
@@ -43,7 +66,8 @@ export default function InterviewModePicker() {
   useEffect(() => {
     let active = true;
 
-    api.get("/adaptive-interview/eligibility")
+    api
+      .get("/adaptive-interview/eligibility")
       .then((response) => {
         if (active) setEligibility(response.data?.eligibility ?? null);
       })
@@ -54,7 +78,9 @@ export default function InterviewModePicker() {
         if (active) setEligibilityLoading(false);
       });
 
-    return () => { active = false; };
+    return () => {
+      active = false;
+    };
   }, []);
 
   return (
@@ -65,9 +91,18 @@ export default function InterviewModePicker() {
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: reduceMotion ? 0 : 0.36 }}
       >
-        <Badge className="interview-mode-eyebrow"><Sparkles /> VOICE PRACTICE / CHOOSE YOUR PATH</Badge>
-        <h1>Choose how to<br /><span>practice forward.</span></h1>
-        <p>Prepare for a role or revisit skills from past interviews.</p>
+        <Badge className="interview-mode-eyebrow">
+          <Sparkles /> VOICE PRACTICE / CHOOSE YOUR PATH
+        </Badge>
+        <h1>
+          Choose how to
+          <br />
+          <span>practice forward.</span>
+        </h1>
+        <p>
+          Practise for a role, revisit learning gaps, or focus on a project you
+          choose.
+        </p>
       </motion.header>
 
       <section className="interview-mode-grid" aria-label="Interview modes">
@@ -75,22 +110,40 @@ export default function InterviewModePicker() {
           className="interview-mode-card interview-mode-card--standard"
           initial={reduceMotion ? false : { opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: reduceMotion ? 0 : 0.42, delay: reduceMotion ? 0 : 0.06 }}
+          transition={{
+            duration: reduceMotion ? 0 : 0.42,
+            delay: reduceMotion ? 0 : 0.06,
+          }}
         >
           <div className="interview-mode-card-top">
             <Badge className="interview-mode-number">01 / STANDARD</Badge>
-            <span className="interview-mode-icon"><Mic2 /></span>
+            <span className="interview-mode-icon">
+              <Mic2 />
+            </span>
           </div>
           <h2>Practice for a role.</h2>
-          <p className="interview-mode-lead">Set up a role-focused practice session.</p>
+          <p className="interview-mode-lead">
+            Set up a role-focused practice session.
+          </p>
           <ul>
             {standardDetails.map(({ icon: Icon, text }) => (
-              <li key={text}><span><Icon /></span><p>{text}</p></li>
+              <li key={text}>
+                <span>
+                  <Icon />
+                </span>
+                <p>{text}</p>
+              </li>
             ))}
           </ul>
           <div className="interview-mode-footer">
-            <span><Check /> Available any time</span>
-            <Button render={<Link href="/mock-interview/session-context-creation" />}>Set up standard <ArrowRight /></Button>
+            <span>
+              <Check /> Available any time
+            </span>
+            <Button
+              render={<Link href="/mock-interview/session-context-creation" />}
+            >
+              Set up standard <ArrowRight />
+            </Button>
           </div>
         </motion.article>
 
@@ -98,21 +151,36 @@ export default function InterviewModePicker() {
           className="interview-mode-card interview-mode-card--adaptive"
           initial={reduceMotion ? false : { opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: reduceMotion ? 0 : 0.42, delay: reduceMotion ? 0 : 0.14 }}
+          transition={{
+            duration: reduceMotion ? 0 : 0.42,
+            delay: reduceMotion ? 0 : 0.14,
+          }}
         >
           <div className="interview-mode-card-top">
-            <Badge className="interview-mode-number"><Sparkles /> 02 / ADAPTIVE</Badge>
-            <span className="interview-mode-icon"><BrainCircuit /></span>
+            <Badge className="interview-mode-number">
+              <Sparkles /> 02 / ADAPTIVE
+            </Badge>
+            <span className="interview-mode-icon">
+              <BrainCircuit />
+            </span>
           </div>
           <h2>Practice what needs work.</h2>
-          <p className="interview-mode-lead">Use your history to target what needs practice.</p>
+          <p className="interview-mode-lead">
+            Use your history to target what needs practice.
+          </p>
           <ul>
             {adaptiveDetails.map(({ icon: Icon, text }) => (
-              <li key={text}><span><Icon /></span><p>{text}</p></li>
+              <li key={text}>
+                <span>
+                  <Icon />
+                </span>
+                <p>{text}</p>
+              </li>
             ))}
           </ul>
           <div className="interview-mode-footer">
-            <span><Clock3 />
+            <span>
+              <Clock3 />
               {eligibilityLoading
                 ? "Checking your interview history"
                 : eligibility?.eligible
@@ -122,16 +190,65 @@ export default function InterviewModePicker() {
                     : "Eligibility check unavailable"}
             </span>
             {eligibility?.eligible ? (
-              <Button variant="outline" render={<Link href="/mock-interview/adaptive" />}>Explore adaptive <ArrowRight /></Button>
+              <Button
+                variant="outline"
+                render={<Link href="/mock-interview/adaptive" />}
+              >
+                Explore adaptive <ArrowRight />
+              </Button>
             ) : (
-              <Button variant="outline" disabled title="Adaptive practice unlocks after three eligible evaluated interviews">
+              <Button
+                variant="outline"
+                disabled
+                title="Adaptive practice unlocks after three eligible evaluated interviews"
+              >
                 {eligibilityLoading ? "Checking…" : "Locked"}
               </Button>
             )}
           </div>
         </motion.article>
-      </section>
 
+        <motion.article
+          className="interview-mode-card interview-mode-card--project"
+          initial={reduceMotion ? false : { opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{
+            duration: reduceMotion ? 0 : 0.42,
+            delay: reduceMotion ? 0 : 0.22,
+          }}
+        >
+          <div className="interview-mode-card-top">
+            <Badge className="interview-mode-number">
+              <GitBranch /> 03 / PROJECT
+            </Badge>
+            <span className="interview-mode-icon">
+              <Code2 />
+            </span>
+          </div>
+          <h2>Defend your decisions.</h2>
+          <p className="interview-mode-lead">
+            Practise a focused conversation about a project you choose.
+          </p>
+          <ul>
+            {projectDetails.map(({ icon: Icon, text }) => (
+              <li key={text}>
+                <span>
+                  <Icon />
+                </span>
+                <p>{text}</p>
+              </li>
+            ))}
+          </ul>
+          <div className="interview-mode-footer">
+            <span>
+              <GitBranch /> One selected public repository
+            </span>
+            <Button render={<Link href="/mock-interview/project" />}>
+              Set up project <ArrowRight />
+            </Button>
+          </div>
+        </motion.article>
+      </section>
     </main>
   );
 }
