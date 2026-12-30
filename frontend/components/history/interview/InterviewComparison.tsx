@@ -38,7 +38,15 @@ function Difference({ current, previous }: { current: number | null | undefined;
   return <span className="inline-flex items-center gap-1 text-xs font-medium">{delta > 0 ? <ArrowUp className="size-3 text-emerald-600" /> : <ArrowDown className="size-3 text-amber-600" />}{delta > 0 ? "+" : ""}{delta} pts</span>;
 }
 
-export function InterviewComparison({ sessionId, evaluation }: { sessionId: string; evaluation: Evaluation }) {
+export function InterviewComparison({
+  sessionId,
+  interviewMode,
+  evaluation,
+}: {
+  sessionId: string;
+  interviewMode: "standard" | "adaptive" | "project";
+  evaluation: Evaluation;
+}) {
   const [options, setOptions] = useState<HistoryOption[]>([]);
   const [selectedId, setSelectedId] = useState("");
   const [comparison, setComparison] = useState<ComparisonRecord | null>(null);
@@ -47,14 +55,16 @@ export function InterviewComparison({ sessionId, evaluation }: { sessionId: stri
 
   useEffect(() => {
     let active = true;
-    api.get("/interview/history?limit=50&status=completed")
+    api.get(
+      `/interview/history?limit=50&status=completed&mode=${encodeURIComponent(interviewMode)}`,
+    )
       .then((response) => {
         const rows = Array.isArray(response.data?.data) ? response.data.data as HistoryOption[] : [];
         if (active) setOptions(rows.filter((row) => row.id !== sessionId && row.evaluation?.status === "completed"));
       })
       .catch(() => { if (active) setError("Past evaluation comparisons are temporarily unavailable."); });
     return () => { active = false; };
-  }, [sessionId]);
+  }, [interviewMode, sessionId]);
 
   async function loadComparison(id: string) {
     setSelectedId(id);
@@ -81,7 +91,7 @@ export function InterviewComparison({ sessionId, evaluation }: { sessionId: stri
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-base"><Scale className="size-4 text-primary" />Compare with a past interview</CardTitle>
-        <CardDescription>Use this as a personal trend reference. Role, difficulty and interview type can differ.</CardDescription>
+        <CardDescription>Compare this report with another completed {interviewMode} interview. Role, project, difficulty, and interview type can differ.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         {options.length ? <Select value={selectedId} onValueChange={(value) => void loadComparison(value ?? "")}>
