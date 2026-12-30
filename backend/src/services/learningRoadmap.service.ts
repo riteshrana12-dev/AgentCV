@@ -7,13 +7,15 @@ import {
   INTERVIEW_RETENTION_DAYS,
 } from "./retentionPolicy.service";
 
-function presentRoadmap<T extends {
-  sourceEvaluationId: string | null;
-  completedAt: Date | null;
-  generatedAt: Date | null;
-  createdAt: Date;
-  sourceEvaluation?: { completedAt: Date | null; createdAt: Date } | null;
-}>(roadmap: T) {
+function presentRoadmap<
+  T extends {
+    sourceEvaluationId: string | null;
+    completedAt: Date | null;
+    generatedAt: Date | null;
+    createdAt: Date;
+    sourceEvaluation?: { completedAt: Date | null; createdAt: Date } | null;
+  },
+>(roadmap: T) {
   return {
     ...roadmap,
     expiresAt: getRoadmapExpiresAt(roadmap).toISOString(),
@@ -143,7 +145,7 @@ export async function generateLearningRoadmap(
         position: interview.position,
         interviewType: interview.interviewType,
         interviewLevel: interview.difficulty,
-        jobDescription: interview.jd,
+        jobDescription: interview.jd ?? "",
         evaluation: interview.evaluation,
         callbackUrl,
         turns: interview.turns.map(({ idx, role, text, wasInterrupted }) => ({
@@ -172,7 +174,9 @@ export async function generateLearningRoadmap(
           select: {
             completedAt: true,
             createdAt: true,
-            session: { select: { status: true, startedAt: true, endedAt: true } },
+            session: {
+              select: { status: true, startedAt: true, endedAt: true },
+            },
           },
         },
         goals: {
@@ -187,7 +191,10 @@ export async function generateLearningRoadmap(
       },
     });
     if (!latestRoadmap) throw new Error("ROADMAP_SOURCE_DELETED");
-    if (!queuedRoadmap.count && latestRoadmap.generationStatus !== "completed") {
+    if (
+      !queuedRoadmap.count &&
+      latestRoadmap.generationStatus !== "completed"
+    ) {
       throw new Error("ROADMAP_JOB_STATE_CHANGED");
     }
     return { roadmap: presentRoadmap(latestRoadmap), created: true };
@@ -197,12 +204,17 @@ export async function generateLearningRoadmap(
         .post(
           "interview/roadmap-generation-cancel",
           { roadmapId: roadmap.id, jobId: submittedJobId },
-          { headers: { "x-worker-secret": process.env.WORKER_SECRET }, timeout: 5_000 },
+          {
+            headers: { "x-worker-secret": process.env.WORKER_SECRET },
+            timeout: 5_000,
+          },
         )
         .catch((cancelError) => {
           console.warn(
             "Could not cancel roadmap job after source creation failed:",
-            cancelError instanceof Error ? cancelError.message : "unknown_error",
+            cancelError instanceof Error
+              ? cancelError.message
+              : "unknown_error",
           );
         });
     }
@@ -403,13 +415,13 @@ export async function getLearningRoadmap(userId: string, roadmapId: string) {
           },
         },
       },
-        sourceEvaluation: {
-          select: {
-            completedAt: true,
-            createdAt: true,
-            session: { select: { status: true, startedAt: true, endedAt: true } },
-          },
+      sourceEvaluation: {
+        select: {
+          completedAt: true,
+          createdAt: true,
+          session: { select: { status: true, startedAt: true, endedAt: true } },
         },
+      },
     },
   });
   return roadmap && getRoadmapExpiresAt(roadmap) > new Date()
