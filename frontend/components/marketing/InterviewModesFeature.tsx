@@ -3,7 +3,7 @@
 import { useEffect, useRef } from "react";
 import Link from "next/link";
 import { gsap } from "gsap";
-import { ArrowRight, AudioLines, BrainCircuit, Check, History, Map, Mic2, Sparkles } from "lucide-react";
+import { ArrowRight, AudioLines, BrainCircuit, Check, GitBranch, History, Map, Mic2, Sparkles } from "lucide-react";
 
 const modes = [
   {
@@ -14,6 +14,8 @@ const modes = [
     points: ["Questions follow the role and your answers", "Technical, behavioral, or mixed", "Request an evidence-based report after practice"],
     icon: Mic2,
     tone: "lime",
+    href: "/mock-interview",
+    action: "Explore interview modes",
   },
   {
     id: "02",
@@ -23,6 +25,19 @@ const modes = [
     points: ["Fresh questions probe previously difficult concepts", "Saved roadmap progress can add context", "Your answers show what has improved and what still needs practice"],
     icon: BrainCircuit,
     tone: "lavender",
+    href: "/mock-interview",
+    action: "Explore interview modes",
+  },
+  {
+    id: "03",
+    name: "Project interview",
+    label: "PROJECT-FOCUSED PRACTICE",
+    description: "Choose a public GitHub repository by username and name. Its README, metadata, and recent changes help shape a focused voice interview.",
+    points: ["Discuss one project you select", "Explore design choices and trade-offs", "Follow-ups respond to your explanation"],
+    icon: GitBranch,
+    tone: "peach",
+    href: "/mock-interview/project",
+    action: "Set up project practice",
   },
 ];
 
@@ -79,19 +94,19 @@ export default function InterviewModesFeature() {
   return (
     <section ref={sectionRef} className="interview-modes-feature" aria-labelledby="interview-modes-title">
       <div className="interview-modes-heading" data-mode-reveal>
-        <span className="interview-modes-kicker"><Sparkles /> TWO PRACTICE PATHS / ONE VOICE WORKSPACE</span>
+        <span className="interview-modes-kicker"><Sparkles /> THREE PRACTICE PATHS / ONE VOICE WORKSPACE</span>
         <h2 id="interview-modes-title">Choose how you<br /><em>want to grow.</em></h2>
-        <p>Prepare for a role you are targeting, or return to the concepts your past interviews showed you should strengthen.</p>
+        <p>Practice for a role, revisit concepts from your interview history, or explain the decisions behind a project you choose.</p>
       </div>
       <div className="interview-modes-grid">
-        {modes.map(({ id, name, label, description, points, icon: Icon, tone }) => (
+        {modes.map(({ id, name, label, description, points, icon: Icon, tone, href, action }) => (
           <article className={`interview-modes-card interview-modes-card--${tone}`} key={id} data-mode-reveal>
             <div className="interview-modes-card-top"><span>{id} / {label}</span><Icon aria-hidden="true" /></div>
             <h3><HoverText>{name}</HoverText></h3>
             <p className="interview-modes-description">{description}</p>
             <ul>{points.map((point, index) => <li key={point}><span>{index === 0 ? <AudioLines /> : index === 1 ? <History /> : <Check />}</span><p>{point}</p></li>)}</ul>
             {id === "02" && <div className="interview-modes-roadmap"><Map /><span><b>Roadmap is optional context</b><small>Existing progress can guide practice; it is not regenerated here.</small></span></div>}
-            <Link className="interview-modes-link" href="/mock-interview">Explore interview modes <ArrowRight /></Link>
+            <Link className="interview-modes-link" href={href}>{action} <ArrowRight /></Link>
           </article>
         ))}
       </div>
