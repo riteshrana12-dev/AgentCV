@@ -101,7 +101,7 @@ export const listInterviewHistory = async (req: Request, res: Response) => {
         : undefined;
     const mode =
       typeof req.query.mode === "string" &&
-      ["standard", "adaptive"].includes(req.query.mode)
+      ["standard", "adaptive", "project"].includes(req.query.mode)
         ? req.query.mode
         : undefined;
     const rangeDays =
@@ -113,7 +113,9 @@ export const listInterviewHistory = async (req: Request, res: Response) => {
       typeof req.query.search === "string"
         ? req.query.search.trim().slice(0, 100)
         : "";
-    const retentionCutoff = new Date(Date.now() - INTERVIEW_RETENTION_DAYS * 24 * 60 * 60 * 1000);
+    const retentionCutoff = new Date(
+      Date.now() - INTERVIEW_RETENTION_DAYS * 24 * 60 * 60 * 1000,
+    );
     const where: Prisma.InterviewSessionWhereInput = {
       userId: req.userId!,
       AND: [
@@ -141,12 +143,24 @@ export const listInterviewHistory = async (req: Request, res: Response) => {
           ],
         },
         ...(search
-          ? [{
-              OR: [
-                { position: { contains: search, mode: "insensitive" as const } },
-                { companyName: { contains: search, mode: "insensitive" as const } },
-              ],
-            }]
+          ? [
+              {
+                OR: [
+                  {
+                    position: {
+                      contains: search,
+                      mode: "insensitive" as const,
+                    },
+                  },
+                  {
+                    companyName: {
+                      contains: search,
+                      mode: "insensitive" as const,
+                    },
+                  },
+                ],
+              },
+            ]
           : []),
       ],
       ...(status
@@ -161,7 +175,9 @@ export const listInterviewHistory = async (req: Request, res: Response) => {
       ...(type
         ? { interviewType: type as "technical" | "behavioral" | "mixed" }
         : {}),
-      ...(mode ? { interviewMode: mode as "standard" | "adaptive" } : {}),
+      ...(mode
+        ? { interviewMode: mode as "standard" | "adaptive" | "project" }
+        : {}),
       ...(rangeDays
         ? {
             startedAt: {
@@ -206,11 +222,17 @@ export const listInterviewHistory = async (req: Request, res: Response) => {
     ]);
     const data = interviewSessions.map((session) => ({
       ...session,
-      expiresAt: getInterviewExpiresAt(session, session.evaluation).toISOString(),
+      expiresAt: getInterviewExpiresAt(
+        session,
+        session.evaluation,
+      ).toISOString(),
       evaluation: session.evaluation
         ? {
             ...session.evaluation,
-            expiresAt: getEvaluationExpiresAt(session.evaluation, session).toISOString(),
+            expiresAt: getEvaluationExpiresAt(
+              session.evaluation,
+              session,
+            ).toISOString(),
           }
         : null,
     }));
@@ -239,10 +261,12 @@ export const getInterviewHistoryItem = async (req: Request, res: Response) => {
       where: { id: String(req.params.id), userId: req.userId! },
       select: {
         id: true,
+        interviewMode: true,
         companyName: true,
         position: true,
         difficulty: true,
         jd: true,
+        projectContext: true,
         interviewType: true,
         focusAreas: true,
         status: true,
@@ -269,8 +293,13 @@ export const getInterviewHistoryItem = async (req: Request, res: Response) => {
         .json({ message: "Interview session was not found." });
     }
 
-    if (getInterviewExpiresAt(interviewSession, interviewSession.evaluation) <= new Date()) {
-      return res.status(410).json({ message: "This interview history has expired." });
+    if (
+      getInterviewExpiresAt(interviewSession, interviewSession.evaluation) <=
+      new Date()
+    ) {
+      return res
+        .status(410)
+        .json({ message: "This interview history has expired." });
     }
 
     const { evaluation, ...session } = interviewSession;
@@ -281,7 +310,10 @@ export const getInterviewHistoryItem = async (req: Request, res: Response) => {
         evaluation: evaluation
           ? {
               ...evaluation,
-              expiresAt: getEvaluationExpiresAt(evaluation, session).toISOString(),
+              expiresAt: getEvaluationExpiresAt(
+                evaluation,
+                session,
+              ).toISOString(),
             }
           : null,
       },
@@ -308,7 +340,14 @@ export const interviewEvaluationEventStream = async (
         status: true,
         startedAt: true,
         endedAt: true,
-        evaluation: { select: { completedAt: true, createdAt: true, status: true, updatedAt: true } },
+        evaluation: {
+          select: {
+            completedAt: true,
+            createdAt: true,
+            status: true,
+            updatedAt: true,
+          },
+        },
       },
     });
     if (!ownedSession) {
@@ -316,8 +355,12 @@ export const interviewEvaluationEventStream = async (
         .status(404)
         .json({ message: "Interview session was not found." });
     }
-    if (getInterviewExpiresAt(ownedSession, ownedSession.evaluation) <= new Date()) {
-      return res.status(410).json({ message: "This interview evaluation has expired." });
+    if (
+      getInterviewExpiresAt(ownedSession, ownedSession.evaluation) <= new Date()
+    ) {
+      return res
+        .status(410)
+        .json({ message: "This interview evaluation has expired." });
     }
 
     res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
@@ -372,7 +415,8 @@ export const interviewEvaluationEventStream = async (
           res.write(
             `data: ${JSON.stringify({
               status: "expired",
-              message: "This interview evaluation has passed its retention date.",
+              message:
+                "This interview evaluation has passed its retention date.",
             })}\n\n`,
           );
           closeStream();
@@ -627,6 +671,7 @@ export const requestInterviewEvaluation = async (
         id: true,
         interviewMode: true,
         adaptiveContext: true,
+        projectContext: true,
         learningTrack: true,
         companyName: true,
         position: true,
@@ -668,8 +713,12 @@ export const requestInterviewEvaluation = async (
     const existingEvaluation = await client.interviewEvaluation.findUnique({
       where: { sessionId: interviewSession.id },
     });
-    if (getInterviewExpiresAt(interviewSession, existingEvaluation) <= new Date()) {
-      return res.status(410).json({ message: "This interview evaluation has expired." });
+    if (
+      getInterviewExpiresAt(interviewSession, existingEvaluation) <= new Date()
+    ) {
+      return res
+        .status(410)
+        .json({ message: "This interview evaluation has expired." });
     }
     if (existingEvaluation?.status === "completed") {
       return res.status(200).json({
