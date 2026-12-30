@@ -42,7 +42,10 @@ async function writeSnapshot(snapshot: InterviewRecoverySnapshot) {
     where: { id: snapshot.sessionId },
     select: { id: true, status: true },
   });
-  if (!sourceExists || ["completed", "abandoned"].includes(sourceExists.status)) {
+  if (
+    !sourceExists ||
+    ["completed", "abandoned"].includes(sourceExists.status)
+  ) {
     await redisClient.del(cacheKey(snapshot.sessionId));
     return false;
   }
@@ -72,6 +75,7 @@ async function writeSnapshot(snapshot: InterviewRecoverySnapshot) {
 
 function snapshotFromCache(
   fields: Record<string, string>,
+  authoritativeSession?: { startedAt: Date; duration: number; status: string },
 ): InterviewRecoverySnapshot | null {
   if (!fields.session) return null;
 
@@ -80,6 +84,11 @@ function snapshotFromCache(
       InterviewRecoverySnapshot,
       "turns" | "remainingSeconds"
     >;
+    if (authoritativeSession) {
+      session.startedAt = authoritativeSession.startedAt.toISOString();
+      session.durationMinutes = authoritativeSession.duration;
+      session.status = authoritativeSession.status;
+    }
     if (interviewReconnectTtlSeconds(session) <= 0) return null;
     const turns = Object.entries(fields)
       .filter(([field]) => field.startsWith("turn:"))
@@ -109,9 +118,12 @@ export async function getInterviewRecoverySnapshot(
 ): Promise<InterviewRecoverySnapshot | null> {
   const sourceExists = await Client.interviewSession.findUnique({
     where: { id: sessionId },
-    select: { id: true, status: true },
+    select: { id: true, status: true, startedAt: true, duration: true },
   });
-  if (!sourceExists || ["completed", "abandoned"].includes(sourceExists.status)) {
+  if (
+    !sourceExists ||
+    ["completed", "abandoned"].includes(sourceExists.status)
+  ) {
     if (redisClient.isReady) await redisClient.del(cacheKey(sessionId));
     return null;
   }
@@ -120,11 +132,16 @@ export async function getInterviewRecoverySnapshot(
     try {
       const cached = snapshotFromCache(
         await redisClient.hGetAll(cacheKey(sessionId)),
+        sourceExists,
       );
       if (cached) {
-        if (!contextOverride) return cached;
+        const refreshedStatus = cached;
+        if (!contextOverride) return refreshedStatus;
 
-        const refreshed = { ...cached, context: contextOverride };
+        const refreshed = {
+          ...refreshedStatus,
+          context: contextOverride,
+        };
         const contextCached = await writeSnapshot(refreshed);
         return { ...refreshed, contextCached };
       }
@@ -143,25 +160,35 @@ export async function getInterviewRecoverySnapshot(
   if (!session) return null;
 
   const startedAt = session.startedAt.toISOString();
-  const storedContext: Prisma.JsonObject = contextOverride ?? (
-    session.interviewMode === "adaptive" &&
+  const storedContext: Prisma.JsonObject =
+    contextOverride ??
+    (session.interviewMode === "adaptive" &&
     session.adaptiveContext !== null &&
     typeof session.adaptiveContext === "object" &&
     !Array.isArray(session.adaptiveContext)
-      ? session.adaptiveContext as Prisma.JsonObject
-      : {
-          mode: "standard",
-          resume_text: session.resumeText ?? "",
-          jd_text: session.jd ?? "",
-          position: session.position ?? "",
-          company_name: session.companyName ?? "",
-          difficulty: session.difficulty ?? "mid",
-          interview_type: session.interviewType ?? "mixed",
-          focus_areas: session.focusAreas ?? "",
-          duration_minutes: session.duration,
-          githubUsername: session.githubUsername ?? "",
-        }
-  );
+      ? (session.adaptiveContext as Prisma.JsonObject)
+      : session.interviewMode === "project" &&
+          session.projectContext !== null &&
+          typeof session.projectContext === "object" &&
+          !Array.isArray(session.projectContext)
+        ? {
+            mode: "project",
+            duration_minutes: session.duration,
+            difficulty: session.difficulty,
+            project: session.projectContext as Prisma.JsonObject,
+          }
+        : {
+            mode: "standard",
+            resume_text: session.resumeText ?? "",
+            jd_text: session.jd ?? "",
+            position: session.position ?? "",
+            company_name: session.companyName ?? "",
+            difficulty: session.difficulty ?? "mid",
+            interview_type: session.interviewType ?? "mixed",
+            focus_areas: session.focusAreas ?? "",
+            duration_minutes: session.duration,
+            githubUsername: session.githubUsername ?? "",
+          });
   const snapshot: InterviewRecoverySnapshot = {
     sessionId: session.id,
     status: session.status,
