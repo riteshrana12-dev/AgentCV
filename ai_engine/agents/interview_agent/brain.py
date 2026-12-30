@@ -9,7 +9,15 @@ from ai_engine.agents.interview_agent.system_prompts.interview_types import (
     get_interview_type_guidance,
 )
 from ai_engine.agents.interview_agent.system_prompts.levels import get_level_guidance
-from .schema import AdaptiveInterviewContext, InterviewContext, StandardInterviewContext
+from ai_engine.agents.interview_agent.system_prompts.project_interview_prompt import (
+    build_project_interview_prompt,
+)
+from .schema import (
+    AdaptiveInterviewContext,
+    InterviewContext,
+    ProjectInterviewContext,
+    StandardInterviewContext,
+)
 
 MODEL_NAME = "gemini-3.5-flash-lite"
 MAX_RESUME_CHARS = 12000
@@ -49,6 +57,43 @@ _TURN_INSTRUCTIONS = {
         "question or ask whether the candidate has questions for the company. Keep the response "
         "concise and return only words to speak."
     ),
+    "resume_interview": (
+        "Continue this interview from the recovered conversation. Do not welcome the candidate "
+        "again or restart the session. Review the saved turns: if the last saved interviewer "
+        "turn is an unanswered question, repeat that question once in a concise way; otherwise "
+        "ask one appropriate next question based on the saved exchange. Do not repeat questions "
+        "that already received an answer. Return only words to speak."
+    ),
+}
+
+_PROJECT_TURN_INSTRUCTIONS = {
+    "opening": (
+        "Briefly welcome the candidate and ask one concise question about the selected project. "
+        "Use the candidate level and supplied repository details. Do not ask about company fit. "
+        "Return only words to speak."
+    ),
+    "candidate_answered": (
+        "Respond briefly to the candidate's latest project explanation, then ask exactly one "
+        "focused follow-up or next project question. Ground it in the selected repository and "
+        "the candidate's answer. Do not invent project details or claim the candidate authored "
+        "a commit. Return only words to speak."
+    ),
+    "silence_timeout": (
+        "The candidate has not answered the latest project question. Do not infer an answer or "
+        "score silence. Move forward with one different, concise question about the selected "
+        "project. Do not mention the timeout or close the interview. Return only words to speak."
+    ),
+    "barge_in": (
+        "The candidate interrupted. Briefly respond to their latest words, then ask one focused "
+        "project follow-up. Do not repeat a question they already answered, invent project "
+        "details, or claim personal authorship from commits. Return only words to speak."
+    ),
+    "resume_interview": (
+        "Continue this project interview from the recovered conversation. Do not greet the "
+        "candidate again. If the last saved interviewer turn is an unanswered question, repeat "
+        "it once; otherwise ask one new project question based on the saved exchange. Do not "
+        "repeat a question that already received an answer. Return only words to speak."
+    ),
 }
 
 def get_turn_instruction(trigger: str, context: InterviewContext | None = None) -> str:
@@ -56,6 +101,8 @@ def get_turn_instruction(trigger: str, context: InterviewContext | None = None) 
     instructions = (
         ADAPTIVE_TURN_INSTRUCTIONS
         if isinstance(context, AdaptiveInterviewContext)
+        else _PROJECT_TURN_INSTRUCTIONS
+        if isinstance(context, ProjectInterviewContext)
         else _TURN_INSTRUCTIONS
     )
     try:
@@ -93,6 +140,8 @@ def _build_interview_prompt(ctx: InterviewContext) -> str:
     """Fill the shared system prompt with the validated session context."""
     if isinstance(ctx, AdaptiveInterviewContext):
         return build_adaptive_interview_prompt(ctx)
+    if isinstance(ctx, ProjectInterviewContext):
+        return build_project_interview_prompt(ctx)
 
     if not isinstance(ctx, StandardInterviewContext):
         raise TypeError("Unsupported interview context mode")
