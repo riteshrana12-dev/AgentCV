@@ -44,14 +44,27 @@ def unpack_opus_audio_frame(data: bytes) -> tuple[int, int, bytes]:
     return sequence, timestamp, data[6:]
 
 
+class GitHubCommitContext(BaseModel):
+    sha: str = ""
+    message: str = ""
+    author: str = ""
+    committed_at: str = ""
+    url: str = ""
+
+
 class GitHubProjectContext(BaseModel):
+    owner: str = ""
     name: str
     description: str = ""
-    language: str = ""
+    language: str | None = None
     stars: int = 0
     url: str = ""
     topics: list[str] = Field(default_factory=list)
+    default_branch: str = ""
     readme: str = ""
+    recent_commits: list[GitHubCommitContext] = Field(
+        default_factory=list, max_length=20
+    )
     resume_project_match: bool = False
 
 
@@ -82,7 +95,34 @@ class AdaptiveInterviewContext(StrictContextModel):
     roadmaps: list[dict[str, Any]] = Field(default_factory=list, max_length=4)
 
 
+class ProjectInterviewContext(StrictContextModel):
+    mode: Literal["project"]
+    duration_minutes: int = Field(default=15, ge=10, le=30)
+    difficulty: Literal["intern", "junior", "mid", "senior"] = "mid"
+    project: GitHubProjectContext
+
+
 InterviewContext = Annotated[
-    StandardInterviewContext | AdaptiveInterviewContext,
+    StandardInterviewContext | AdaptiveInterviewContext | ProjectInterviewContext,
     Field(discriminator="mode"),
 ]
+
+
+class InterviewResumeTurn(BaseModel):
+    idx: int = Field(ge=0)
+    role: Literal["user", "agent"]
+    text: str = Field(min_length=1, max_length=20_000)
+
+
+class InterviewResumeState(BaseModel):
+    is_reconnect: bool = False
+    started_at: str
+    duration_minutes: int = Field(ge=1, le=60)
+    remaining_seconds: int = Field(ge=0, le=3600)
+    turns: list[InterviewResumeTurn] = Field(default_factory=list, max_length=500)
+
+
+class InterviewInitMessage(BaseModel):
+    type: Literal["init"]
+    context: InterviewContext
+    resume_state: InterviewResumeState | None = None
