@@ -5,6 +5,7 @@ import logging
 
 from ai_engine.agents.interview_evaluation.prompts.recommendation_generator import RECOMMENDATION_GENERATOR_PROMPT
 from ai_engine.agents.interview_evaluation.prompts.adaptive_recommendation_generator import ADAPTIVE_RECOMMENDATION_GENERATOR_PROMPT
+from ai_engine.agents.interview_evaluation.prompts.project_recommendation_generator import PROJECT_RECOMMENDATION_GENERATOR_PROMPT
 from ai_engine.agents.interview_evaluation.schemas.recommendations import RecommendationResult
 from ai_engine.agents.interview_evaluation.utils.scoring import overall_score, performance_level
 from ai_engine.services.llm_service import generate_json
@@ -36,6 +37,26 @@ def generate_recommendations_node(state: dict) -> dict:
             performance_analysis=json.dumps(state["performance_analysis"], ensure_ascii=False, separators=(",", ":")),
             question_feedback=json.dumps(question_feedback, ensure_ascii=False, separators=(",", ":")),
             adaptive_progress=json.dumps(state.get("adaptive_progress") or {}, ensure_ascii=False, separators=(",", ":")),
+        )
+    elif context["mode"] == "project":
+        prompt = PROJECT_RECOMMENDATION_GENERATOR_PROMPT.format(
+            level=context["level"],
+            project_context=json.dumps(
+                context.get("projectContext") or {},
+                ensure_ascii=False,
+                separators=(",", ":"),
+            )[:18_000],
+            aggregate_context=json.dumps(aggregate_context, separators=(",", ":")),
+            performance_analysis=json.dumps(
+                state["performance_analysis"],
+                ensure_ascii=False,
+                separators=(",", ":"),
+            ),
+            question_feedback=json.dumps(
+                question_feedback,
+                ensure_ascii=False,
+                separators=(",", ":"),
+            ),
         )
     else:
         prompt = RECOMMENDATION_GENERATOR_PROMPT.format(
