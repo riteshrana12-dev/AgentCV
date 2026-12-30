@@ -38,21 +38,30 @@ async def interview_ws(websocket: WebSocket, session_id: str):
         return
 
     await websocket.accept()
-    context = await receive_init(websocket)
+    init_message = await receive_init(websocket)
 
-    if context is None:
+    if init_message is None:
         logger.warning("Session %s: missing or invalid interview init message", session_id)
         await websocket.close(code=4400)
         return
 
-
-
-    duration_seconds = context.duration_minutes * 60
+    context = init_message.context
+    resume_state = init_message.resume_state
+    is_resuming = bool(resume_state and resume_state.is_reconnect)
+    duration_seconds = (
+        resume_state.remaining_seconds
+        if is_resuming and resume_state is not None
+        else context.duration_minutes * 60
+    )
 
     outgoing_lock = asyncio.Lock()
     ended = asyncio.Event()
     state = {
-        "turn_index": 0,
+        "turn_index": (
+            max((turn.idx for turn in resume_state.turns), default=-1) + 1
+            if is_resuming and resume_state is not None
+            else 0
+        ),
         "no_response_deadline": None,
         "barge_in_pending": False,
         "candidate_speaking": False,
@@ -137,6 +146,11 @@ async def interview_ws(websocket: WebSocket, session_id: str):
             on_barge_in=on_barge_in,
             tts_service=tts_service,
             prepare_turn_instruction=prepare_turn_instruction,
+            resume_turns=(
+                resume_state.turns
+                if is_resuming and resume_state is not None
+                else []
+            ),
         )
     except Exception as exc:
         logger.exception("Session %s: could not initialize Pipecat interview pipeline", session_id)
@@ -177,7 +191,11 @@ async def interview_ws(websocket: WebSocket, session_id: str):
     await runner.add_workers(worker)
     runner_task = asyncio.create_task(runner.run(), name=f"pipecat-interview-{session_id}")
     decoder = None
-    duration_seconds = context.duration_minutes * 60
+    duration_seconds = (
+        resume_state.remaining_seconds
+        if is_resuming and resume_state is not None
+        else context.duration_minutes * 60
+    )
     deadline = None
     interview_started = False
     last_timer_value = -1
@@ -265,7 +283,9 @@ async def interview_ws(websocket: WebSocket, session_id: str):
                     interview_started = True
                     deadline = loop.time() + duration_seconds
                     await send_event(type="state_change", state="thinking")
-                    opening_instruction = await prepare_turn_instruction("opening")
+                    opening_instruction = await prepare_turn_instruction(
+                        "resume_interview" if is_resuming else "opening"
+                    )
                     await user_aggregator.queue_frame(
                         LLMMessagesAppendFrame(
                             [{"role": "user", "content": opening_instruction}],
