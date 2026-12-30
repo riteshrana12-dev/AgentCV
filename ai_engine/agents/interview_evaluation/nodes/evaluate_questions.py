@@ -5,6 +5,7 @@ import logging
 
 from ai_engine.agents.interview_evaluation.prompts.question_evaluator import QUESTION_EVALUATOR_PROMPT
 from ai_engine.agents.interview_evaluation.prompts.adaptive_question_evaluator import ADAPTIVE_QUESTION_EVALUATOR_PROMPT
+from ai_engine.agents.interview_evaluation.prompts.project_question_evaluator import PROJECT_QUESTION_EVALUATOR_PROMPT
 from ai_engine.agents.interview_evaluation.schemas.question_evaluation import QuestionEvaluationResult
 from ai_engine.agents.interview_evaluation.utils.validation import validate_question_references
 from ai_engine.services.llm_service import generate_json
@@ -18,6 +19,20 @@ def evaluate_questions_node(state: dict) -> dict:
         prompt = ADAPTIVE_QUESTION_EVALUATOR_PROMPT.format(
             learning_track=context["learningTrack"] or "Personalized learning",
             transcript=json.dumps(state["normalized_transcript"], ensure_ascii=False, separators=(",", ":")),
+        )
+    elif context["mode"] == "project":
+        prompt = PROJECT_QUESTION_EVALUATOR_PROMPT.format(
+            level=context["level"],
+            project_context=json.dumps(
+                context.get("projectContext") or {},
+                ensure_ascii=False,
+                separators=(",", ":"),
+            )[:18_000],
+            transcript=json.dumps(
+                state["normalized_transcript"],
+                ensure_ascii=False,
+                separators=(",", ":"),
+            ),
         )
     else:
         prompt = QUESTION_EVALUATOR_PROMPT.format(
