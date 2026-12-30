@@ -24,7 +24,7 @@ AgentCV is a career-preparation workspace for resume tailoring, live voice inter
 
 | Resume workspace | Interview practice | Learning and history |
 | --- | --- | --- |
-| Compare a resume with a job description, review role-fit evidence, and generate a tailored resume and application materials. | Practice standard role-based interviews or unlock history-driven adaptive interviews after three eligible standard interview evaluations. | Review reports, track learning-plan progress, download private PDF reports, and manage saved history. |
+| Compare a resume with a job description, review role-fit evidence, and generate a tailored resume and application materials. | Practice standard role-based interviews, unlock history-driven adaptive practice after three eligible standard evaluations, or discuss a public GitHub project you select. | Review reports, track learning-plan progress, download private PDF reports, and manage saved history. |
 
 The current product is focused on individual career preparation. Company hiring workflows and video interviews are not part of the implemented product.
 
@@ -55,6 +55,12 @@ Before WebRTC starts, Node prepares the complete standard interview context. For
 
 The prepared context is temporarily cached in Redis with a one-hour fallback expiry. When the AI connection initializes, Node copies it into the interview recovery snapshot and removes the temporary cache entry. The recovery cache keeps the context and saved turns through the interview's duration and 30-minute reconnect grace period; completion and session deletion clean up the relevant cache entries.
 
+### Project-focused voice interview
+
+Project practice uses the same live WebRTC, Node, and Pipecat interview transport, with a distinct context type and prompt. The candidate enters a GitHub username and an exact public repository name. FastAPI fetches that repository's metadata, README, topics, and up to 20 recent commit summaries; this mode does not rank the account's other repositories. Node saves the prepared context in a short-lived, owner-scoped Redis entry with a 10-minute TTL, and the setup screen waits for it before offering interview start. Starting the session copies the selected project context into its new interview record and recovery cache, so a reconnect can reuse the same project context with saved turns. An optional `GITHUB_TOKEN` raises the GitHub API rate limit for context preparation.
+
+The interviewer uses the repository description as discussion material for questions about purpose, architecture, implementation choices, trade-offs, and project evolution. README text and commit summaries are treated as unverified context: commit authorship is not taken as proof of the candidate's personal work. The candidate's answers drive follow-ups. Project interviews do not require a resume or job description.
+
 ### Adaptive learning interview
 
 Adaptive mode does not ask the user for a new resume or job description. Node prepares its context from up to four recent, eligible **standard** interview evaluations, their question and answer turns, and completed roadmaps tied to those evaluations. The user chooses a duration and can choose a learning track. Adaptive interviews do not feed the history used to unlock or prepare later adaptive interviews.
@@ -63,14 +69,14 @@ Eligibility requires at least three completed standard interviews with completed
 
 ### Interview evaluation and learning roadmap
 
-Interview evaluation is a user-requested background task after a session ends. A six-node LangGraph workflow prepares context, evaluates questions, analyzes performance, compares adaptive progress when applicable, creates recommendations, and validates the final report. Standard and adaptive evaluations use mode-specific prompts and schemas.
+Interview evaluation is a user-requested background task after a session ends. A six-node LangGraph workflow prepares context, evaluates questions, analyzes performance, compares adaptive progress when applicable, creates recommendations, and validates the final report. Standard, adaptive, and project evaluations select mode-specific prompts and schemas; project reports assess the candidate's answers against the selected repository context rather than a job description.
 
 After an evaluation, the candidate can request a separate learning roadmap. Its worker builds a plan from the saved interview evidence and can search for relevant software and technology videos through the YouTube Data API. Video links open externally; AgentCV does not play them. Roadmap generation and progress updates are separate from interview evaluation.
 
 ### History, retention, and PDF reports
 
 - Resume tailoring records, parsed resume data, and stored original or tailored resume files are retained for **15 days**. The completion time starts the period when available; creation time is the fallback.
-- Standard and adaptive interview sessions, turns, evaluations, and related roadmaps are retained for **30 days**. Interview completion starts the period when available; creation time is the fallback. A roadmap cannot outlive its source interview/evaluation retention window.
+- Standard, adaptive, and project interview sessions, turns, evaluations, and related roadmaps are retained for **30 days**. Interview completion starts the period when available; creation time is the fallback. A roadmap cannot outlive its source interview/evaluation retention window.
 - A Node scheduler checks for expired records in bounded batches, removes related storage objects and database records, and attempts to cancel associated queued work. Manual deletion remains available.
 - Interview evaluation and roadmap PDFs are generated on demand by authenticated, owner-checked Node endpoints. PDFs are not stored as another long-lived copy; roadmap resource URLs remain clickable.
 
@@ -85,6 +91,8 @@ The diagrams below are maintained with the implementation. Open an image for its
 </p>
 
 ### Standard and adaptive interview paths
+
+The diagram below shows the standard and adaptive flows. Project practice uses the same live interview transport with a project-specific context and evaluation path, described above.
 
 <p align="center">
   <a href="./docs/architecture-interview-modes.svg"><img src="./docs/architecture-interview-modes.svg" alt="Standard and adaptive interview context entering the shared WebRTC, Node, Pipecat runtime and mode-aware evaluation workflow" width="1200" /></a>
@@ -109,7 +117,7 @@ The diagrams below are maintained with the implementation. Open an image for its
 | Frontend | Authenticated workspace, resume reports, interview setup and live room, history, roadmaps, and PDF downloads. | Next.js, React, TypeScript, Zustand, Tailwind CSS, shadcn/ui |
 | Node API | Authenticated REST API, persistence, WebRTC signaling and Werift peer bridge, AI WebSocket client, worker callbacks, SSE, PDF generation, and retention scheduler. | Express, TypeScript, Prisma, Werift, `ws`, PDFKit |
 | AI API | Resume preparation, interview WebSocket, and enqueue/status endpoints for background work. | FastAPI, Pydantic, Pipecat |
-| RQ worker | Runs resume tailoring, standard/adaptive interview evaluations, and roadmap generation. | Python, Redis, RQ, LangGraph |
+| RQ worker | Runs resume tailoring, standard/adaptive/project interview evaluations, and roadmap generation. | Python, Redis, RQ, LangGraph |
 | Data services | User identity, relational data, private resume files, recovery cache, and queues. | Supabase Auth, PostgreSQL, Supabase Storage, Redis |
 | Model and speech services | Structured resume/evaluation/roadmap generation and live speech interview. | Gemini, optional OpenRouter fallback, Groq Whisper, Groq TTS, YouTube Data API |
 
@@ -118,7 +126,7 @@ The diagrams below are maintained with the implementation. Open an image for its
 | Queue | Work |
 | --- | --- |
 | `resume_tailoring` | Resume analysis, tailoring, application materials, and re-evaluation. |
-| `interview_evaluation` | Standard or adaptive interview report generation. |
+| `interview_evaluation` | Standard, adaptive, or project interview report generation. |
 | `roadmap_generation` | Personalized roadmap generation and optional video-resource lookup. |
 
 The RQ worker must run the same AI Engine code and have access to the same Redis instance as FastAPI. It does not need a public HTTP domain.
