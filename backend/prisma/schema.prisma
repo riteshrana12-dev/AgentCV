@@ -32,6 +32,7 @@ enum InterviewType {
 enum InterviewMode {
   standard
   adaptive
+  project
 }
 
 enum Difficulty {
@@ -172,11 +173,12 @@ model InterviewSession {
   id             String        @id @default(uuid())
   interviewMode  InterviewMode @default(standard)
   adaptiveContext Json?
+  projectContext  Json?
   learningTrack  String?
   companyName    String?
   position       String
   difficulty     Difficulty
-  jd             String
+  jd             String?
   resumeText     String?
   interviewType  InterviewType
   focusAreas     String?
