@@ -40,6 +40,9 @@ export async function prepareProjectInterviewContext(
   try {
     const project = await prepareSelectedGithubProject(parsed.data);
     const contextId = await storePreparedProjectContext(req.userId!, project);
+    console.info(
+      `Project interview context prepared and cached | user_id=${req.userId} | context_id=${contextId} | repository=${project.owner}/${project.name} | commits=${project.recent_commits.length} | readme_chars=${project.readme.length} | ttl_seconds=600`,
+    );
     return res.status(200).json({ data: { contextId, project } });
   } catch (error) {
     if (error instanceof ProjectInterviewContextError) {
@@ -101,6 +104,9 @@ export async function startProjectInterview(req: Request, res: Response) {
         status: "created",
       },
     });
+    console.info(
+      `Project interview session created from prepared context | session_id=${session.id} | user_id=${req.userId} | repository=${project.owner}/${project.name}`,
+    );
 
     try {
       await deletePreparedProjectContext(req.userId!, parsed.data.contextId);
