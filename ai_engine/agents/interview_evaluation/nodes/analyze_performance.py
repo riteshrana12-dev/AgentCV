@@ -5,6 +5,7 @@ import logging
 
 from ai_engine.agents.interview_evaluation.prompts.performance_analyzer import PERFORMANCE_ANALYZER_PROMPT
 from ai_engine.agents.interview_evaluation.prompts.adaptive_performance_analyzer import ADAPTIVE_PERFORMANCE_ANALYZER_PROMPT
+from ai_engine.agents.interview_evaluation.prompts.project_performance_analyzer import PROJECT_PERFORMANCE_ANALYZER_PROMPT
 from ai_engine.agents.interview_evaluation.schemas.performance_analysis import PerformanceAnalysisResult
 from ai_engine.services.llm_service import generate_json
 
@@ -18,6 +19,25 @@ def analyze_performance_node(state: dict) -> dict:
             learning_track=context["learningTrack"] or "Personalized learning",
             question_evaluations=json.dumps(state["question_evaluations"], ensure_ascii=False, separators=(",", ":")),
             candidate_turns=json.dumps(state["candidate_turns"], ensure_ascii=False, separators=(",", ":")),
+        )
+    elif context["mode"] == "project":
+        prompt = PROJECT_PERFORMANCE_ANALYZER_PROMPT.format(
+            level=context["level"],
+            project_context=json.dumps(
+                context.get("projectContext") or {},
+                ensure_ascii=False,
+                separators=(",", ":"),
+            )[:18_000],
+            question_evaluations=json.dumps(
+                state["question_evaluations"],
+                ensure_ascii=False,
+                separators=(",", ":"),
+            ),
+            candidate_turns=json.dumps(
+                state["candidate_turns"],
+                ensure_ascii=False,
+                separators=(",", ":"),
+            ),
         )
     else:
         prompt = PERFORMANCE_ANALYZER_PROMPT.format(
