@@ -63,10 +63,19 @@ type Turn = {
 };
 type InterviewDetails = {
   id: string;
+  interviewMode: "standard" | "adaptive" | "project";
+  projectContext?: {
+    owner: string;
+    name: string;
+    description: string;
+    url: string;
+    language: string | null;
+    topics: string[];
+  } | null;
   companyName: string | null;
   position: string;
   difficulty: string;
-  jd: string;
+  jd: string | null;
   interviewType: string;
   focusAreas: string | null;
   status: string;
@@ -99,7 +108,12 @@ function formatExpiry(value?: string) {
 }
 
 function actualDurationLabel(startedAt: string, endedAt: string) {
-  const elapsed = Math.max(0, Math.round((new Date(endedAt).getTime() - new Date(startedAt).getTime()) / 1000));
+  const elapsed = Math.max(
+    0,
+    Math.round(
+      (new Date(endedAt).getTime() - new Date(startedAt).getTime()) / 1000,
+    ),
+  );
   if (!Number.isFinite(elapsed) || elapsed === 0) return "Unavailable";
   const minutes = Math.floor(elapsed / 60);
   const seconds = elapsed % 60;
@@ -107,7 +121,9 @@ function actualDurationLabel(startedAt: string, endedAt: string) {
 }
 
 function statusLabel(status: string) {
-  return status.replaceAll("_", " ").replace(/^\w/, (letter) => letter.toUpperCase());
+  return status
+    .replaceAll("_", " ")
+    .replace(/^\w/, (letter) => letter.toUpperCase());
 }
 
 export function InterviewHistoryDetail() {
@@ -122,13 +138,17 @@ export function InterviewHistoryDetail() {
   const [cancellingEvaluation, setCancellingEvaluation] = useState(false);
   const [deletingEvaluation, setDeletingEvaluation] = useState(false);
   const [downloadingEvaluation, setDownloadingEvaluation] = useState(false);
-  const [deleteEvaluationDialogOpen, setDeleteEvaluationDialogOpen] = useState(false);
+  const [deleteEvaluationDialogOpen, setDeleteEvaluationDialogOpen] =
+    useState(false);
   const [evaluationStreamError, setEvaluationStreamError] = useState("");
-  const [evaluationWorkerProgress, setEvaluationWorkerProgress] = useState<WorkerProgress | null>(null);
+  const [evaluationWorkerProgress, setEvaluationWorkerProgress] =
+    useState<WorkerProgress | null>(null);
   const [streamRetry, setStreamRetry] = useState(0);
 
   async function loadInterview() {
-    const response = await api.get(`/interview/history/${encodeURIComponent(sessionId)}`);
+    const response = await api.get(
+      `/interview/history/${encodeURIComponent(sessionId)}`,
+    );
     setInterview(response.data?.data ?? null);
   }
 
@@ -139,7 +159,9 @@ export function InterviewHistoryDetail() {
       router.push(`/roadmaps/${encodeURIComponent(roadmap.id)}`);
     } catch (cause) {
       const message = (cause as ApiError).response?.data?.message;
-      toast.error(message ?? "Could not start a learning roadmap for this interview.");
+      toast.error(
+        message ?? "Could not start a learning roadmap for this interview.",
+      );
     } finally {
       setCreatingRoadmap(false);
     }
@@ -165,13 +187,22 @@ export function InterviewHistoryDetail() {
       .then((response) => {
         if (active) setInterview(response.data?.data ?? null);
       })
-      .catch((cause: ApiError & { response?: { status?: number; data?: { message?: string } } }) => {
-        if (active) {
-          setError(cause.response?.status === 404
-            ? "This interview is no longer available. It may have expired under the 30-day retention policy or been deleted."
-            : cause.response?.data?.message ?? "This interview could not be loaded.");
-        }
-      })
+      .catch(
+        (
+          cause: ApiError & {
+            response?: { status?: number; data?: { message?: string } };
+          },
+        ) => {
+          if (active) {
+            setError(
+              cause.response?.status === 404
+                ? "This interview is no longer available. It may have expired under the 30-day retention policy or been deleted."
+                : (cause.response?.data?.message ??
+                    "This interview could not be loaded."),
+            );
+          }
+        },
+      )
       .finally(() => {
         if (active) setLoading(false);
       });
@@ -182,14 +213,17 @@ export function InterviewHistoryDetail() {
 
   const evaluationStatus = interview?.evaluation?.status;
   useEffect(() => {
-    if (evaluationStatus !== "queued" && evaluationStatus !== "processing") return;
+    if (evaluationStatus !== "queued" && evaluationStatus !== "processing")
+      return;
 
     const controller = new AbortController();
     let finished = false;
 
     async function readEvaluationStream() {
       try {
-        const baseUrl = (api.defaults.baseURL || "http://localhost:3001/api/v1").replace(/\/+$/, "");
+        const baseUrl = (
+          api.defaults.baseURL || "http://localhost:3001/api/v1"
+        ).replace(/\/+$/, "");
         const response = await authenticatedFetch(
           `${baseUrl}/interview/history/${encodeURIComponent(sessionId)}/evaluation-stream`,
           {
@@ -203,13 +237,19 @@ export function InterviewHistoryDetail() {
         );
 
         if (response.status === 401) {
-          throw new Error("Your sign-in session expired. Please sign in again.");
+          throw new Error(
+            "Your sign-in session expired. Please sign in again.",
+          );
         }
         if (!response.ok) {
-          throw new Error(`Could not connect to evaluation updates (HTTP ${response.status}).`);
+          throw new Error(
+            `Could not connect to evaluation updates (HTTP ${response.status}).`,
+          );
         }
         if (!response.body) {
-          throw new Error("The browser could not read the evaluation update stream.");
+          throw new Error(
+            "The browser could not read the evaluation update stream.",
+          );
         }
 
         const reader = response.body.getReader();
@@ -246,17 +286,27 @@ export function InterviewHistoryDetail() {
                 setEvaluationWorkerProgress(event.workerProgress);
               }
               if (event.status === "stream_error") {
-                throw new Error(event.message || "Evaluation updates disconnected.");
+                throw new Error(
+                  event.message || "Evaluation updates disconnected.",
+                );
               }
               if (event.evaluation) {
                 setInterview((current) =>
-                  current ? { ...current, evaluation: event.evaluation! } : current,
+                  current
+                    ? { ...current, evaluation: event.evaluation! }
+                    : current,
                 );
               }
               if (event.status === "failed" && !event.evaluation) {
-                throw new Error(event.message || "Evaluation updates disconnected.");
+                throw new Error(
+                  event.message || "Evaluation updates disconnected.",
+                );
               }
-              if (["completed", "failed", "cancelled"].includes(event.status ?? "")) {
+              if (
+                ["completed", "failed", "cancelled"].includes(
+                  event.status ?? "",
+                )
+              ) {
                 finished = true;
                 controller.abort();
                 break;
@@ -267,12 +317,16 @@ export function InterviewHistoryDetail() {
         }
 
         if (!finished && !controller.signal.aborted) {
-          throw new Error("The evaluation update stream closed before a final report arrived.");
+          throw new Error(
+            "The evaluation update stream closed before a final report arrived.",
+          );
         }
       } catch (cause) {
         if (controller.signal.aborted) return;
         setEvaluationStreamError(
-          cause instanceof Error ? cause.message : "Could not connect to evaluation updates.",
+          cause instanceof Error
+            ? cause.message
+            : "Could not connect to evaluation updates.",
         );
       }
     }
@@ -348,7 +402,9 @@ export function InterviewHistoryDetail() {
       );
       setEvaluationWorkerProgress(null);
       setDeleteEvaluationDialogOpen(false);
-      toast.success("Interview evaluation deleted. Your interview remains in history.");
+      toast.success(
+        "Interview evaluation deleted. Your interview remains in history.",
+      );
     } catch (cause) {
       const message = (cause as ApiError).response?.data?.message;
       toast.error(message ?? "Could not delete this interview evaluation.");
@@ -384,13 +440,17 @@ export function InterviewHistoryDetail() {
   }
 
   const evaluation = interview.evaluation;
-  const canRequestEvaluation = ["completed", "abandoned"].includes(interview.status);
+  const canRequestEvaluation = ["completed", "abandoned"].includes(
+    interview.status,
+  );
   const hasRoadmapEvidence = interview.turns.some(
     (turn) => turn.role === "user" && turn.text.trim().length > 0,
   );
-  const evaluationPending = evaluation?.status === "queued" || evaluation?.status === "processing";
+  const evaluationPending =
+    evaluation?.status === "queued" || evaluation?.status === "processing";
   const canDeleteEvaluation = Boolean(evaluation && !evaluationPending);
-  const canRetryEvaluation = evaluation?.status === "failed" || evaluation?.status === "cancelled";
+  const canRetryEvaluation =
+    evaluation?.status === "failed" || evaluation?.status === "cancelled";
 
   return (
     <div className="mx-auto max-w-5xl space-y-6">
@@ -413,14 +473,17 @@ export function InterviewHistoryDetail() {
                   </span>
                 )}
                 <span className="inline-flex items-center gap-1.5">
-                  <CalendarDays className="size-3.5" /> {formatDate(interview.startedAt)}
+                  <CalendarDays className="size-3.5" />{" "}
+                  {formatDate(interview.startedAt)}
                 </span>
                 <span className="text-xs text-muted-foreground">
                   Interview saved until {formatExpiry(interview.expiresAt)}
                 </span>
               </CardDescription>
             </div>
-            <Badge variant={interview.status === "completed" ? "default" : "outline"}>
+            <Badge
+              variant={interview.status === "completed" ? "default" : "outline"}
+            >
               {statusLabel(interview.status)}
             </Badge>
           </div>
@@ -428,16 +491,23 @@ export function InterviewHistoryDetail() {
         <CardContent className="grid gap-4 p-5 sm:grid-cols-2 lg:grid-cols-4">
           <div className="rounded-xl border bg-muted/20 p-4">
             <p className="text-xs text-muted-foreground">Interview style</p>
-            <p className="mt-1 font-medium capitalize">{interview.interviewType}</p>
+            <p className="mt-1 font-medium capitalize">
+              {interview.interviewType}
+            </p>
           </div>
           <div className="rounded-xl border bg-muted/20 p-4">
             <p className="text-xs text-muted-foreground">Level</p>
-            <p className="mt-1 font-medium capitalize">{interview.difficulty}</p>
+            <p className="mt-1 font-medium capitalize">
+              {interview.difficulty}
+            </p>
           </div>
           <div className="rounded-xl border bg-muted/20 p-4">
-            <p className="text-xs text-muted-foreground">Actual interview duration</p>
+            <p className="text-xs text-muted-foreground">
+              Actual interview duration
+            </p>
             <p className="mt-1 inline-flex items-center gap-1.5 font-medium">
-              <Clock3 className="size-4 text-muted-foreground" /> {actualDurationLabel(interview.startedAt, interview.endedAt)}
+              <Clock3 className="size-4 text-muted-foreground" />{" "}
+              {actualDurationLabel(interview.startedAt, interview.endedAt)}
             </p>
           </div>
           <div className="rounded-xl border bg-muted/20 p-4">
@@ -460,7 +530,8 @@ export function InterviewHistoryDetail() {
               <Sparkles className="size-5 text-primary" /> Interview evaluation
             </CardTitle>
             <CardDescription className="mt-1">
-              Request an evidence-based report when you are ready. It runs in the background.
+              Request an evidence-based report when you are ready. It runs in
+              the background.
             </CardDescription>
           </div>
           <div className="flex items-center gap-2">
@@ -472,16 +543,35 @@ export function InterviewHistoryDetail() {
                 onClick={() => void downloadEvaluation()}
                 disabled={downloadingEvaluation}
               >
-                {downloadingEvaluation ? <LoaderCircle className="animate-spin" /> : <Download />}
+                {downloadingEvaluation ? (
+                  <LoaderCircle className="animate-spin" />
+                ) : (
+                  <Download />
+                )}
                 Download PDF
               </Button>
             )}
-            {canRequestEvaluation && evaluation?.status !== "completed" && !evaluationPending && (
-              <Button onClick={requestEvaluation} disabled={requestingEvaluation}>
-                {requestingEvaluation ? <LoaderCircle className="animate-spin" /> : canRetryEvaluation ? <RotateCw /> : <ClipboardCheck />}
-                {requestingEvaluation ? "Requesting…" : canRetryEvaluation ? "Retry evaluation" : "Evaluate interview"}
-              </Button>
-            )}
+            {canRequestEvaluation &&
+              evaluation?.status !== "completed" &&
+              !evaluationPending && (
+                <Button
+                  onClick={requestEvaluation}
+                  disabled={requestingEvaluation}
+                >
+                  {requestingEvaluation ? (
+                    <LoaderCircle className="animate-spin" />
+                  ) : canRetryEvaluation ? (
+                    <RotateCw />
+                  ) : (
+                    <ClipboardCheck />
+                  )}
+                  {requestingEvaluation
+                    ? "Requesting…"
+                    : canRetryEvaluation
+                      ? "Retry evaluation"
+                      : "Evaluate interview"}
+                </Button>
+              )}
             {canDeleteEvaluation && (
               <Button
                 type="button"
@@ -515,24 +605,45 @@ export function InterviewHistoryDetail() {
           )}
           {!evaluation && canRequestEvaluation && (
             <p className="rounded-xl border border-dashed p-5 text-sm text-muted-foreground">
-              No evaluation has been requested. You can review the transcript first, then start the report when you choose.
+              No evaluation has been requested. You can review the transcript
+              first, then start the report when you choose.
             </p>
           )}
           {evaluationPending && (
             <div className="space-y-4">
               <WorkerWorkflowProgress
                 progress={evaluationWorkerProgress}
-                status={evaluation.status === "queued" ? "queued" : "processing"}
+                status={
+                  evaluation.status === "queued" ? "queued" : "processing"
+                }
                 title="Your interview report is being prepared."
                 queuedMessage="Your saved answers are in the evaluation queue. The worker will assess them against the role and prepare your report."
                 compactStageFill
                 fallbackStages={[
-                  { id: "prepare_context", label: "Preparing interview context" },
-                  { id: "evaluate_questions", label: "Evaluating your answers" },
-                  { id: "analyze_performance", label: "Analyzing current performance" },
-                  { id: "compare_adaptive_progress", label: "Preparing report insights" },
-                  { id: "generate_recommendations", label: "Building improvement recommendations" },
-                  { id: "finalize_evaluation", label: "Finalizing evaluation report" },
+                  {
+                    id: "prepare_context",
+                    label: "Preparing interview context",
+                  },
+                  {
+                    id: "evaluate_questions",
+                    label: "Evaluating your answers",
+                  },
+                  {
+                    id: "analyze_performance",
+                    label: "Analyzing current performance",
+                  },
+                  {
+                    id: "compare_adaptive_progress",
+                    label: "Preparing report insights",
+                  },
+                  {
+                    id: "generate_recommendations",
+                    label: "Building improvement recommendations",
+                  },
+                  {
+                    id: "finalize_evaluation",
+                    label: "Finalizing evaluation report",
+                  },
                 ]}
               />
               <div className="flex justify-end">
@@ -543,7 +654,11 @@ export function InterviewHistoryDetail() {
                   onClick={cancelEvaluation}
                   disabled={cancellingEvaluation}
                 >
-                  {cancellingEvaluation ? <LoaderCircle className="animate-spin" /> : <Ban />}
+                  {cancellingEvaluation ? (
+                    <LoaderCircle className="animate-spin" />
+                  ) : (
+                    <Ban />
+                  )}
                   {cancellingEvaluation ? "Cancelling..." : "Cancel evaluation"}
                 </Button>
               </div>
@@ -569,7 +684,8 @@ export function InterviewHistoryDetail() {
             <Alert variant="destructive">
               <AlertTitle>Evaluation could not be completed</AlertTitle>
               <AlertDescription>
-                {evaluation.errorMessage || "Try requesting the evaluation again."}
+                {evaluation.errorMessage ||
+                  "Try requesting the evaluation again."}
               </AlertDescription>
             </Alert>
           )}
@@ -577,7 +693,8 @@ export function InterviewHistoryDetail() {
             <Alert>
               <AlertTitle>Evaluation cancelled</AlertTitle>
               <AlertDescription>
-                You cancelled this evaluation. You can start it again whenever you are ready.
+                You cancelled this evaluation. You can start it again whenever
+                you are ready.
               </AlertDescription>
             </Alert>
           )}
@@ -586,11 +703,17 @@ export function InterviewHistoryDetail() {
               <InterviewEvaluationReport
                 evaluation={evaluation}
                 turns={interview.turns}
+                interviewMode={interview.interviewMode}
+                projectContext={interview.projectContext}
                 onBuildRoadmap={openLearningRoadmap}
                 isBuildingRoadmap={creatingRoadmap}
                 canBuildRoadmap={hasRoadmapEvidence}
               />
-              <InterviewComparison sessionId={interview.id} evaluation={evaluation} />
+              <InterviewComparison
+                sessionId={interview.id}
+                interviewMode={interview.interviewMode}
+                evaluation={evaluation}
+              />
             </div>
           )}
         </CardContent>
@@ -604,7 +727,9 @@ export function InterviewHistoryDetail() {
       >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Delete this interview evaluation?</AlertDialogTitle>
+            <AlertDialogTitle>
+              Delete this interview evaluation?
+            </AlertDialogTitle>
             <AlertDialogDescription>
               The evaluation report will be permanently deleted. Your interview,
               transcript, and session history will remain available, and you can
@@ -633,7 +758,9 @@ export function InterviewHistoryDetail() {
       <Card>
         <CardHeader>
           <CardTitle>Conversation transcript</CardTitle>
-          <CardDescription>{interview.turns.length} saved turns from this session.</CardDescription>
+          <CardDescription>
+            {interview.turns.length} saved turns from this session.
+          </CardDescription>
         </CardHeader>
         <CardContent>
           {interview.turns.length ? (
@@ -642,18 +769,32 @@ export function InterviewHistoryDetail() {
                 {interview.turns.map((turn) => {
                   const isCandidate = turn.role === "user";
                   return (
-                    <div id={`transcript-turn-${turn.idx}`} key={turn.idx} className="flex scroll-mt-24 items-start gap-3">
+                    <div
+                      id={`transcript-turn-${turn.idx}`}
+                      key={turn.idx}
+                      className="flex scroll-mt-24 items-start gap-3"
+                    >
                       <Avatar className="mt-0.5">
                         <AvatarFallback>
-                          {isCandidate ? <UserRound className="size-4" /> : <Mic2 className="size-4" />}
+                          {isCandidate ? (
+                            <UserRound className="size-4" />
+                          ) : (
+                            <Mic2 className="size-4" />
+                          )}
                         </AvatarFallback>
                       </Avatar>
                       <div className="min-w-0 flex-1 space-y-1.5">
                         <div className="flex flex-wrap items-center gap-2">
-                          <p className="text-sm font-medium">{isCandidate ? "You" : "AI interviewer"}</p>
-                          {turn.wasInterrupted && <Badge variant="outline">Interrupted</Badge>}
+                          <p className="text-sm font-medium">
+                            {isCandidate ? "You" : "AI interviewer"}
+                          </p>
+                          {turn.wasInterrupted && (
+                            <Badge variant="outline">Interrupted</Badge>
+                          )}
                         </div>
-                        <div className="rounded-2xl rounded-tl-sm border bg-background p-4 text-sm leading-6 shadow-sm">{turn.text}</div>
+                        <div className="rounded-2xl rounded-tl-sm border bg-background p-4 text-sm leading-6 shadow-sm">
+                          {turn.text}
+                        </div>
                       </div>
                     </div>
                   );
