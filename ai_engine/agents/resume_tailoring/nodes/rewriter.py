@@ -1,40 +1,38 @@
 import json
-import asyncio
-# import logging
-# logger = logging.getLogger("uvicorn")
+import logging
 
 from ai_engine.agents.resume_tailoring.state import AgentState
-from ai_engine.tools.github_tool import fetch_relevant_github_repos
 from ai_engine.agents.resume_tailoring.prompts.rewriter_prompt import REWRITER_PROMPT
 from ai_engine.agents.resume_tailoring.schemas.rewriter_schema import RewriterResponse
+from ai_engine.services.node_github_context import prepare_resume_github_context
 from ai_engine.services.llm_service import generate_json
 
-def rewriter_bullets_node(state: AgentState)-> dict:
+logger = logging.getLogger(__name__)
 
-    # 1. Default GitHub context
-    github_context = "No GitHub username provided. Proceeding with resume bullet rewrite only."
-    github_username = state.get("github_username")
+def rewriter_bullets_node(state: AgentState) -> dict:
+    github_context = "No connected GitHub project context was requested."
 
-    # 2. Python-controlled GitHub tool execution
-    if github_username:
+    if state.get("include_github_context"):
         try:
-            repos = asyncio.run(
-                fetch_relevant_github_repos(
-                    github_username,
-                    resume_text=state.get("raw_resume", ""),
-                    jd_text=state.get("raw_jd", ""),
-                    metadata_limit=20,
-                    selected_limit=5,
-                    max_readme_chars=3000,
-                )
+            projects = prepare_resume_github_context(
+                str(state["resume_id"]),
+                state.get("raw_resume", ""),
+                state.get("raw_jd", ""),
             )
-            github_context = f"Public Repositories & Tech Stack: {repos}"
+            github_context = f"Connected GitHub project context: {json.dumps(projects)}"
+            logger.info(
+                "Resume GitHub enrichment returned %s projects | resume_id=%s",
+                len(projects),
+                state["resume_id"],
+            )
+        except Exception as error:
+            logger.warning(
+                "Resume GitHub enrichment unavailable; continuing without it | resume_id=%s | error_type=%s",
+                state.get("resume_id"),
+                type(error).__name__,
+            )
+            github_context = "Connected GitHub project context was unavailable. Continue using the resume and job description only."
 
-        except Exception as e:
-            github_context = f"Could not fetch Github data: {str(e)}"
-
-
-    # client = genai.Client(api_key=os.getenv("GEMINI_API_KEY"))
 
     prompt = REWRITER_PROMPT.format(
         missing_skills=json.dumps(state.get("missing_skills", {}), indent=2),
@@ -46,20 +44,14 @@ def rewriter_bullets_node(state: AgentState)-> dict:
     )
 
 
-    # 4. LLM generation with provider fallback
     result = generate_json(
         prompt=prompt,
         temperature=0.2,
         operation="resume_bullet_rewriter",
         schema=RewriterResponse
     )
-
-
-    # print(f"rewritter node: {result}")
-    # print("AgentState in rewritter  ",state)
-
     return {
-    "tailored_bullets": result["tailored_bullets"],
-    "project_recommendation_type": result["project_recommendation_type"],
-    "project_advice_message": result["project_advice_message"],
-}
+        "tailored_bullets": result["tailored_bullets"],
+        "project_recommendation_type": result["project_recommendation_type"],
+        "project_advice_message": result["project_advice_message"],
+    }
