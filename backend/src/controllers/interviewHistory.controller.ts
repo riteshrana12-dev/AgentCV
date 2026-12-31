@@ -119,6 +119,10 @@ export const listInterviewHistory = async (req: Request, res: Response) => {
     const where: Prisma.InterviewSessionWhereInput = {
       userId: req.userId!,
       AND: [
+        // Setup-only rows are transport/context placeholders, not interview history.
+        // A persisted turn proves that the candidate actually started the session.
+        { status: { in: ["in_progress", "completed", "abandoned"] } },
+        { turns: { some: {} } },
         {
           OR: [
             {
@@ -258,7 +262,12 @@ export const listInterviewHistory = async (req: Request, res: Response) => {
 export const getInterviewHistoryItem = async (req: Request, res: Response) => {
   try {
     const interviewSession = await client.interviewSession.findFirst({
-      where: { id: String(req.params.id), userId: req.userId! },
+      where: {
+        id: String(req.params.id),
+        userId: req.userId!,
+        status: { in: ["in_progress", "completed", "abandoned"] },
+        turns: { some: {} },
+      },
       select: {
         id: true,
         interviewMode: true,
