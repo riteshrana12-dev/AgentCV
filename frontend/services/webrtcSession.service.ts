@@ -46,6 +46,11 @@ export class WebRTCSessionService {
     this.eventHandler = onEvent;
     this.pendingRemoteCandidates = [];
     this.stopping = false;
+    console.info("[Interview WebRTC] Connection attempt started", {
+      sessionId,
+      peerId: this.peerId,
+      suppliedMicrophoneStream: Boolean(preparedMicrophoneStream?.active),
+    });
 
     const iceConfigResponse = await authenticatedFetch(`${this.apiBaseUrl}/interview/webrtc/ice-config`, {
       credentials: "include",
@@ -61,6 +66,11 @@ export class WebRTCSessionService {
     if (!iceConfig.iceServers?.length) {
       throw new Error("The backend returned no WebRTC ICE servers.");
     }
+    console.info("[Interview WebRTC] ICE configuration loaded", {
+      sessionId,
+      peerId: this.peerId,
+      iceServerCount: iceConfig.iceServers.length,
+    });
 
     const microphoneStream = preparedMicrophoneStream?.active
       ? new MediaStream(preparedMicrophoneStream.getAudioTracks().map((track) => track.clone()))
@@ -89,6 +99,11 @@ export class WebRTCSessionService {
 
     const peerConnection = new RTCPeerConnection({ iceServers: iceConfig.iceServers });
     this.peerConnection = peerConnection;
+    console.info("[Interview WebRTC] Peer connection created", {
+      sessionId: this.sessionId,
+      peerId: this.peerId,
+      audioTrackCount: microphoneStream.getAudioTracks().length,
+    });
     for (const track of microphoneStream.getAudioTracks()) {
       peerConnection.addTrack(track, microphoneStream);
     }
@@ -106,13 +121,34 @@ export class WebRTCSessionService {
     });
 
     dataChannel.onopen = () => {
+      console.info("[Interview WebRTC] DataChannel opened", {
+        sessionId: this.sessionId,
+        peerId: this.peerId,
+        label: dataChannel.label,
+        peerState: peerConnection.connectionState,
+        iceState: peerConnection.iceConnectionState,
+        sctpState: peerConnection.sctp?.state ?? "unavailable",
+      });
       resolveOpen();
     };
 
     dataChannel.onmessage = (event) => {
       if (typeof event.data === "string") {
         try {
-          const parsed = JSON.parse(event.data) as { type?: string };
+          const parsed = JSON.parse(event.data) as {
+            type?: string;
+            state?: string;
+            reason?: string;
+          };
+          if (["state_change", "interview_ready", "error", "ended"].includes(parsed.type ?? "")) {
+            console.info("[Interview WebRTC] Server event received", {
+              sessionId: this.sessionId,
+              peerId: this.peerId,
+              type: parsed.type,
+              ...(parsed.state ? { state: parsed.state } : {}),
+              ...(parsed.reason ? { reason: parsed.reason } : {}),
+            });
+          }
           if (parsed.type === "ended") {
             this.resolveStopWait();
           }
@@ -143,6 +179,12 @@ export class WebRTCSessionService {
 
     peerConnection.onicecandidate = (event) => {
       if (!event.candidate) return;
+      console.info("[Interview WebRTC] Local ICE candidate gathered", {
+        sessionId: this.sessionId,
+        peerId: this.peerId,
+        candidateType: event.candidate.type,
+        protocol: event.candidate.protocol,
+      });
       void this.sendSignal({
         sessionId: this.sessionId,
         peerId: this.peerId,
@@ -152,12 +194,47 @@ export class WebRTCSessionService {
     };
 
     peerConnection.onconnectionstatechange = () => {
+      console.info("[Interview WebRTC] Peer state changed", {
+        sessionId: this.sessionId,
+        peerId: this.peerId,
+        peerState: peerConnection.connectionState,
+        iceState: peerConnection.iceConnectionState,
+        signalingState: peerConnection.signalingState,
+        sctpState: peerConnection.sctp?.state ?? "unavailable",
+      });
+      if (peerConnection.connectionState === "connected") {
+        void this.logSelectedIcePair(peerConnection);
+      }
       if (peerConnection.connectionState === "failed") {
         const detail = "WebRTC connection failed. Please retry the interview.";
         this.failTransport(detail);
         rejectOpen(new Error(detail));
       }
     };
+    peerConnection.oniceconnectionstatechange = () => {
+      console.info("[Interview WebRTC] ICE state changed", {
+        sessionId: this.sessionId,
+        peerId: this.peerId,
+        iceState: peerConnection.iceConnectionState,
+        peerState: peerConnection.connectionState,
+      });
+    };
+    peerConnection.onsignalingstatechange = () => {
+      console.info("[Interview WebRTC] Signaling state changed", {
+        sessionId: this.sessionId,
+        peerId: this.peerId,
+        signalingState: peerConnection.signalingState,
+      });
+    };
+    peerConnection.sctp?.addEventListener("statechange", () => {
+      console.info("[Interview WebRTC] SCTP state changed", {
+        sessionId: this.sessionId,
+        peerId: this.peerId,
+        sctpState: peerConnection.sctp?.state ?? "unavailable",
+        peerState: peerConnection.connectionState,
+        iceState: peerConnection.iceConnectionState,
+      });
+    });
 
     const timeout = window.setTimeout(() => {
       rejectOpen(new Error("Timed out waiting for the WebRTC data channel."));
@@ -166,6 +243,12 @@ export class WebRTCSessionService {
     try {
       const offer = await peerConnection.createOffer();
       await peerConnection.setLocalDescription(offer);
+      console.info("[Interview WebRTC] Sending offer", {
+        sessionId: this.sessionId,
+        peerId: this.peerId,
+        signalingState: peerConnection.signalingState,
+        iceGatheringState: peerConnection.iceGatheringState,
+      });
       await this.sendSignal({
         sessionId: this.sessionId,
         peerId: this.peerId,
@@ -175,7 +258,15 @@ export class WebRTCSessionService {
       this.startPollingForSignals();
       await channelOpened;
     } catch (error) {
-      await this.stop();
+      console.error("[Interview WebRTC] Connection setup failed", {
+        sessionId: this.sessionId,
+        peerId: this.peerId,
+        peerState: peerConnection.connectionState,
+        iceState: peerConnection.iceConnectionState,
+        signalingState: peerConnection.signalingState,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      await this.stop("connect_failed");
       throw error;
     } finally {
       window.clearTimeout(timeout);
@@ -198,6 +289,10 @@ export class WebRTCSessionService {
     if (!this.dataChannel || this.dataChannel.readyState !== "open") {
       throw new Error("The interview connection is not ready yet.");
     }
+    console.info("[Interview WebRTC] Interview start command sent", {
+      sessionId: this.sessionId,
+      peerId: this.peerId,
+    });
     this.dataChannel.send(JSON.stringify({ type: "start_interview" }));
   }
 
@@ -233,8 +328,19 @@ export class WebRTCSessionService {
     return this.dataChannel?.readyState === "open";
   }
 
-  async stop() {
+  async stop(reason = "explicit_stop") {
     this.stopping = true;
+    if (this.sessionId && this.peerId) {
+      console.info("[Interview WebRTC] Local transport teardown started", {
+        sessionId: this.sessionId,
+        peerId: this.peerId,
+        reason,
+        peerState: this.peerConnection?.connectionState ?? "unavailable",
+        iceState: this.peerConnection?.iceConnectionState ?? "unavailable",
+        dataChannelState: this.dataChannel?.readyState ?? "unavailable",
+        sctpState: this.peerConnection?.sctp?.state ?? "unavailable",
+      });
+    }
     if (this.sessionId && this.peerId) {
       void authenticatedFetch(`${this.apiBaseUrl}/interview/webrtc/close`, {
         method: "POST",
@@ -261,7 +367,7 @@ export class WebRTCSessionService {
   }
 
   disconnect() {
-    void this.stop();
+    void this.stop("disconnect_requested");
   }
 
   private async sendSignal(signal: WebRTCSignalPayload) {
@@ -371,6 +477,13 @@ export class WebRTCSessionService {
   }
 
   private reportError(error: unknown) {
+    console.error("[Interview WebRTC] Signaling request failed", {
+      sessionId: this.sessionId,
+      peerId: this.peerId,
+      peerState: this.peerConnection?.connectionState ?? "unavailable",
+      iceState: this.peerConnection?.iceConnectionState ?? "unavailable",
+      error: error instanceof Error ? error.message : String(error),
+    });
     this.eventHandler?.({
       type: "error",
       detail: error instanceof Error ? error.message : "WebRTC signaling failed.",
@@ -463,7 +576,60 @@ export class WebRTCSessionService {
   }
 
   private failTransport(detail: string) {
+    console.error("[Interview WebRTC] Transport marked failed", {
+      sessionId: this.sessionId,
+      peerId: this.peerId,
+      detail,
+      peerState: this.peerConnection?.connectionState ?? "unavailable",
+      iceState: this.peerConnection?.iceConnectionState ?? "unavailable",
+      dataChannelState: this.dataChannel?.readyState ?? "unavailable",
+      sctpState: this.peerConnection?.sctp?.state ?? "unavailable",
+    });
     this.eventHandler?.({ type: "transport_error", detail });
-    void this.stop();
+    void this.stop("transport_failed");
+  }
+
+  private async logSelectedIcePair(peerConnection: RTCPeerConnection) {
+    try {
+      const stats = await peerConnection.getStats();
+      const pairs = [...stats.values()].filter(
+        (report) => report.type === "candidate-pair",
+      ) as Array<RTCIceCandidatePairStats & { selected?: boolean }>;
+      const selectedPair =
+        pairs.find((pair) => pair.selected) ??
+        pairs.find((pair) => pair.nominated && pair.state === "succeeded");
+      if (!selectedPair) {
+        console.info("[Interview WebRTC] No selected ICE candidate pair in stats yet", {
+          sessionId: this.sessionId,
+          peerId: this.peerId,
+          peerState: peerConnection.connectionState,
+          iceState: peerConnection.iceConnectionState,
+        });
+        return;
+      }
+
+      const local = stats.get(selectedPair.localCandidateId) as
+        | RTCIceCandidateStats
+        | undefined;
+      const remote = stats.get(selectedPair.remoteCandidateId) as
+        | RTCIceCandidateStats
+        | undefined;
+      console.info("[Interview WebRTC] Selected ICE candidate pair", {
+        sessionId: this.sessionId,
+        peerId: this.peerId,
+        localCandidateType: local?.candidateType ?? "unknown",
+        remoteCandidateType: remote?.candidateType ?? "unknown",
+        protocol: selectedPair.protocol ?? local?.protocol ?? "unknown",
+        relayProtocol: local?.relayProtocol ?? null,
+        roundTripTimeSeconds: selectedPair.currentRoundTripTime ?? null,
+        iceState: peerConnection.iceConnectionState,
+      });
+    } catch (error) {
+      console.warn("[Interview WebRTC] Could not read selected ICE pair", {
+        sessionId: this.sessionId,
+        peerId: this.peerId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
   }
 }
