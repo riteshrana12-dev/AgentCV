@@ -3,7 +3,15 @@ import { z } from "zod";
 import FormData from "form-data";
 import api from "../config/api";
 import Client from "../config/prismaClient";
-import { startInterviewGithubContextPreparation } from "../services/interviewGithubContext.service";
+import {
+  deleteInterviewGithubPreparation,
+  startInterviewGithubContextPreparation,
+} from "../services/interviewGithubContext.service";
+import { getUsableGitHubAccessToken } from "../services/githubConnection.service";
+import {
+  consumeDailyAiInterviewQuota,
+  interviewQuotaFailure,
+} from "../services/interviewUsageLimit.service";
 
 const interviewSessionSchema = z.object({
   companyName: z.string().min(2).max(100),
@@ -11,15 +19,18 @@ const interviewSessionSchema = z.object({
   difficulty: z.enum(["intern", "junior", "mid", "senior"]),
   interviewType: z.enum(["technical", "behavioral", "mixed"]),
   focusAreas: z.string().max(500).default(""),
-  duration: z.coerce.number().min(10).max(30),
+  duration: z.coerce.number().int().refine((value) => [10, 15, 20].includes(value), {
+    message: "Interview duration must be 10, 15, or 20 minutes.",
+  }),
   jd: z.string().min(200).max(5000),
   githubUsername: z.preprocess(
     (value) => (typeof value === "string" && !value.trim() ? undefined : value),
-    z.string().trim().min(2).max(30).optional(),
+    z.string().trim().min(1).max(39).optional(),
   ),
 });
 
 export const mockInterview = async (req: Request, res: Response) => {
+  let pendingSessionId: string | null = null;
   const parsedData = interviewSessionSchema.safeParse({
     ...req.body,
     duration: Number(req.body.duration),
@@ -58,6 +69,45 @@ export const mockInterview = async (req: Request, res: Response) => {
 
   try {
     const data = parsedData.data;
+    if (data.githubUsername) {
+      let connection: Awaited<ReturnType<typeof getUsableGitHubAccessToken>> = null;
+      try {
+        connection = await getUsableGitHubAccessToken(req.userId!);
+      } catch (error) {
+        console.warn("Could not verify GitHub connection for interview enrichment:", error);
+        return res.status(503).json({
+          success: false,
+          message: "GitHub connection could not be verified. Reconnect and try again.",
+        });
+      }
+      if (!connection) {
+        return res.status(403).json({
+          success: false,
+          message: "Connect a valid GitHub account to include GitHub project context.",
+        });
+      }
+      if (data.githubUsername.toLowerCase() !== connection.githubUsername.toLowerCase()) {
+        return res.status(403).json({
+          success: false,
+          message: "Use the username from your connected GitHub account.",
+        });
+      }
+    }
+
+    try {
+      await consumeDailyAiInterviewQuota(req.userId!);
+    } catch (error) {
+      const quotaFailure = interviewQuotaFailure(error);
+      if (!quotaFailure) throw error;
+      if (quotaFailure.retryAfterSeconds) {
+        res.setHeader("Retry-After", String(quotaFailure.retryAfterSeconds));
+      }
+      return res.status(quotaFailure.statusCode).json({
+        success: false,
+        message: quotaFailure.message,
+      });
+    }
+
     const session = await Client.interviewSession.create({
       data: {
         userId: req.userId!,
@@ -73,6 +123,7 @@ export const mockInterview = async (req: Request, res: Response) => {
         status: "created",
       },
     });
+    pendingSessionId = session.id;
 
     const formData = new FormData();
     formData.append("resume", file.buffer, {
@@ -98,7 +149,7 @@ export const mockInterview = async (req: Request, res: Response) => {
       data: { resumeText: aiContext.resumeText, jd: aiContext.parseJd },
     });
 
-    await startInterviewGithubContextPreparation(session.id, {
+    await startInterviewGithubContextPreparation(req.userId!, session.id, {
       mode: "standard",
       resume_text: aiContext.resumeText,
       jd_text: aiContext.parseJd,
@@ -117,6 +168,20 @@ export const mockInterview = async (req: Request, res: Response) => {
       message: "Session Context creation is successful.",
     });
   } catch (error: any) {
+    if (pendingSessionId) {
+      try {
+        await deleteInterviewGithubPreparation(pendingSessionId);
+        await Client.interviewSession.deleteMany({
+          where: {
+            id: pendingSessionId,
+            userId: req.userId!,
+            status: "created",
+          },
+        });
+      } catch (cleanupError) {
+        console.error("Could not remove failed interview setup:", cleanupError);
+      }
+    }
     const detail =
       error?.response?.data?.detail ||
       error?.response?.data?.message ||
