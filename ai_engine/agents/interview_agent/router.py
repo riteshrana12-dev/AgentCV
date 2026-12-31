@@ -6,7 +6,7 @@ import json
 import logging
 import os
 
-from fastapi import APIRouter, WebSocket
+from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from pipecat.frames.frames import InputAudioRawFrame, LLMMessagesAppendFrame
 from pipecat.workers.runner import WorkerRunner
 from .pipecat_pipeline import create_interview_pipeline
@@ -34,14 +34,22 @@ async def interview_ws(websocket: WebSocket, session_id: str):
     expected_secret = os.getenv("WORKER_SECRET", "")
     supplied_secret = websocket.headers.get("x-worker-secret", "")
     if not expected_secret or not hmac.compare_digest(supplied_secret, expected_secret):
+        logger.warning(
+            "Interview WebSocket authorization rejected | session_id=%s",
+            session_id,
+        )
         await websocket.close(code=4401, reason="Unauthorized")
         return
 
     await websocket.accept()
+    logger.info("Interview WebSocket accepted | session_id=%s", session_id)
     init_message = await receive_init(websocket)
 
     if init_message is None:
-        logger.warning("Session %s: missing or invalid interview init message", session_id)
+        logger.warning(
+            "Interview WebSocket closing because init was unavailable or invalid | session_id=%s | close_code=4400",
+            session_id,
+        )
         await websocket.close(code=4400)
         return
 
@@ -70,12 +78,47 @@ async def interview_ws(websocket: WebSocket, session_id: str):
 
     async def send_event(**event_fields):
         event = ServerEvent(**event_fields).model_dump(exclude_none=True)
-        async with outgoing_lock:
-            await websocket.send_json(event)
+        event_type = event.get("type", "unknown")
+        try:
+            async with outgoing_lock:
+                await websocket.send_json(event)
+            if event_type in {"state_change", "interview_ready", "ended", "error"}:
+                logger.info(
+                    "Interview event sent | session_id=%s | type=%s | state=%s | reason=%s",
+                    session_id,
+                    event_type,
+                    event.get("state", ""),
+                    event.get("reason", ""),
+                )
+        except WebSocketDisconnect as error:
+            logger.warning(
+                "Interview event send failed: bridge WebSocket disconnected | session_id=%s | type=%s | close_code=%s",
+                session_id,
+                event_type,
+                error.code,
+            )
+            raise
+        except Exception as error:
+            logger.warning(
+                "Interview event send failed | session_id=%s | type=%s | error_type=%s",
+                session_id,
+                event_type,
+                type(error).__name__,
+            )
+            raise
 
     async def send_audio(payload: bytes):
-        async with outgoing_lock:
-            await websocket.send_bytes(payload)
+        try:
+            async with outgoing_lock:
+                await websocket.send_bytes(payload)
+        except WebSocketDisconnect as error:
+            logger.warning(
+                "Interview audio send failed: bridge WebSocket disconnected | session_id=%s | payload_bytes=%s | close_code=%s",
+                session_id,
+                len(payload),
+                error.code,
+            )
+            raise
 
     async def record_turn(role: str, text: str):
         text = text.strip()
@@ -89,6 +132,13 @@ async def interview_ws(websocket: WebSocket, session_id: str):
                     "role": role,
                     "text": text,
                 }
+            )
+            logger.info(
+                "Interview turn persistence event sent | session_id=%s | role=%s | turn_index=%s | text_length=%s",
+                session_id,
+                role,
+                state["turn_index"],
+                len(text),
             )
             state["turn_index"] += 1
     async def prepare_turn_instruction(trigger: str) -> str:
@@ -135,7 +185,7 @@ async def interview_ws(websocket: WebSocket, session_id: str):
                 voice=os.environ.get("GROQ_TTS_VOICE", "troy"),
             ),
         )
-        worker, _output_observer, user_aggregator = create_interview_pipeline(
+        worker, output_observer, user_aggregator = create_interview_pipeline(
             context,
             send_event=send_event,
             send_audio=send_audio,
@@ -166,7 +216,13 @@ async def interview_ws(websocket: WebSocket, session_id: str):
     @worker.event_handler("on_pipeline_started")
     async def on_pipeline_started(_worker, _frame):
         pipeline_started.set()
-        logger.info("Session %s: Pipecat interview pipeline is ready", session_id)
+        logger.info(
+            "Pipecat interview pipeline ready | session_id=%s | mode=%s | reconnect=%s | resume_turns=%s",
+            session_id,
+            context.mode,
+            is_resuming,
+            len(resume_state.turns) if is_resuming and resume_state else 0,
+        )
 
     @worker.event_handler("on_pipeline_error")
     async def on_pipeline_error(_worker, frame):
@@ -202,6 +258,10 @@ async def interview_ws(websocket: WebSocket, session_id: str):
     last_audio_processing_state = False
 
     try:
+        logger.info(
+            "Pipecat worker startup waiting | session_id=%s | startup_timeout_seconds=30",
+            session_id,
+        )
         await asyncio.wait_for(pipeline_started.wait(), timeout=30.0)
         decoder = OpusPcmDecoder()
         last_audio_processing_state = decoder.denoising_enabled
@@ -210,6 +270,20 @@ async def interview_ws(websocket: WebSocket, session_id: str):
             server_denoising=decoder.denoising_enabled,
         )
         await send_event(type="interview_ready")
+        opening_instruction = await prepare_turn_instruction(
+            "resume_interview" if is_resuming else "opening"
+        )
+        logger.info(
+            "Preparing opening response before candidate start | session_id=%s | reconnect=%s",
+            session_id,
+            is_resuming,
+        )
+        await user_aggregator.queue_frame(
+            LLMMessagesAppendFrame(
+                [{"role": "user", "content": opening_instruction}],
+                run_llm=True,
+            )
+        )
 
         while not ended.is_set():
             loop = asyncio.get_running_loop()
@@ -263,7 +337,13 @@ async def interview_ws(websocket: WebSocket, session_id: str):
                 continue
 
             if message["type"] == "websocket.disconnect":
-                logger.info("Session %s: bridge disconnected", session_id)
+                logger.warning(
+                    "Interview bridge disconnected | session_id=%s | close_code=%s | interview_started=%s | remaining_seconds=%s",
+                    session_id,
+                    message.get("code", "unknown"),
+                    interview_started,
+                    remaining,
+                )
                 ended.set()
                 break
 
@@ -273,24 +353,35 @@ async def interview_ws(websocket: WebSocket, session_id: str):
                 except json.JSONDecodeError:
                     continue
                 if not isinstance(control, dict):
+                    logger.warning(
+                        "Interview control frame ignored: expected object | session_id=%s",
+                        session_id,
+                    )
                     continue
 
                 if control.get("type") == "stop":
+                    logger.info(
+                        "Interview stop command received | session_id=%s | interview_started=%s",
+                        session_id,
+                        interview_started,
+                    )
                     await send_event(type="ended", reason="user_stopped")
                     ended.set()
                     break
                 if control.get("type") == "start_interview" and not interview_started:
                     interview_started = True
                     deadline = loop.time() + duration_seconds
-                    await send_event(type="state_change", state="thinking")
-                    opening_instruction = await prepare_turn_instruction(
-                        "resume_interview" if is_resuming else "opening"
+                    logger.info(
+                        "Interview start command received | session_id=%s | duration_seconds=%s | reconnect=%s",
+                        session_id,
+                        duration_seconds,
+                        is_resuming,
                     )
-                    await user_aggregator.queue_frame(
-                        LLMMessagesAppendFrame(
-                            [{"role": "user", "content": opening_instruction}],
-                            run_llm=True,
-                        )
+                    await send_event(type="state_change", state="thinking")
+                    output_observer.release_output()
+                    logger.info(
+                        "Opening response released after candidate start | session_id=%s",
+                        session_id,
                     )
                     continue
                 if control.get("type") == "agent_playback_complete":
@@ -361,6 +452,13 @@ async def interview_ws(websocket: WebSocket, session_id: str):
             type="error",
             detail="The interview service took too long to start. Please try again.",
         )
+    except WebSocketDisconnect as error:
+        logger.warning(
+            "Interview pipeline stopped after WebSocket disconnect | session_id=%s | close_code=%s | interview_started=%s",
+            session_id,
+            error.code,
+            interview_started,
+        )
     except Exception:
         logger.exception("Session %s: Pipecat interview session failed", session_id)
         try:
@@ -371,6 +469,13 @@ async def interview_ws(websocket: WebSocket, session_id: str):
         except Exception:
             pass
     finally:
+        logger.info(
+            "Pipecat interview cleanup started | session_id=%s | ended=%s | interview_started=%s | pipeline_finished=%s",
+            session_id,
+            ended.is_set(),
+            interview_started,
+            worker.has_finished(),
+        )
         ended.set()
         if decoder is not None:
             decoder.close()
