@@ -1632,6 +1632,79 @@
   line-height: 1.6;
   overflow-wrap: anywhere;
 }
+.project-github-connection {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px 20px;
+  min-width: 0;
+  border: 1.5px solid var(--border);
+  border-radius: 16px;
+  background: var(--card);
+  padding: clamp(14px, 2vw, 20px);
+  color: var(--card-foreground);
+  box-shadow: 3px 3px 0 #171717;
+}
+.project-github-connection-copy {
+  display: flex;
+  min-width: 0;
+  align-items: flex-start;
+  gap: 12px;
+}
+.project-github-connection-icon {
+  display: grid;
+  width: 38px;
+  height: 38px;
+  flex: none;
+  place-items: center;
+  border: 1px solid #171717;
+  border-radius: 11px;
+  background: #c7b5ff;
+  color: #171717;
+}
+.project-github-connection-icon svg {
+  width: 18px;
+  height: 18px;
+}
+.project-github-connection-copy > div {
+  min-width: 0;
+}
+.project-github-connection-heading {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.project-github-connection-heading h2 {
+  margin: 0;
+  font: 700 1rem/1.25 var(--font-space-grotesk), sans-serif;
+}
+.project-github-connection-copy p,
+.project-github-connection-notice {
+  margin: 5px 0 0;
+  color: var(--muted-foreground);
+  font-size: 0.82rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.project-github-connection-actions {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.project-github-connection-actions [data-slot="button"] {
+  max-width: 100%;
+  white-space: normal;
+}
+.project-github-connection-notice {
+  grid-column: 1 / -1;
+  margin: 0;
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+}
 .project-interview-layout {
   display: grid;
   grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
@@ -1882,10 +1955,25 @@
   display: grid;
   gap: 9px;
   min-width: 0;
+  max-height: 380px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   border: 1px solid var(--border);
   border-radius: 12px;
   background: var(--background);
   padding: 12px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--muted-foreground) transparent;
+}
+.project-interview-readme::-webkit-scrollbar {
+  width: 7px;
+}
+.project-interview-readme::-webkit-scrollbar-track {
+  background: transparent;
+}
+.project-interview-readme::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: var(--muted-foreground);
 }
 .project-interview-readme h3 {
   display: flex;
@@ -1906,8 +1994,8 @@
   color: #c7b5ff;
 }
 .project-interview-readme pre {
-  max-height: 330px;
-  overflow: auto;
+  max-height: none;
+  overflow: visible;
   margin: 0;
   color: var(--foreground);
   font:
@@ -2018,12 +2106,244 @@
   background: #c4ec40;
   color: #171717;
 }
+.project-repository-picker {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.project-repository-picker-search {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  background: var(--background);
+  padding: 0 10px;
+}
+.project-repository-picker-search > svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  color: var(--muted-foreground);
+}
+.project-repository-picker-search input {
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.project-repository-picker-search input:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+.project-repository-picker-list {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+  max-height: 272px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: 4px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--muted-foreground) transparent;
+}
+.project-repository-picker-list::-webkit-scrollbar {
+  width: 7px;
+}
+.project-repository-picker-list::-webkit-scrollbar-track {
+  background: transparent;
+}
+.project-repository-picker-list::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: var(--muted-foreground);
+}
+.project-repository-option {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  background: var(--background);
+  min-height: 86px;
+  max-height: 86px;
+  padding: 10px 12px;
+  color: var(--foreground);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 150ms ease, border-color 150ms ease, transform 150ms ease;
+}
+.project-repository-option:hover:not(:disabled) {
+  transform: translateY(-1px);
+  border-color: #756497;
+}
+.project-repository-option[data-selected="true"] {
+  border-color: #657b22;
+  background: color-mix(in srgb, #d4fa52 23%, var(--card));
+}
+.dark .project-repository-option[data-selected="true"] {
+  background: color-mix(in srgb, #d4fa52 12%, var(--card));
+}
+.project-repository-option:disabled {
+  cursor: not-allowed;
+  opacity: 0.62;
+}
+.project-repository-option-copy {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+  gap: 3px;
+}
+.project-repository-option-copy strong,
+.project-repository-option-copy > span,
+.project-repository-option-copy small {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.project-repository-option-copy strong {
+  font-size: 0.8rem;
+}
+.project-repository-option-copy > span {
+  color: var(--muted-foreground);
+  font-size: 0.71rem;
+  line-height: 1.4;
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+}
+.project-repository-option-copy small {
+  color: var(--muted-foreground);
+  font-size: 0.64rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.project-repository-option-action {
+  flex: none;
+  border: 1px solid color-mix(in srgb, var(--foreground) 28%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--foreground) 8%, var(--background));
+  padding: 4px 9px;
+  color: var(--foreground);
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+.project-repository-picker-state {
+  display: flex;
+  min-height: 66px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 1px dashed var(--border);
+  border-radius: 11px;
+  padding: 12px;
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.project-repository-picker-state svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+.project-repository-picker-selected {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 0.7rem;
+  overflow-wrap: anywhere;
+}
+.project-repository-picker-selected svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+.project-repository-picker-selected strong {
+  color: var(--foreground);
+}
+.project-repository-picker-selected button {
+  margin-left: auto;
+}
+.project-repository-picker-alert {
+  font-size: 0.72rem;
+}
+.project-repository-picker-pagination {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.project-repository-picker-pagination > span {
+  color: var(--muted-foreground);
+  font-size: 0.65rem;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.project-repository-picker-pagination > button:last-child {
+  justify-self: end;
+}
+.project-repository-picker-manual {
+  display: grid;
+  gap: 6px;
+  border-top: 1px solid var(--border);
+  padding-top: 8px;
+}
+.project-repository-picker-manual > button {
+  justify-self: start;
+  max-width: 100%;
+  white-space: normal;
+}
+.project-repository-picker-manual form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 7px;
+  min-width: 0;
+}
+.project-repository-picker-manual form input {
+  min-width: 0;
+}
+.project-repository-picker-manual > small {
+  color: var(--muted-foreground);
+  font-size: 0.64rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
 @media (max-width: 850px) {
+  .project-github-connection {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .project-github-connection-actions {
+    justify-content: flex-start;
+  }
+  .project-github-connection-actions [data-slot="button"] {
+    width: 100%;
+  }
   .project-interview-layout {
     grid-template-columns: minmax(0, 1fr);
   }
   .project-interview-empty {
     min-height: 180px;
+  }
+}
+@media (max-width: 520px) {
+  .project-repository-picker-list {
+    max-height: 272px;
+  }
+  .project-repository-option {
+    min-height: 86px;
+    max-height: 86px;
+    gap: 8px;
+    padding: 9px;
   }
 }
 @media (max-width: 560px) {
@@ -2079,6 +2399,19 @@
   .project-interview-commits li a {
     flex-direction: column;
     gap: 3px;
+  }
+  .project-repository-picker-pagination {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .project-repository-picker-pagination > span {
+    grid-column: 1 / -1;
+    grid-row: 1;
+  }
+  .project-repository-picker-pagination > button:last-child {
+    justify-self: end;
+  }
+  .project-repository-picker-manual form {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -2259,3 +2592,9 @@
     transform: none;
   }
 }
+.interview-github-option { display:flex;align-items:flex-start;gap:10px;width:100%;padding:12px 14px;border:1px solid var(--border);border-radius:12px;background:var(--card);color:var(--foreground);cursor:pointer; }
+.interview-github-option input { width:17px;height:17px;flex:none;margin:2px 0 0;accent-color:var(--primary); }
+.interview-github-option span { display:grid;gap:3px;min-width:0; }
+.interview-github-option strong { font-size:.84rem;line-height:1.4;overflow-wrap:anywhere; }
+.interview-github-option small,.interview-github-connect-note small { color:var(--muted-foreground);font-size:.74rem;line-height:1.45; }
+.interview-github-connect-note { display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap; }
