@@ -1,12 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
   ArrowRight,
   BookOpenText,
+  Check,
   Code2,
   ExternalLink,
   GitBranch,
@@ -25,10 +26,19 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import GitHubRepositoryPicker from "./GitHubRepositoryPicker";
+
+type GitHubConnectionStatus = {
+  connected: boolean;
+  username?: string;
+  connectedAt?: string;
+  accessTokenExpiresAt?: string | null;
+  needsReconnect?: boolean;
+};
 
 type PreparedProject = {
+  repository_id: number;
+  commit_sha: string;
   name: string;
   description: string;
   language: string | null;
@@ -50,18 +60,86 @@ type PreparedProject = {
 export default function ProjectInterviewSetup() {
   const router = useRouter();
   const reduceMotion = useReducedMotion();
-  const [githubUsername, setGithubUsername] = useState("");
-  const [repositoryName, setRepositoryName] = useState("");
+  const [selectedRepository, setSelectedRepository] = useState("");
   const [project, setProject] = useState<PreparedProject | null>(null);
   const [contextId, setContextId] = useState<string | null>(null);
   const [duration, setDuration] = useState(15);
   const [difficulty, setDifficulty] = useState("mid");
   const [isPreparing, setIsPreparing] = useState(false);
   const [isStarting, setIsStarting] = useState(false);
+  const [isLoadingGitHubStatus, setIsLoadingGitHubStatus] = useState(true);
+  const [isConnectingGitHub, setIsConnectingGitHub] = useState(false);
+  const [isDisconnectingGitHub, setIsDisconnectingGitHub] = useState(false);
+  const [githubStatus, setGithubStatus] = useState<GitHubConnectionStatus | null>(null);
+  const [githubNotice, setGithubNotice] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    api
+      .get("/auth/github/status")
+      .then((response) => {
+        if (active) setGithubStatus(response.data?.github ?? { connected: false });
+      })
+      .catch(() => {
+        if (active) setGithubStatus(null);
+      })
+      .finally(() => {
+        if (active) setIsLoadingGitHubStatus(false);
+      });
+
+    const result = new URLSearchParams(window.location.search).get("github");
+    if (result) {
+      const notices: Record<string, string> = {
+        connected: "GitHub is connected to your AgentCV account.",
+        cancelled: "GitHub connection was cancelled.",
+        "already-linked": "That GitHub account is connected to a different AgentCV account.",
+        error: "GitHub could not be connected. Try again.",
+      };
+      Promise.resolve().then(() => {
+        if (active) setGithubNotice(notices[result] ?? "");
+      });
+      window.history.replaceState(null, "", window.location.pathname);
+    }
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  function connectGitHub() {
+    setIsConnectingGitHub(true);
+    window.location.assign(api.getUri({ url: "/auth/github/connect" }));
+  }
+
+  async function disconnectGitHub() {
+    setIsDisconnectingGitHub(true);
+    setGithubNotice("");
+    try {
+      await api.delete("/auth/github");
+      setGithubStatus({ connected: false });
+      setSelectedRepository("");
+      setProject(null);
+      setContextId(null);
+      setGithubNotice("GitHub was disconnected from your AgentCV account.");
+    } catch (error) {
+      const responseError = error as {
+        response?: { data?: { message?: string } };
+      };
+      setGithubNotice(
+        responseError.response?.data?.message ??
+          "GitHub could not be disconnected right now.",
+      );
+    } finally {
+      setIsDisconnectingGitHub(false);
+    }
+  }
 
   async function prepareContext(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!githubStatus?.connected) {
+      setErrorMessage("Connect GitHub before preparing a project interview.");
+      return;
+    }
     setErrorMessage("");
     setProject(null);
     setContextId(null);
@@ -69,8 +147,7 @@ export default function ProjectInterviewSetup() {
 
     try {
       const response = await api.post("/project-interview/context", {
-        githubUsername: githubUsername.trim().replace(/^@/, ""),
-        repositoryName: repositoryName.trim(),
+        repository: selectedRepository,
       });
       const prepared = response.data?.data as
         | { contextId?: string; project?: PreparedProject }
@@ -102,7 +179,7 @@ export default function ProjectInterviewSetup() {
   }
 
   async function startProjectInterview() {
-    if (!contextId || isStarting) return;
+    if (!githubStatus?.connected || !contextId || isStarting) return;
     setErrorMessage("");
     setIsStarting(true);
     try {
@@ -163,11 +240,73 @@ export default function ProjectInterviewSetup() {
           <span>Explain your choices.</span>
         </h1>
         <p>
-          Choose one public GitHub repository. The interviewer will use its
+          Choose one GitHub repository available to your connected account. The interviewer will use its
           project details to ask focused questions and follow up on your
           explanations.
         </p>
       </header>
+
+      <section className="project-github-connection" aria-label="GitHub connection">
+        <div className="project-github-connection-copy">
+          <span className="project-github-connection-icon" aria-hidden="true">
+            {githubStatus?.connected ? <Check /> : <GitBranch />}
+          </span>
+          <div>
+            <div className="project-github-connection-heading">
+              <h2>GitHub account</h2>
+              <Badge variant={githubStatus?.connected ? "default" : "outline"}>
+                {isLoadingGitHubStatus
+                  ? "Checking"
+                  : githubStatus?.connected
+                    ? "Connected"
+                    : githubStatus === null
+                      ? "Status unavailable"
+                      : "Not connected"}
+              </Badge>
+            </div>
+            <p>
+              {isLoadingGitHubStatus
+                ? "Checking your account connection."
+                : githubStatus?.connected
+                  ? `Connected as @${githubStatus.username}. Your GitHub access stays on the server.`
+                  : githubStatus === null
+                    ? "Could not check GitHub right now. Refresh status or try connecting again."
+                    : "Connect GitHub to link your account for project practice."}
+            </p>
+          </div>
+        </div>
+        <div className="project-github-connection-actions">
+          {githubStatus?.connected ? (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => void disconnectGitHub()}
+              disabled={isDisconnectingGitHub || isLoadingGitHubStatus}
+            >
+              {isDisconnectingGitHub && <LoaderCircle className="animate-spin" />}
+              Disconnect GitHub
+            </Button>
+          ) : (
+            <Button
+              type="button"
+              onClick={connectGitHub}
+              disabled={isConnectingGitHub || isLoadingGitHubStatus}
+            >
+              {isConnectingGitHub ? (
+                <LoaderCircle className="animate-spin" />
+              ) : (
+                <GitBranch />
+              )}
+              Connect GitHub <ArrowRight />
+            </Button>
+          )}
+        </div>
+        {githubNotice && (
+          <p className="project-github-connection-notice" role="status" aria-live="polite">
+            {githubNotice}
+          </p>
+        )}
+      </section>
 
       <div className="project-interview-layout">
         <Card className="project-interview-card">
@@ -177,48 +316,26 @@ export default function ProjectInterviewSetup() {
             </div>
             <CardTitle>Choose a repository</CardTitle>
             <CardDescription>
-              Enter the GitHub username and the exact repository name you want
-              to discuss.
+              {githubStatus?.connected
+                ? "Choose a repository connected to your GitHub account."
+                : "Connect a GitHub account to prepare a project interview. Other interview modes remain available."}
             </CardDescription>
           </CardHeader>
           <CardContent>
             <form className="project-interview-form" onSubmit={prepareContext}>
-              <div className="project-interview-field">
-                <Label htmlFor="project-github-username">GitHub username</Label>
-                <Input
-                  id="project-github-username"
-                  value={githubUsername}
-                  onChange={(event) => {
-                    setGithubUsername(event.target.value);
-                    clearPreparedProject();
-                  }}
-                  placeholder="e.g. riteshrana12-dev"
-                  autoComplete="off"
-                  maxLength={39}
-                  required
-                  disabled={isPreparing}
-                />
-              </div>
-              <div className="project-interview-field">
-                <Label htmlFor="project-repository-name">Repository name</Label>
-                <Input
-                  id="project-repository-name"
-                  value={repositoryName}
-                  onChange={(event) => {
-                    setRepositoryName(event.target.value);
-                    clearPreparedProject();
-                  }}
-                  placeholder="e.g. AgentCV"
-                  autoComplete="off"
-                  maxLength={100}
-                  required
-                  disabled={isPreparing}
-                />
-              </div>
+              <GitHubRepositoryPicker
+                selectedRepository={selectedRepository}
+                enabled={Boolean(githubStatus?.connected) && !isLoadingGitHubStatus}
+                disabled={isPreparing || isLoadingGitHubStatus || !githubStatus?.connected}
+                onSelect={(repository) => {
+                  setSelectedRepository(repository);
+                  clearPreparedProject();
+                }}
+              />
               <div className="project-interview-choice-group">
                 <span>Interview duration</span>
                 <div className="project-interview-choice-row">
-                  {[10, 15, 20, 25].map((minutes) => (
+                  {[10, 15, 20].map((minutes) => (
                     <Button
                       key={minutes}
                       type="button"
@@ -266,7 +383,7 @@ export default function ProjectInterviewSetup() {
                 type="submit"
                 size="lg"
                 className="project-interview-submit"
-                disabled={isPreparing}
+                disabled={isPreparing || isStarting || isLoadingGitHubStatus || !githubStatus?.connected || !selectedRepository}
               >
                 {isPreparing ? (
                   <>
@@ -280,7 +397,7 @@ export default function ProjectInterviewSetup() {
               </Button>
             </form>
             <p className="project-interview-privacy">
-              <Sparkles /> Only public repository information is used to prepare
+                  <Sparkles /> Repository information is used only to prepare
               the project context.
             </p>
           </CardContent>
