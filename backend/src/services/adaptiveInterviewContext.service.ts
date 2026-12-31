@@ -1,6 +1,7 @@
 import client from "../config/prismaClient";
 import { Prisma } from "@prisma/client";
 import { INTERVIEW_RETENTION_DAYS } from "./retentionPolicy.service";
+import { consumeDailyAiInterviewQuota } from "./interviewUsageLimit.service";
 
 const REQUIRED_EVALUATIONS = 3;
 const MAX_EVALUATIONS = 4;
@@ -286,6 +287,7 @@ export async function createAdaptiveInterviewSession(
     interviews: context.interviews,
     roadmaps: context.roadmaps,
   };
+  await consumeDailyAiInterviewQuota(userId);
   const session = await client.interviewSession.create({
     data: {
       userId,
