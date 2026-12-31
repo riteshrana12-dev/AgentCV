@@ -19,6 +19,7 @@ import {
   ShieldCheck,
   Sparkles,
   UsersRound,
+  GitBranch,
 } from "lucide-react";
 import api from "@/config/api";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -46,6 +47,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { positionsList } from "./constants";
 import PreviousInterviewContext from "./PreviousInterviewContext";
 import { useInterviewContextStore } from "@/stores/interviewContextStore";
+import { useGitHubConnection } from "@/hooks/useGitHubConnection";
 
 const interviewTypes = [
   {
@@ -76,15 +78,18 @@ const levels = [
   { value: "mid", title: "Mid-level", note: "Independent decisions" },
   { value: "senior", title: "Senior", note: "Depth and technical leadership" },
 ] as const;
-const durations = [10, 15, 20, 25] as const;
+const durations = [10, 15, 20] as const;
 
 export default function SessionContextForm() {
   const router = useRouter();
   const store = useInterviewContextStore();
+  const github = useGitHubConnection();
   const reduceMotion = useReducedMotion();
   const [submitting, setSubmitting] = useState(false);
   const submittingRef = useRef(false);
   const [errorMessage, setErrorMessage] = useState("");
+  const [includeGitHubContext, setIncludeGitHubContext] = useState(false);
+  const githubContextAvailable = store.duration === 15 || store.duration === 20;
   const selectedFocus = store.focusAreas
     .split(",")
     .map((item) => item.trim())
@@ -92,7 +97,7 @@ export default function SessionContextForm() {
   const contextCount =
     Number(Boolean(store.resume || store.reusedInterviewId)) +
     Number(Boolean(store.jd.trim())) +
-    Number(Boolean(store.githubUsername.trim()));
+    Number(Boolean(includeGitHubContext && github.connected && githubContextAvailable));
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -127,7 +132,7 @@ export default function SessionContextForm() {
             difficulty: store.difficulty,
             duration: store.duration,
             focusAreas: store.focusAreas.trim(),
-            githubUsername: store.githubUsername.trim(),
+            githubUsername: includeGitHubContext && github.connected && githubContextAvailable ? github.username ?? "" : "",
           })
         : await createUploadedResumeInterview();
       const sessionId = response.data?.sessionId;
@@ -161,7 +166,12 @@ export default function SessionContextForm() {
     formData.append("difficulty", store.difficulty);
     formData.append("duration", String(store.duration));
     formData.append("focusAreas", store.focusAreas.trim());
-    formData.append("githubUsername", store.githubUsername.trim());
+    formData.append(
+      "githubUsername",
+      includeGitHubContext && github.connected && githubContextAvailable
+        ? github.username ?? ""
+        : "",
+    );
     return api.post("/interview/mock-interview", formData, {
       headers: { "Content-Type": "multipart/form-data" },
     });
@@ -326,26 +336,43 @@ export default function SessionContextForm() {
                   role.
                 </small>
               </div>
-              <div className="interview-field interview-field-wide">
-                <div className="interview-label-row">
-                  <Label htmlFor="github-username">GitHub profile</Label>
-                  <span>Optional</span>
+              {githubContextAvailable && (
+                <div className="interview-field interview-field-wide">
+                  <div className="interview-label-row">
+                    <Label htmlFor="interview-include-github">GitHub project context</Label>
+                    <span>Optional · 15 or 20 min</span>
+                  </div>
+                  {github.connected ? (
+                    <label className="interview-github-option" htmlFor="interview-include-github">
+                      <input
+                        id="interview-include-github"
+                        type="checkbox"
+                        checked={includeGitHubContext}
+                        onChange={(event) => setIncludeGitHubContext(event.target.checked)}
+                        disabled={submitting || github.isChecking}
+                      />
+                      <span>
+                        <strong>Include projects from @{github.username}</strong>
+                        <small>Relevant project context can guide follow-up questions.</small>
+                      </span>
+                    </label>
+                  ) : (
+                    <div className="interview-github-connect-note">
+                      <small>Connect GitHub to optionally include project context.</small>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={github.connect}
+                        disabled={github.isChecking}
+                      >
+                        <GitBranch />
+                        {github.isChecking ? "Checking GitHub…" : "Connect GitHub"}
+                      </Button>
+                    </div>
+                  )}
                 </div>
-                <Input
-                  id="github-username"
-                  value={store.githubUsername}
-                  onChange={(event) =>
-                    store.setGitHubUsername(event.target.value)
-                  }
-                  placeholder="GitHub username"
-                  autoComplete="off"
-                  disabled={submitting}
-                />
-                <small className="interview-help">
-                  Public repository details can help the agent ask about
-                  projects you selected.
-                </small>
-              </div>
+              )}
             </CardContent>
           </Card>
 
