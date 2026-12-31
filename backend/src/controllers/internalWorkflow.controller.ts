@@ -2,6 +2,7 @@ import { Request, Response } from "express";
 import { z } from "zod";
 import client from "../config/prismaClient";
 import { getInterviewExpiresAt, getRoadmapExpiresAt } from "../services/retentionPolicy.service";
+import { prepareRelevantGitHubProjects } from "../services/githubEnrichment.service";
 
 const RETENTION_DAYS = {
   resume: 15,
@@ -17,6 +18,44 @@ const validationRequestSchema = z.object({
   jobId: z.string().min(1).max(100).optional(),
   allowCompletedResume: z.boolean().optional(),
 });
+
+const resumeGitHubContextSchema = z.object({
+  resumeId: z.string().min(1).max(100),
+  resumeText: z.string().max(20_000),
+  jdText: z.string().max(10_000),
+});
+
+export async function prepareResumeGitHubContext(req: Request, res: Response) {
+  const parsed = resumeGitHubContextSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ message: "Resume GitHub context input is invalid." });
+  }
+
+  try {
+    const resume = await client.resume.findUnique({
+      where: { id: parsed.data.resumeId },
+      select: { userId: true, status: true, retentionClaimedAt: true },
+    });
+    if (!resume || resume.status !== "pending" || resume.retentionClaimedAt) {
+      return res.status(410).json({ message: "This resume workflow is no longer active." });
+    }
+
+    const projects = await prepareRelevantGitHubProjects(resume.userId, {
+      resumeText: parsed.data.resumeText,
+      jdText: parsed.data.jdText,
+      selectedLimit: 5,
+    });
+    console.info(
+      `Resume GitHub context prepared | resume_id=${parsed.data.resumeId} | user_id=${resume.userId} | projects=${projects.length}`,
+    );
+    return res.status(200).json({ projects });
+  } catch (error) {
+    console.warn(
+      `Resume GitHub context unavailable | resume_id=${parsed.data.resumeId} | reason=${error instanceof Error ? error.message : "unknown error"}`,
+    );
+    return res.status(200).json({ projects: [], unavailable: true });
+  }
+}
 
 function cutoff(days: number): Date {
   return new Date(Date.now() - days * 24 * 60 * 60 * 1000);
