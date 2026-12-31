@@ -29,7 +29,13 @@ export async function getReusableInterviewContext(
   interviewId: string,
 ) {
   const interview = await client.interviewSession.findFirst({
-    where: { id: interviewId, userId, interviewMode: "standard" },
+    where: {
+      id: interviewId,
+      userId,
+      interviewMode: "standard",
+      status: { in: ["in_progress", "completed", "abandoned"] },
+      turns: { some: {} },
+    },
     select: {
       id: true,
       companyName: true,
