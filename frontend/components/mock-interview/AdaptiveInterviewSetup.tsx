@@ -33,7 +33,7 @@ type AdaptiveContext = {
   }>;
 };
 
-const durations = [10, 15, 20, 25] as const;
+const durations = [10, 15, 20] as const;
 
 export default function AdaptiveInterviewSetup() {
   const router = useRouter();
