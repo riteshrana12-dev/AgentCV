@@ -1,4 +1,5 @@
 import type { Request, RequestHandler } from "express";
+import { connectRedis, redisClient } from "../config/redisClient";
 
 type RateLimitEntry = { count: number; resetAt: number };
 type RateLimitOptions = {
@@ -71,6 +72,55 @@ export const aiWorkflowRateLimit = createRateLimit({
   key: (req) =>
     String(req.userId || req.ip || req.socket.remoteAddress || "unknown"),
 });
+
+const DEFAULT_GITHUB_REQUESTS_PER_USER_PER_HOUR = 30;
+
+function githubRequestLimit() {
+  const configured = Number(process.env.MAX_GITHUB_REQUESTS_PER_USER_PER_HOUR);
+  if (!Number.isFinite(configured) || configured < 1) {
+    return DEFAULT_GITHUB_REQUESTS_PER_USER_PER_HOUR;
+  }
+  return Math.min(Math.floor(configured), 300);
+}
+
+/** Redis-backed bound shared by all Node replicas for GitHub-facing routes. */
+export const githubRequestRateLimit: RequestHandler = async (req, res, next) => {
+  const userId = req.userId;
+  if (!userId) {
+    return res.status(401).json({ message: "Authentication is required." });
+  }
+
+  const now = Date.now();
+  const hour = Math.floor(now / 3_600_000);
+  const secondsUntilNextHour = Math.max(
+    1,
+    Math.ceil(((hour + 1) * 3_600_000 - now) / 1000),
+  );
+  const key = `ratelimit:github-route:${hour}:${userId}`;
+
+  try {
+    if (!(await connectRedis())) {
+      return res.status(503).json({
+        message: "GitHub request limits are temporarily unavailable.",
+      });
+    }
+    const count = await redisClient.incr(key);
+    await redisClient.expire(key, secondsUntilNextHour);
+    if (count > githubRequestLimit()) {
+      await redisClient.decr(key);
+      res.setHeader("Retry-After", String(secondsUntilNextHour));
+      return res.status(429).json({
+        message: "Too many GitHub requests. Try again after the hourly reset.",
+      });
+    }
+    return next();
+  } catch (error) {
+    console.error("Could not apply the GitHub request limit:", error);
+    return res.status(503).json({
+      message: "GitHub request limits are temporarily unavailable.",
+    });
+  }
+};
 
 let activeResumeUploads = 0;
 const MAX_CONCURRENT_RESUME_UPLOADS = 4;
