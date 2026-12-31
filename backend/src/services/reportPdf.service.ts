@@ -3,7 +3,6 @@ import PDFDocument from "pdfkit";
 type PdfDocument = InstanceType<typeof PDFDocument>;
 type RecordValue = Record<string, unknown>;
 
-const PAGE_BOTTOM = 742;
 const CONTENT_WIDTH = 504;
 const INK = "#171717";
 const MUTED = "#555555";
@@ -45,7 +44,8 @@ function formatDate(value: unknown): string {
 }
 
 function ensureSpace(doc: PdfDocument, height: number) {
-  if (doc.y + height > PAGE_BOTTOM) doc.addPage();
+  const contentBottom = doc.page.height - doc.page.margins.bottom;
+  if (doc.y + height > contentBottom) doc.addPage();
 }
 
 function addCover(doc: PdfDocument, title: string, subtitle: string) {
@@ -60,12 +60,15 @@ function addCover(doc: PdfDocument, title: string, subtitle: string) {
 }
 
 function addSection(doc: PdfDocument, title: string, accent = LAVENDER) {
-  ensureSpace(doc, 42);
-  doc.moveDown(0.55);
+  doc.font("Helvetica-Bold").fontSize(14);
+  const titleHeight = doc.heightOfString(cleanPdfText(title), { width: 488 });
+  ensureSpace(doc, titleHeight + 30);
+  doc.moveDown(0.6);
   const y = doc.y;
-  doc.roundedRect(54, y, 7, 19, 3).fill(accent);
-  doc.fillColor(INK).font("Helvetica-Bold").fontSize(14).text(cleanPdfText(title), 70, y + 2, { width: 488 });
-  doc.moveDown(0.55);
+  doc.roundedRect(54, y, 7, Math.max(19, titleHeight), 3).fill(accent);
+  doc.fillColor(INK).font("Helvetica-Bold").fontSize(14)
+    .text(cleanPdfText(title), 70, y, { width: 488 });
+  doc.y = Math.max(doc.y, y + titleHeight) + 8;
 }
 
 function addParagraph(doc: PdfDocument, text: string, options: { size?: number; color?: string; indent?: number } = {}) {
@@ -94,11 +97,33 @@ function addBullet(doc: PdfDocument, text: string, accent = LIME) {
 }
 
 function addLabelValue(doc: PdfDocument, label: string, value: unknown) {
-  ensureSpace(doc, 20);
+  const labelText = cleanPdfText(label).toUpperCase();
+  const valueText = printable(value);
+  doc.font("Helvetica-Bold").fontSize(9);
+  const labelHeight = doc.heightOfString(labelText, { width: 128 });
+  doc.font("Helvetica").fontSize(10.5);
+  const valueHeight = doc.heightOfString(valueText, { width: 374, lineGap: 2 });
+  const rowHeight = Math.max(16, labelHeight, valueHeight);
+  ensureSpace(doc, rowHeight + 9);
   const startY = doc.y;
-  doc.fillColor(MUTED).font("Helvetica-Bold").fontSize(9).text(cleanPdfText(label).toUpperCase(), 54, startY, { width: 128 });
-  doc.fillColor(INK).font("Helvetica").fontSize(10.5).text(printable(value), 184, startY, { width: 374, lineGap: 2 });
-  doc.y = Math.max(doc.y, startY + 16);
+  doc.fillColor(MUTED).font("Helvetica-Bold").fontSize(9)
+    .text(labelText, 54, startY, { width: 128 });
+  doc.fillColor(INK).font("Helvetica").fontSize(10.5)
+    .text(valueText, 184, startY, { width: 374, lineGap: 2 });
+  doc.y = startY + rowHeight + 5;
+  doc.strokeColor("#e2dfd7").lineWidth(0.5)
+    .moveTo(54, doc.y).lineTo(558, doc.y).stroke();
+  doc.y += 5;
+}
+
+function addSubheading(doc: PdfDocument, text: string, color = INK) {
+  const value = cleanPdfText(text);
+  doc.font("Helvetica-Bold").fontSize(11);
+  const height = doc.heightOfString(value, { width: CONTENT_WIDTH, lineGap: 2 });
+  ensureSpace(doc, height + 12);
+  doc.fillColor(color).font("Helvetica-Bold").fontSize(11)
+    .text(value, 54, doc.y, { width: CONTENT_WIDTH, lineGap: 2 });
+  doc.moveDown(0.45);
 }
 
 function addScore(doc: PdfDocument, label: string, score: unknown) {
@@ -219,10 +244,8 @@ export function buildInterviewEvaluationPdf(input: {
     if (questions.length) {
       addSection(doc, "Question-by-question feedback", PEACH);
       questions.forEach((question, index) => {
-        ensureSpace(doc, 62);
         const questionTurn = typeof question.turnIndex === "number" ? question.turnIndex : null;
-        doc.fillColor(INK).font("Helvetica-Bold").fontSize(11)
-          .text(`${index + 1}. ${printable(question.question, "Question")}`, { width: CONTENT_WIDTH, lineGap: 2 });
+        addSubheading(doc, `${index + 1}. ${printable(question.question, "Question")}`);
         const answerIndex = typeof question.answerTurnIndex === "number" ? question.answerTurnIndex : null;
         const answerTurn = answerIndex === null ? undefined : turnByIndex.get(answerIndex);
         const reference = answerIndex === null ? "No answer turn linked" : `Candidate answer · turn ${answerIndex}`;
@@ -314,9 +337,7 @@ export function buildLearningRoadmapPdf(roadmap: RecordValue): Promise<Buffer> {
       if (goal.evidence) addParagraph(doc, `Interview evidence: ${printable(goal.evidence)}`, { color: MUTED, size: 9.5 });
 
       items(goal.steps).map(record).forEach((step, stepIndex) => {
-        ensureSpace(doc, 50);
-        doc.fillColor(INK).font("Helvetica-Bold").fontSize(11)
-          .text(`Step ${goalIndex + 1}.${stepIndex + 1} · ${printable(step.title)}`, { width: CONTENT_WIDTH, lineGap: 2 });
+        addSubheading(doc, `Step ${goalIndex + 1}.${stepIndex + 1} · ${printable(step.title)}`);
         addParagraph(doc, printable(step.description), { indent: 12 });
         if (typeof step.estimatedMinutes === "number") addParagraph(doc, `Estimated time: ${step.estimatedMinutes} minutes`, { indent: 12, color: MUTED, size: 9 });
         const topics = items(step.documentationTopics).filter((topic): topic is string => typeof topic === "string");
