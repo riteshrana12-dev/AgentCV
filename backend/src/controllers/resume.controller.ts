@@ -5,10 +5,14 @@ import Client from "../config/prismaClient";
 import api from "../config/api";
 import { z } from "zod";
 import { cancelResumeTailoringJob } from "../services/workflowCancellation.service";
+import { getUsableGitHubAccessToken } from "../services/githubConnection.service";
 
 const uploadResumeSchema = z.object({
   jd: z.string().max(3000).min(200),
-  github_username: z.string().max(100).optional(),
+  github_username: z.preprocess(
+    (value) => (typeof value === "string" && !value.trim() ? undefined : value),
+    z.string().trim().min(1).max(39).optional(),
+  ),
 });
 
 export const uploadResume = async (req: Request, res: Response) => {
@@ -22,6 +26,31 @@ export const uploadResume = async (req: Request, res: Response) => {
     }
 
     const { jd, github_username } = parsedData.data;
+
+    if (github_username) {
+      let connection: Awaited<ReturnType<typeof getUsableGitHubAccessToken>> = null;
+      try {
+        connection = await getUsableGitHubAccessToken(req.userId!);
+      } catch (error) {
+        console.warn("Could not verify GitHub connection for resume enrichment:", error);
+        return res.status(503).json({
+          success: false,
+          message: "GitHub connection could not be verified. Reconnect and try again.",
+        });
+      }
+      if (!connection) {
+        return res.status(403).json({
+          success: false,
+          message: "Connect a valid GitHub account to include GitHub project context.",
+        });
+      }
+      if (github_username.toLowerCase() !== connection.githubUsername.toLowerCase()) {
+        return res.status(403).json({
+          success: false,
+          message: "Use the username from your connected GitHub account.",
+        });
+      }
+    }
 
     const file = req.file;
     if (!file) {
@@ -93,7 +122,7 @@ export const uploadResume = async (req: Request, res: Response) => {
       storage_path: fileName,
       file_name: file.originalname,
       jd,
-      github_username,
+      include_github_context: Boolean(github_username),
       resume_id: resume.id,
       callback_url: `${process.env.NODEJS_HOST}/api/v1/resume/tailor_resume_callback`,
     });
