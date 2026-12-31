@@ -20,6 +20,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import api from "@/config/api";
+import { useGitHubConnection } from "@/hooks/useGitHubConnection";
 
 const standardDetails = [
   {
@@ -42,7 +43,7 @@ const adaptiveDetails = [
 const projectDetails = [
   {
     icon: GitBranch,
-    text: "Choose one public repository by username and repo name.",
+    text: "Pick a repository connected to your GitHub account.",
   },
   {
     icon: Code2,
@@ -56,6 +57,7 @@ const projectDetails = [
 
 export default function InterviewModePicker() {
   const reduceMotion = useReducedMotion();
+  const github = useGitHubConnection();
   const [eligibility, setEligibility] = useState<{
     eligible: boolean;
     eligibleEvaluations: number;
@@ -241,11 +243,22 @@ export default function InterviewModePicker() {
           </ul>
           <div className="interview-mode-footer">
             <span>
-              <GitBranch /> One selected public repository
+              <GitBranch /> One selected repository
             </span>
-            <Button render={<Link href="/mock-interview/project" />}>
-              Set up project <ArrowRight />
-            </Button>
+            {github.connected ? (
+              <Button render={<Link href="/mock-interview/project" />}>
+                Set up project <ArrowRight />
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                onClick={github.connect}
+                disabled={github.isChecking}
+              >
+                {github.isChecking ? "Checking GitHub…" : "Connect GitHub"}
+                <ArrowRight />
+              </Button>
+            )}
           </div>
         </motion.article>
       </section>
