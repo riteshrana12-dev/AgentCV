@@ -3,6 +3,7 @@
 import { motion, useReducedMotion } from "motion/react";
 import { Check, CircleAlert, LoaderCircle, Sparkles } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { WorkflowStageList } from "@/components/workflow/WorkflowStageList";
 import type { WorkerWorkflowProgress as Progress } from "@/types/workerWorkflow";
 
 export function WorkerWorkflowProgress({
@@ -158,7 +159,11 @@ export function WorkerWorkflowProgress({
       )}
 
       {(!showProgressBar || hasLiveStages) && visibleStages.length > 0 && (
-        <div className={`${compactStageFill ? "mt-4 gap-2" : "mt-6 gap-3"} grid sm:grid-cols-2 lg:grid-cols-3`}>
+        compactStageFill ? (
+          <div className="mt-4">
+            <WorkflowStageList stages={visibleStages} />
+          </div>
+        ) : <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {visibleStages.map((stage, index) => (
             <motion.div
               key={stage.id}
