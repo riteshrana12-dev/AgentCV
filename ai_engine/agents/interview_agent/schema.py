@@ -53,6 +53,8 @@ class GitHubCommitContext(BaseModel):
 
 
 class GitHubProjectContext(BaseModel):
+    repository_id: int | None = None
+    commit_sha: str = ""
     owner: str = ""
     name: str
     description: str = ""
@@ -63,7 +65,7 @@ class GitHubProjectContext(BaseModel):
     default_branch: str = ""
     readme: str = ""
     recent_commits: list[GitHubCommitContext] = Field(
-        default_factory=list, max_length=20
+        default_factory=list, max_length=400
     )
     resume_project_match: bool = False
 
