@@ -141,6 +141,8 @@ async function fetchActivityPage(
       ? client.interviewSession.findMany({
           where: {
             userId,
+            status: { in: ["in_progress", "completed", "abandoned"] },
+            turns: { some: {} },
             ...(interviewStatus
               ? {
                   status: interviewStatus as
@@ -561,7 +563,11 @@ export async function getDashboardOverview(
       },
     }),
     client.interviewSession.findFirst({
-      where: { userId },
+      where: {
+        userId,
+        status: { in: ["in_progress", "completed", "abandoned"] },
+        turns: { some: {} },
+      },
       orderBy: [{ startedAt: "desc" }, { id: "desc" }],
       select: {
         id: true,
