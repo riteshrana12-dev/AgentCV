@@ -130,6 +130,7 @@ class InterviewFrameObserver(FrameProcessor):
         on_interviewer_response_started: Callable[[], None],
         on_barge_in: Callable[[], None],
         llm_response_text: list[str],
+        hold_output_until_release: bool = False,
     ):
         super().__init__()
         self._send_event = send_event
@@ -150,12 +151,21 @@ class InterviewFrameObserver(FrameProcessor):
         self._audio_started = False
         self._interrupted = False
         self._response_had_output = False
+        self._output_released = asyncio.Event()
+        if not hold_output_until_release:
+            self._output_released.set()
+
+    def release_output(self) -> None:
+        """Allow a response prepared before Start to reach the browser."""
+        self._output_released.set()
 
     @staticmethod
     def _context_id(frame) -> str:
         return str(getattr(frame, "context_id", None) or "__default__")
 
     async def _flush_tts_context(self, context_id: str) -> None:
+        if not self._output_released.is_set():
+            return
         text = "".join(self._pending_text.pop(context_id, [])).strip()
         audio_frames = self._pending_audio.pop(context_id, [])
 
@@ -271,6 +281,7 @@ class InterviewFrameObserver(FrameProcessor):
             # TTSService queues this frame behind all of the turn's audio contexts.
             # It is the whole LLM/TTS response boundary; TTSStoppedFrame is only a
             # sentence/context boundary and must not end browser playback.
+            await self._output_released.wait()
             await self._flush_pending_contexts()
             if not self._interrupted and not self._response_had_output:
                 fallback_text = "".join(self._llm_response_text).strip()
@@ -500,6 +511,7 @@ analysis, labels, or markdown.
         on_interviewer_response_started=on_interviewer_response_started,
         on_barge_in=on_barge_in,
         llm_response_text=llm_response_text,
+        hold_output_until_release=True,
     )
 
     pipeline = Pipeline(
