@@ -1,6 +1,7 @@
-import api from "../config/api";
 import { connectRedis, redisClient } from "../config/redisClient";
 import Client from "../config/prismaClient";
+import { prepareRelevantGitHubProjects } from "./githubEnrichment.service";
+import { getUsableGitHubAccessToken } from "./githubConnection.service";
 
 const CACHE_PREFIX = "interview:prepared-context:";
 // Max standard interview duration (30 minutes) plus its 30-minute recovery grace.
@@ -76,23 +77,24 @@ async function sourceSessionIsActive(sessionId: string) {
 }
 
 async function prepareAndCacheProjects(
+  userId: string,
   sessionId: string,
   context: PreparedStandardInterviewContext,
 ) {
   try {
-    const response = await api.post(
-      "/interview/prepare-github-context",
-      {
-        username: context.githubUsername,
-        resume_text: context.resume_text,
-        jd_text: context.jd_text,
-      },
-      { timeout: 10_000 },
-    );
-
-    const projects = Array.isArray(response.data?.projects)
-      ? (response.data.projects as PreparedGithubProject[])
-      : [];
+    const connection = await getUsableGitHubAccessToken(userId);
+    if (
+      !connection ||
+      connection.githubUsername.toLowerCase() !==
+        context.githubUsername.toLowerCase()
+    ) {
+      throw new Error("The connected GitHub account is unavailable or changed.");
+    }
+    const projects = await prepareRelevantGitHubProjects(userId, {
+      resumeText: context.resume_text,
+      jdText: context.jd_text,
+      selectedLimit: 3,
+    });
     if (!(await sourceSessionIsActive(sessionId))) {
       await deleteInterviewGithubPreparation(sessionId);
       console.info(
@@ -132,6 +134,7 @@ async function prepareAndCacheProjects(
 
 /** Start enrichment without keeping the HTTP request open for GitHub API latency. */
 export async function startInterviewGithubContextPreparation(
+  userId: string,
   sessionId: string,
   context: Omit<PreparedStandardInterviewContext, "github_projects">,
 ) {
@@ -169,7 +172,7 @@ export async function startInterviewGithubContextPreparation(
     console.info(
       `Interview GitHub context preparation started | session_id=${sessionId}`,
     );
-    void prepareAndCacheProjects(sessionId, preparedContext);
+    void prepareAndCacheProjects(userId, sessionId, preparedContext);
   } catch (error) {
     console.warn(
       `Could not start interview GitHub preparation | session_id=${sessionId} | reason=${error instanceof Error ? error.message : "unknown error"}`,
