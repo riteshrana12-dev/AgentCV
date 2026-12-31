@@ -5,6 +5,7 @@ import {
   getAdaptiveInterviewEligibility,
   prepareAdaptiveInterviewContext,
 } from "../services/adaptiveInterviewContext.service";
+import { interviewQuotaFailure } from "../services/interviewUsageLimit.service";
 
 export async function getAdaptiveEligibility(req: Request, res: Response) {
   try {
@@ -19,7 +20,9 @@ export async function getAdaptiveEligibility(req: Request, res: Response) {
 }
 
 const prepareContextSchema = z.object({
-  durationMinutes: z.number().int().min(10).max(30),
+  durationMinutes: z.number().int().refine((value) => [10, 15, 20].includes(value), {
+    message: "Interview duration must be 10, 15, or 20 minutes.",
+  }),
   learningTrack: z.string().trim().min(2).max(100).optional(),
 }).strict();
 
@@ -72,6 +75,15 @@ export async function createAdaptiveSession(req: Request, res: Response) {
       data: result.context,
     });
   } catch (error) {
+    const quotaFailure = interviewQuotaFailure(error);
+    if (quotaFailure) {
+      if (quotaFailure.retryAfterSeconds) {
+        res.setHeader("Retry-After", String(quotaFailure.retryAfterSeconds));
+      }
+      return res.status(quotaFailure.statusCode).json({
+        message: quotaFailure.message,
+      });
+    }
     console.error("Could not create adaptive interview session:", error);
     return res.status(500).json({
       message: "Could not create the adaptive interview session right now.",
