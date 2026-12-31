@@ -7,7 +7,7 @@ class AgentState(TypedDict):
     raw_resume: str
     raw_jd: str
     candidate_name: Optional[str]
-    github_username: Optional[str]
+    include_github_context: bool
     
     # Node 1 Outputs (Evaluator)
     ats_score: int
