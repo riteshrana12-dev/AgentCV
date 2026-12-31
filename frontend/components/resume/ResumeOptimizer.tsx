@@ -21,6 +21,7 @@ import { useResumeStore } from "@/stores/resumeStore";
 import { ResumeReport } from "@/components/resume/ResumeReport";
 import { ResumeAgentWorkflow } from "./ResumeAgentWorkflow";
 import { ResumeWorkspaceStepper } from "./ResumeWorkspaceStepper";
+import { useGitHubConnection } from "@/hooks/useGitHubConnection";
 
 const MIN_JD_LENGTH = 200;
 const MAX_JD_LENGTH = 3000;
@@ -42,12 +43,6 @@ function formatBytes(bytes: number) {
   return bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
 }
 
-function normalizedGithubUsername(input: string) {
-  const value = input.trim().replace(/\/$/, "");
-  const username = value.replace(/^https?:\/\/(www\.)?github\.com\//i, "").split("/")[0];
-  return /^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,37}[a-zA-Z0-9])?$/.test(username) ? username : null;
-}
-
 function wait(ms: number, signal: AbortSignal) {
   return new Promise<void>((resolve) => {
     if (signal.aborted) return resolve();
@@ -63,6 +58,7 @@ function wait(ms: number, signal: AbortSignal) {
 
 export default function ResumeOptimizer() {
   const store = useResumeStore();
+  const github = useGitHubConnection();
   const reduceMotion = useReducedMotion();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
@@ -73,6 +69,7 @@ export default function ResumeOptimizer() {
   const [errorMessage, setErrorMessage] = useState("");
   const [fileError, setFileError] = useState("");
   const [jdExpanded, setJdExpanded] = useState(false);
+  const [includeGitHubContext, setIncludeGitHubContext] = useState(false);
   const [progress, setProgress] = useState<ResumeProgressEvent | null>(null);
   const streamControllerRef = useRef<AbortController | null>(null);
   const submitLockRef = useRef(false);
@@ -222,7 +219,7 @@ export default function ResumeOptimizer() {
     setProgress(null);
     store.setResume(null);
     store.setJd("");
-    store.setGithubUsername("");
+    setIncludeGitHubContext(false);
     setIsProcessing(false);
     setStreamReconnecting(false);
     setUploadProgress(null);
@@ -239,8 +236,7 @@ export default function ResumeOptimizer() {
     if (!validFile(store.resume)) return chooseFile(store.resume);
     if (store.jd.trim().length < MIN_JD_LENGTH) return setErrorMessage(`Add at least ${MIN_JD_LENGTH} characters of job description for a useful role comparison.`);
     if (store.jd.length > MAX_JD_LENGTH) return setErrorMessage(`The job description is over the ${MAX_JD_LENGTH}-character limit. Shorten it before continuing; no text has been removed.`);
-    const githubUsername = store.githubUsername.trim() ? normalizedGithubUsername(store.githubUsername) : null;
-    if (store.githubUsername.trim() && !githubUsername) return setErrorMessage("Enter a valid GitHub username or a github.com profile URL.");
+    const githubUsername = includeGitHubContext && github.connected ? github.username : null;
 
     submitLockRef.current = true;
     const body = new FormData();
@@ -351,9 +347,21 @@ export default function ResumeOptimizer() {
               </div>
 
               <div className="resume-studio-field">
-                <div className="resume-studio-field-heading"><Label htmlFor="github-username"><GitBranch /> GitHub profile</Label><Badge variant="outline">OPTIONAL</Badge></div>
-                <Input id="github-username" value={store.githubUsername} onChange={(event) => store.setGithubUsername(event.target.value)} placeholder="username or github.com/username" autoComplete="off" disabled={working} />
-                <p className="resume-studio-field-note"><Info /> Public project descriptions can add role-relevant context. Repository activity does not verify personal contribution.</p>
+                <div className="resume-studio-field-heading"><Label htmlFor="resume-include-github"><GitBranch /> GitHub project context</Label><Badge variant="outline">OPTIONAL</Badge></div>
+                {github.connected ? (
+                  <label className="resume-studio-github-option" htmlFor="resume-include-github">
+                    <input id="resume-include-github" type="checkbox" checked={includeGitHubContext} onChange={(event) => setIncludeGitHubContext(event.target.checked)} disabled={working || github.isChecking} />
+                    <span><strong>Include projects from @{github.username}</strong><small>Relevant repository details can help tailor project experience to this role.</small></span>
+                  </label>
+                ) : (
+                  <div className="resume-studio-field-note">
+                    <Info />
+                    <span>Connect GitHub to optionally include project context. Resume analysis is available without it.</span>
+                    <Button type="button" variant="outline" size="sm" onClick={github.connect} disabled={github.isChecking}>
+                      {github.isChecking ? "Checking…" : "Connect GitHub"}
+                    </Button>
+                  </div>
+                )}
               </div>
 
               {errorMessage && <Alert variant="destructive" className="resume-studio-alert"><AlertTitle>{isProcessing ? "Analysis could not continue" : "We couldn’t start this analysis"}</AlertTitle><AlertDescription>{errorMessage}</AlertDescription></Alert>}
