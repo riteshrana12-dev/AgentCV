@@ -140,7 +140,7 @@ async def tailor_resume(
         "raw_resume": resume_text,
         "raw_jd": parse_jd.page_content,
          "candidate_name": None,
-        "github_username": req.github_username,
+        "include_github_context": req.include_github_context,
         "ats_score": 0,
         "score_breakdown": {},
         "matched_skills": [],
