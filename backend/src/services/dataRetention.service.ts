@@ -149,17 +149,25 @@ async function deleteExpiredRoadmaps(cutoff: Date): Promise<number> {
   return deleted.count;
 }
 
-async function deleteExpiredInterviews(cutoff: Date): Promise<number> {
+async function deleteExpiredInterviews(cutoff: Date, now: Date): Promise<number> {
   const expiredSessions = await client.$queryRaw<Array<{ id: string }>>`
     SELECT session."id"
     FROM "InterviewSession" AS session
-    WHERE COALESCE(
-      CASE
-        WHEN session."status" IN ('completed', 'abandoned')
-          THEN COALESCE(session."endedAt", session."startedAt")
-        ELSE session."startedAt"
-      END
-    ) <= ${cutoff}
+    WHERE (
+      COALESCE(
+        CASE
+          WHEN session."status" IN ('completed', 'abandoned')
+            THEN COALESCE(session."endedAt", session."startedAt")
+          ELSE session."startedAt"
+        END
+      ) <= ${cutoff}
+      OR (
+        session."status" = 'created'
+        AND session."startedAt"
+          + (session."duration" * interval '1 minute')
+          + interval '30 minutes' <= ${now}
+      )
+    )
     ORDER BY session."startedAt" ASC
     LIMIT ${DELETE_BATCH_SIZE}
   `;
@@ -172,13 +180,21 @@ async function deleteExpiredInterviews(cutoff: Date): Promise<number> {
     return tx.$queryRaw<Array<{ id: string }>>`
       DELETE FROM "InterviewSession" AS session
       WHERE session."id" IN (${Prisma.join(expiredIds)})
-        AND COALESCE(
-          CASE
-            WHEN session."status" IN ('completed', 'abandoned')
-              THEN COALESCE(session."endedAt", session."startedAt")
-            ELSE session."startedAt"
-          END
-        ) <= ${cutoff}
+        AND (
+          COALESCE(
+            CASE
+              WHEN session."status" IN ('completed', 'abandoned')
+                THEN COALESCE(session."endedAt", session."startedAt")
+              ELSE session."startedAt"
+            END
+          ) <= ${cutoff}
+          OR (
+            session."status" = 'created'
+            AND session."startedAt"
+              + (session."duration" * interval '1 minute')
+              + interval '30 minutes' <= ${now}
+          )
+        )
       RETURNING session."id"
     `;
   });
@@ -195,7 +211,7 @@ export async function deleteExpiredUserData(now = new Date()) {
   const interviewCutoff = cutoffFromDays(INTERVIEW_RETENTION_DAYS, now);
   const results = await Promise.allSettled([
     deleteExpiredResumes(resumeCutoff),
-    deleteExpiredInterviews(interviewCutoff),
+    deleteExpiredInterviews(interviewCutoff, now),
     deleteExpiredRoadmaps(interviewCutoff),
   ]);
 
