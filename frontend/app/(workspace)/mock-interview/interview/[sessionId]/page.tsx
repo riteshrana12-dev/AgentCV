@@ -218,13 +218,25 @@ export default function MockInterview() {
           900,
         );
       } else if (event.type === "error") {
+        console.error("[Interview] AI service error event", {
+          sessionId,
+          detail: event.detail,
+        });
         setError(getUserFacingInterviewError(event.detail));
       } else if (event.type === "transport_error") {
+        console.error("[Interview] Transport error event", {
+          sessionId,
+          detail: event.detail,
+        });
         setError(GENERAL_INTERVIEW_ERROR);
         setTransportState("failed");
         setCapturing(false);
         setInterviewState("ready");
       } else if (event.type === "ended") {
+        console.info("[Interview] Interview ended event received", {
+          sessionId,
+          reason: event.reason ?? "unspecified",
+        });
         commitCandidateTurn(candidateDraftRef.current);
         setCapturing(false);
         setAgentAudioPlaying(false);
@@ -252,7 +264,7 @@ export default function MockInterview() {
         }
       }
     },
-    [commitCandidateTurn],
+    [commitCandidateTurn, sessionId],
   );
 
   const {
@@ -269,6 +281,12 @@ export default function MockInterview() {
   const connectTransport = useCallback(
     async (stream: MediaStream) => {
       const attempt = ++transportAttemptRef.current;
+      console.info("[Interview] Transport attempt started", {
+        sessionId,
+        attempt,
+        streamActive: stream.active,
+        audioTrackCount: stream.getAudioTracks().length,
+      });
       pipelineReadyRef.current = false;
       setPipelineReady(false);
       setInterviewState("preparing");
@@ -282,13 +300,23 @@ export default function MockInterview() {
         // its network calls do not sit between WebSocket startup and the first question.
       const preparationDeadline = Date.now() + 30_000;
       let githubContextReady = false;
+      let previousContextStatus = "";
         while (Date.now() < preparationDeadline) {
           if (attempt !== transportAttemptRef.current) return;
         const response = await api.get(
           `/interview/${encodeURIComponent(sessionId)}/github-context-status`,
           { timeout: 3_000 },
         );
-        if (response.data?.status !== "preparing") {
+        const contextStatus = String(response.data?.status ?? "missing");
+        if (contextStatus !== previousContextStatus) {
+          console.info("[Interview] Prepared context status changed", {
+            sessionId,
+            attempt,
+            status: contextStatus,
+          });
+          previousContextStatus = contextStatus;
+        }
+        if (contextStatus !== "preparing") {
           githubContextReady = true;
           break;
         }
@@ -303,11 +331,27 @@ export default function MockInterview() {
 
         await disconnectInterview();
         if (attempt !== transportAttemptRef.current) return;
+        console.info("[Interview] Opening WebRTC transport", {
+          sessionId,
+          attempt,
+          contextReady: githubContextReady,
+        });
         await connectInterview(apiBaseUrl, sessionId, stream);
-        if (attempt === transportAttemptRef.current)
+        if (attempt === transportAttemptRef.current) {
           setTransportState("connected");
+          console.info("[Interview] WebRTC transport connected", {
+            sessionId,
+            attempt,
+          });
+        }
       } catch (cause) {
         if (attempt !== transportAttemptRef.current) return;
+        console.error("[Interview] Transport attempt failed", {
+          sessionId,
+          attempt,
+          errorName: cause instanceof Error ? cause.name : "UnknownError",
+          error: cause instanceof Error ? cause.message : String(cause),
+        });
         setTransportState("failed");
         setInterviewState("ready");
         setError(
@@ -326,6 +370,9 @@ export default function MockInterview() {
     (stream: MediaStream | null) => {
       setDeviceStream(stream);
       if (!stream) {
+        console.info("[Interview] Microphone stream became unavailable", {
+          sessionId,
+        });
         transportAttemptRef.current += 1;
         pipelineReadyRef.current = false;
         setPipelineReady(false);
@@ -335,7 +382,7 @@ export default function MockInterview() {
       }
       if (stream.active) void connectTransport(stream);
     },
-    [connectTransport, disconnectInterview],
+    [connectTransport, disconnectInterview, sessionId],
   );
 
   const displayedState = agentAudioPlaying
@@ -467,6 +514,14 @@ export default function MockInterview() {
       capturing
     )
       return;
+    console.info("[Interview] Start requested", {
+      sessionId,
+      transportState,
+      pipelineReady,
+      speakerTested,
+      streamActive: deviceStream?.active ?? false,
+      sessionStatus: session.status,
+    });
     setError("");
     setInterviewState("preparing");
     if (session.status === "created") {
