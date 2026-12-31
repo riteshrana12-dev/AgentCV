@@ -19,9 +19,6 @@ from ai_engine.agents.roadmap_agent.routers.roadmap_route import (
 from ai_engine.agents.interview_agent.routers.session_route import (
     router as interview_route_router,
 )
-from ai_engine.agents.interview_agent.routers.project_context_route import (
-    router as project_context_router,
-)
 from ai_engine.agents.interview_agent.router import router as interview_agent_router
 from ai_engine.queues.worker import redis_conn
 app = FastAPI()
@@ -59,7 +56,6 @@ app.add_middleware(
 
 app.include_router(resume_route.router)
 app.include_router(interview_route_router)
-app.include_router(project_context_router)
 app.include_router(interview_evaluation_router)
 app.include_router(learning_roadmap_router)
 app.include_router(interview_agent_router)
