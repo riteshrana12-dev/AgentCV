@@ -110,6 +110,36 @@ model User {
   interviewSession InterviewSession[]
   session          Session[]
   learningRoadmaps LearningRoadmap[]
+  githubConnection GitHubConnection?
+  githubOAuthStates GitHubOAuthState[]
+}
+
+model GitHubConnection {
+  id                        String   @id @default(uuid())
+  userId                    String   @unique
+  githubUserId              String   @unique
+  githubUsername            String
+  encryptedAccessToken      String   @db.Text
+  encryptedRefreshToken     String?  @db.Text
+  accessTokenExpiresAt      DateTime?
+  refreshTokenExpiresAt     DateTime?
+  connectedAt               DateTime @default(now())
+  updatedAt                 DateTime @updatedAt
+  user                      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([accessTokenExpiresAt])
+}
+
+model GitHubOAuthState {
+  id         String   @id @default(uuid())
+  stateHash  String   @unique
+  userId     String
+  expiresAt  DateTime
+  consumedAt DateTime?
+  createdAt  DateTime @default(now())
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([expiresAt, consumedAt])
 }
 
 model Session {
