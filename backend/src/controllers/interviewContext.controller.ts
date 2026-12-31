@@ -1,11 +1,20 @@
 import type { Request, Response } from "express";
 import { z } from "zod";
+import Client from "../config/prismaClient";
 import {
   createInterviewFromSavedContext,
   getReusableInterviewContext as loadReusableInterviewContext,
   InterviewContextServiceError,
 } from "../services/interviewContext.service";
-import { startInterviewGithubContextPreparation } from "../services/interviewGithubContext.service";
+import {
+  deleteInterviewGithubPreparation,
+  startInterviewGithubContextPreparation,
+} from "../services/interviewGithubContext.service";
+import { getUsableGitHubAccessToken } from "../services/githubConnection.service";
+import {
+  consumeDailyAiInterviewQuota,
+  interviewQuotaFailure,
+} from "../services/interviewUsageLimit.service";
 
 const createFromContextSchema = z.object({
   sourceInterviewId: z.string().uuid(),
@@ -13,7 +22,9 @@ const createFromContextSchema = z.object({
   position: z.string().trim().min(2).max(100),
   difficulty: z.enum(["intern", "junior", "mid", "senior"]),
   interviewType: z.enum(["technical", "behavioral", "mixed"]),
-  duration: z.coerce.number().int().min(10).max(30),
+  duration: z.coerce.number().int().refine((value) => [10, 15, 20].includes(value), {
+    message: "Interview duration must be 10, 15, or 20 minutes.",
+  }),
   focusAreas: z.string().trim().max(500).default(""),
   jd: z.string().trim().min(200).max(5000),
   githubUsername: z.preprocess(
@@ -52,6 +63,7 @@ export async function createInterviewWithPreviousContext(
   req: Request,
   res: Response,
 ) {
+  let pendingSessionId: string | null = null;
   const parsed = createFromContextSchema.safeParse(req.body);
   if (!parsed.success) {
     return res.status(400).json({
@@ -61,12 +73,51 @@ export async function createInterviewWithPreviousContext(
   }
 
   try {
+    if (parsed.data.githubUsername) {
+      let connection: Awaited<ReturnType<typeof getUsableGitHubAccessToken>> = null;
+      try {
+        connection = await getUsableGitHubAccessToken(req.userId!);
+      } catch (error) {
+        console.warn("Could not verify GitHub connection for saved interview context:", error);
+        return res.status(503).json({
+          message: "GitHub connection could not be verified. Reconnect and try again.",
+        });
+      }
+      if (!connection) {
+        return res.status(403).json({
+          message: "Connect a valid GitHub account to include GitHub project context.",
+        });
+      }
+      if (
+        parsed.data.githubUsername.toLowerCase() !==
+        connection.githubUsername.toLowerCase()
+      ) {
+        return res.status(403).json({
+          message: "Use the username from your connected GitHub account.",
+        });
+      }
+    }
+
+    try {
+      await consumeDailyAiInterviewQuota(req.userId!);
+    } catch (error) {
+      const quotaFailure = interviewQuotaFailure(error);
+      if (!quotaFailure) throw error;
+      if (quotaFailure.retryAfterSeconds) {
+        res.setHeader("Retry-After", String(quotaFailure.retryAfterSeconds));
+      }
+      return res.status(quotaFailure.statusCode).json({
+        message: quotaFailure.message,
+      });
+    }
+
     const session = await createInterviewFromSavedContext(
       req.userId!,
       parsed.data,
     );
+    pendingSessionId = session.id;
 
-    await startInterviewGithubContextPreparation(session.id, {
+    await startInterviewGithubContextPreparation(req.userId!, session.id, {
       mode: "standard",
       resume_text: session.resumeText ?? "",
       jd_text: parsed.data.jd,
@@ -85,6 +136,20 @@ export async function createInterviewWithPreviousContext(
       message: "Interview session created from saved context.",
     });
   } catch (error) {
+    if (pendingSessionId) {
+      try {
+        await deleteInterviewGithubPreparation(pendingSessionId);
+        await Client.interviewSession.deleteMany({
+          where: {
+            id: pendingSessionId,
+            userId: req.userId!,
+            status: "created",
+          },
+        });
+      } catch (cleanupError) {
+        console.error("Could not remove failed interview setup:", cleanupError);
+      }
+    }
     if (error instanceof InterviewContextServiceError) {
       return res.status(error.statusCode).json({ message: error.message });
     }
