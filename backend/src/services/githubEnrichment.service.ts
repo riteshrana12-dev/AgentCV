@@ -89,7 +89,12 @@ function toEnrichmentProject(
 /** Fetch only relevant repositories through the signed-in user's GitHub connection. */
 export async function prepareRelevantGitHubProjects(
   userId: string,
-  input: { resumeText: string; jdText: string; selectedLimit: number },
+  input: {
+    resumeText: string;
+    jdText: string;
+    selectedLimit: number;
+    requireResumeProjectMatch?: boolean;
+  },
 ) {
   const connection = await getUsableGitHubAccessToken(userId);
   if (!connection) {
@@ -106,7 +111,11 @@ export async function prepareRelevantGitHubProjects(
       repository,
       rank: rankRepository(repository, input.resumeText, input.jdText),
     }))
-    .filter(({ rank }) => rank.nameMatch || rank.jdMatches > 0)
+    .filter(({ rank }) =>
+      input.requireResumeProjectMatch
+        ? rank.nameMatch
+        : rank.nameMatch || rank.jdMatches > 0,
+    )
     .sort(
       (left, right) =>
         right.rank.score - left.rank.score ||
