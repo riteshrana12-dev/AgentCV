@@ -265,8 +265,6 @@ export const getInterviewHistoryItem = async (req: Request, res: Response) => {
       where: {
         id: String(req.params.id),
         userId: req.userId!,
-        status: { in: ["in_progress", "completed", "abandoned"] },
-        turns: { some: {} },
       },
       select: {
         id: true,
