@@ -3,7 +3,7 @@
 from ai_engine.agents.interview_agent.schema import ProjectInterviewContext
 from ai_engine.agents.interview_agent.system_prompts.levels import get_level_guidance
 
-MAX_PROJECT_README_CHARS = 9_000
+MAX_PROJECT_README_CHARS = 20_000
 MAX_PROJECT_COMMITS = 400
 
 
