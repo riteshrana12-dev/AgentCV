@@ -16,6 +16,7 @@ export function WorkerWorkflowProgress({
   progressStorageKey,
   useStageCompletionPercentage = false,
   compactStageFill = false,
+  showStartingStageWhileWaiting = false,
 }: {
   progress: Progress | null;
   status: "queued" | "processing" | "completed" | "failed";
@@ -26,6 +27,7 @@ export function WorkerWorkflowProgress({
   progressStorageKey?: string;
   useStageCompletionPercentage?: boolean;
   compactStageFill?: boolean;
+  showStartingStageWhileWaiting?: boolean;
 }) {
   const reduceMotion = useReducedMotion();
   const [percentage, setPercentage] = useState(() => {
@@ -39,11 +41,27 @@ export function WorkerWorkflowProgress({
     }
   });
   const progressStartedAt = useRef<number | null>(null);
-  const stages =
-    progress?.stages ??
-    fallbackStages.map((stage) => ({ ...stage, status: "pending" as const }));
-  const showProgressBar = showIndeterminateProgress && status !== "failed";
   const hasLiveStages = Boolean(progress?.stages?.length);
+  const hasReportedWork = Boolean(
+    progress?.stages.some((stage) => stage.status !== "pending"),
+  );
+  const showStartingStage =
+    showStartingStageWhileWaiting &&
+    !hasReportedWork &&
+    (status === "queued" || status === "processing");
+  const stageSource = progress?.stages.length
+    ? progress.stages
+    : fallbackStages.map((stage) => ({ ...stage, status: "pending" as const }));
+  const stages = stageSource.map((stage, index) =>
+    showStartingStage && index === 0 && stage.status === "pending"
+      ? {
+          ...stage,
+          status: "running" as const,
+          statusLabel: "Starting",
+        }
+      : stage,
+  );
+  const showProgressBar = showIndeterminateProgress && status !== "failed";
   const completedStages = stages.filter((stage) => stage.status === "completed").length;
   const stagePercentage = stages.length
     ? Math.round((completedStages / stages.length) * 100)
@@ -89,7 +107,11 @@ export function WorkerWorkflowProgress({
 
   const visibleStages =
     status === "completed"
-      ? stages.map((stage) => ({ ...stage, status: "completed" as const }))
+      ? stages.map((stage) => ({
+          ...stage,
+          status: "completed" as const,
+          statusLabel: undefined,
+        }))
       : stages;
   const heading =
     status === "failed"
