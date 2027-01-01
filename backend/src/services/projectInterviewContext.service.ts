@@ -7,9 +7,9 @@ import {
 
 const GITHUB_API = "https://api.github.com";
 const GITHUB_API_VERSION = "2022-11-28";
-const PROJECT_CONTEXT_CACHE_PREFIX = "github:project-context:v1:";
+const PROJECT_CONTEXT_CACHE_PREFIX = "github:project-context:v2:";
 const PROJECT_CONTEXT_CACHE_SECONDS = 6 * 60 * 60;
-const MAX_README_CHARS = 12_000;
+const MAX_README_CHARS = 20_000;
 const MAX_COMMITS = 400;
 const GITHUB_COMMITS_PER_PAGE = 100;
 const MAX_COMMIT_MESSAGE_CHARS = 400;
