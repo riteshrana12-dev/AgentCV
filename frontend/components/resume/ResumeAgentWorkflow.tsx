@@ -11,6 +11,15 @@ export function ResumeAgentWorkflow({
   status: "queued" | "processing" | "failed";
   message: string;
 }) {
+  const hasReportedWork = stages.some((stage) => stage.status !== "pending");
+  const showStartingStage =
+    !hasReportedWork && (status === "queued" || status === "processing");
+  const visibleStages = stages.map((stage, index) =>
+    showStartingStage && index === 0
+      ? { ...stage, status: "running" as const, statusLabel: "Starting" }
+      : stage,
+  );
+
   return (
     <section className="resume-studio-workflow" aria-live="polite">
       <div className="resume-studio-workflow-heading">
@@ -21,7 +30,7 @@ export function ResumeAgentWorkflow({
           <p>{message}</p>
         </div>
       </div>
-      <WorkflowStageList stages={stages} />
+      <WorkflowStageList stages={visibleStages} />
     </section>
   );
 }
