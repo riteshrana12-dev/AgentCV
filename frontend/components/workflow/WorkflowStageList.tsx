@@ -8,6 +8,7 @@ export type WorkflowStage = {
   id: string;
   label: string;
   status: "pending" | "running" | "completed" | "failed" | "skipped";
+  statusLabel?: string;
 };
 
 export function WorkflowStageList({
@@ -52,13 +53,13 @@ export function WorkflowStageList({
           <span className="resume-studio-agent-copy">
             <b>{stage.label}</b>
             <small>
-              {stage.status === "running"
+              {stage.statusLabel ?? (stage.status === "running"
                 ? "Working now"
                 : stage.status === "completed"
                   ? "Complete"
                   : stage.status === "failed"
                     ? "Needs attention"
-                    : "Waiting"}
+                    : "Waiting")}
             </small>
           </span>
           {index < stages.length - 1 && (
