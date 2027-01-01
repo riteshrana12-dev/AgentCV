@@ -52,7 +52,8 @@ export class GitHubRepositoryError extends Error {
 
 function retryAfterSeconds(response: Response) {
   const retryAfter = Number(response.headers.get("retry-after"));
-  if (Number.isFinite(retryAfter) && retryAfter > 0) return Math.ceil(retryAfter);
+  if (Number.isFinite(retryAfter) && retryAfter > 0)
+    return Math.ceil(retryAfter);
   const resetAt = Number(response.headers.get("x-ratelimit-reset"));
   if (Number.isFinite(resetAt) && resetAt > 0) {
     return Math.max(1, Math.ceil(resetAt - Date.now() / 1000));
@@ -64,7 +65,9 @@ function cacheKey(userId: string) {
   return `${CACHE_PREFIX}${userId}`;
 }
 
-function toSummary(repository: GitHubRepositoryResponse): GitHubRepositorySummary {
+function toSummary(
+  repository: GitHubRepositoryResponse,
+): GitHubRepositorySummary {
   return {
     id: repository.id,
     name: repository.name,
@@ -145,14 +148,18 @@ async function fetchAccessibleRepositoryPage(
     );
   }
 
-  const pageRepositories = (await response.json()) as GitHubRepositoryResponse[];
+  const pageRepositories =
+    (await response.json()) as GitHubRepositoryResponse[];
   return pageRepositories.map(toSummary);
 }
 
 async function fetchAccessibleRepositories(connection: UsableGitHubConnection) {
   const repositories: GitHubRepositorySummary[] = [];
   for (let page = 1; page <= MAX_REPOSITORY_PAGES; page += 1) {
-    const pageRepositories = await fetchAccessibleRepositoryPage(connection, page);
+    const pageRepositories = await fetchAccessibleRepositoryPage(
+      connection,
+      page,
+    );
     repositories.push(...pageRepositories);
     if (pageRepositories.length < REPOSITORIES_PER_GITHUB_PAGE) break;
   }
@@ -179,7 +186,10 @@ async function getAccessibleRepositories(userId: string) {
         }
       }
     } catch (error) {
-      console.warn("GitHub repository cache read failed; loading from GitHub:", error);
+      console.warn(
+        "GitHub repository cache read failed; loading from GitHub:",
+        error,
+      );
     }
   }
 
@@ -206,8 +216,11 @@ export async function searchGitHubRepositories(
   const query = input.search.trim().toLocaleLowerCase();
   const filtered = query
     ? allRepositories.filter((repository) =>
-        [repository.fullName, repository.description ?? "", repository.language ?? ""]
-          .some((value) => value.toLocaleLowerCase().includes(query)),
+        [
+          repository.fullName,
+          repository.description ?? "",
+          repository.language ?? "",
+        ].some((value) => value.toLocaleLowerCase().includes(query)),
       )
     : allRepositories;
   const total = filtered.length;
@@ -237,22 +250,23 @@ export async function getRecentGitHubRepositoriesForUser(
     );
   }
   const boundedLimit = Math.max(1, Math.min(limit, 20));
-  return fetchAccessibleRepositoryPage(
-    connection,
-    1,
-    boundedLimit,
-  );
+  return fetchAccessibleRepositoryPage(connection, 1, boundedLimit);
 }
 
 export async function validateAccessibleGitHubRepository(
   token: UsableGitHubConnection,
   fullName: string,
 ) {
-  const normalizedName = fullName.trim().replace(/^https?:\/\/(www\.)?github\.com\//i, "").replace(/\/$/, "");
+  const normalizedName = fullName
+    .trim()
+    .replace(/^https?:\/\/(www\.)?github\.com\//i, "")
+    .replace(/\/$/, "");
   for (let page = 1; page <= MAX_REPOSITORY_PAGES; page += 1) {
     const repositories = await fetchAccessibleRepositoryPage(token, page);
     const match = repositories.find(
-      (repository) => repository.fullName.toLocaleLowerCase() === normalizedName.toLocaleLowerCase(),
+      (repository) =>
+        repository.fullName.toLocaleLowerCase() ===
+        normalizedName.toLocaleLowerCase(),
     );
     if (match) return match;
     if (repositories.length < REPOSITORIES_PER_GITHUB_PAGE) break;
