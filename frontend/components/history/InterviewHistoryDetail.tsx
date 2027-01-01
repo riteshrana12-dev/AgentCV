@@ -619,6 +619,7 @@ export function InterviewHistoryDetail() {
                 title="Your interview report is being prepared."
                 queuedMessage="Your saved answers are in the evaluation queue. The worker will assess them against the role and prepare your report."
                 compactStageFill
+                showStartingStageWhileWaiting
                 fallbackStages={[
                   {
                     id: "prepare_context",
