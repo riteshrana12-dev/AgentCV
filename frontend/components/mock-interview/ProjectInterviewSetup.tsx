@@ -15,6 +15,10 @@ import {
   Sparkles,
 } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
+import ReactMarkdown from "react-markdown";
+import rehypeRaw from "rehype-raw";
+import rehypeSanitize from "rehype-sanitize";
+import remarkGfm from "remark-gfm";
 import api from "@/config/api";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -469,7 +473,26 @@ export default function ProjectInterviewSetup() {
                     <BookOpenText /> README preview
                   </h3>
                   {project.readme ? (
-                    <pre>{project.readme}</pre>
+                    <div className="project-interview-readme-content">
+                      <ReactMarkdown
+                        remarkPlugins={[remarkGfm]}
+                        rehypePlugins={[rehypeRaw, rehypeSanitize]}
+                        components={{
+                          a: ({ href, children, ...props }) => (
+                            <a
+                              {...props}
+                              href={href}
+                              target="_blank"
+                              rel="noreferrer"
+                            >
+                              {children}
+                            </a>
+                          ),
+                        }}
+                      >
+                        {project.readme}
+                      </ReactMarkdown>
+                    </div>
                   ) : (
                     <p>This repository does not have a readable README.</p>
                   )}
