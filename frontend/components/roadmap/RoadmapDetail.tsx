@@ -482,8 +482,8 @@ export function RoadmapDetail() {
                 }
                 title="Your roadmap is taking shape."
                 queuedMessage="The worker will build your plan from the interview evidence, then search for learning videos."
-                showIndeterminateProgress
-                progressStorageKey={`roadmap-generation:${roadmapId}`}
+                compactStageFill
+                showStartingStageWhileWaiting
                 fallbackStages={[
                   {
                     id: "generate_plan",
@@ -508,39 +508,41 @@ export function RoadmapDetail() {
                 </AlertDescription>
               </Alert>
             )}
-            <Button
-              variant="outline"
-              onClick={() => void refreshRoadmap()}
-              disabled={refreshing}
-            >
-              <RefreshCw className={refreshing ? "animate-spin" : ""} /> Refresh
-              status
-            </Button>
-            {!failed && (
+            <div className="flex flex-wrap items-center gap-3">
               <Button
                 variant="outline"
-                size="icon"
-                aria-label={
-                  cancellationRequested
-                    ? "Stopping roadmap generation"
-                    : "Cancel roadmap generation"
-                }
-                title={
-                  cancellationRequested
-                    ? "Stopping roadmap generation"
-                    : "Cancel roadmap generation"
-                }
-                className="border-2 border-foreground text-amber-800 shadow-[2px_2px_0_var(--foreground)] hover:bg-amber-500/10"
-                onClick={() => setCancelDialogOpen(true)}
-                disabled={cancellingGeneration || cancellationRequested}
+                onClick={() => void refreshRoadmap()}
+                disabled={refreshing}
               >
-                {cancellingGeneration ? (
-                  <LoaderCircle className="animate-spin" />
-                ) : (
-                  <Ban />
-                )}
+                <RefreshCw className={refreshing ? "animate-spin" : ""} /> Refresh
+                status
               </Button>
-            )}
+              {!failed && (
+                <Button
+                  variant="outline"
+                  size="icon"
+                  aria-label={
+                    cancellationRequested
+                      ? "Stopping roadmap generation"
+                      : "Cancel roadmap generation"
+                  }
+                  title={
+                    cancellationRequested
+                      ? "Stopping roadmap generation"
+                      : "Cancel roadmap generation"
+                  }
+                  className="border-2 border-foreground text-amber-800 shadow-[2px_2px_0_var(--foreground)] hover:bg-amber-500/10"
+                  onClick={() => setCancelDialogOpen(true)}
+                  disabled={cancellingGeneration || cancellationRequested}
+                >
+                  {cancellingGeneration ? (
+                    <LoaderCircle className="animate-spin" />
+                  ) : (
+                    <Ban />
+                  )}
+                </Button>
+              )}
+            </div>
           </CardContent>
         </Card>
         <AlertDialog
@@ -589,8 +591,7 @@ export function RoadmapDetail() {
           status="completed"
           title="Your roadmap is ready."
           queuedMessage="The roadmap and learning resources are ready."
-          showIndeterminateProgress
-          progressStorageKey={`roadmap-generation:${roadmapId}`}
+          compactStageFill
         />
       )}
       <div className="flex flex-wrap items-center justify-between gap-3">
