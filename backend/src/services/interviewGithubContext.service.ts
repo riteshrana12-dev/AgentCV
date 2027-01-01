@@ -94,6 +94,7 @@ async function prepareAndCacheProjects(
       resumeText: context.resume_text,
       jdText: context.jd_text,
       selectedLimit: 3,
+      requireResumeProjectMatch: true,
     });
     if (!(await sourceSessionIsActive(sessionId))) {
       await deleteInterviewGithubPreparation(sessionId);
