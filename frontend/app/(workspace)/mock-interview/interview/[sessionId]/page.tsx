@@ -792,15 +792,6 @@ export default function MockInterview() {
                 </span>
               </div>
             )}
-            {transportState === "connected" && pipelineReady && (
-              <div className="interview-connecting-note" role="status">
-                <Check />
-                <span>
-                  <b>Everything is ready</b>
-                  <small>Your timer starts when you begin the interview.</small>
-                </span>
-              </div>
-            )}
             {transportState === "failed" && (
               <Button
                 type="button"
