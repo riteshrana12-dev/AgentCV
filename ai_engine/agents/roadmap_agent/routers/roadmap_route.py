@@ -43,7 +43,7 @@ class InterviewRoadmapRequest(BaseModel):
     position: str | None = None
     interviewType: Literal["technical", "behavioral", "mixed"] | None = None
     interviewLevel: str | None = None
-    jobDescription: str = Field(min_length=1)
+    jobDescription: str = ""
     evaluation: dict
     turns: list[RoadmapTurn]
     callbackUrl: str = Field(min_length=1)
