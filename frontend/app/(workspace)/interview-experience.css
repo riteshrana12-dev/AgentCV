@@ -1993,17 +1993,83 @@
 .dark .project-interview-readme h3 svg {
   color: #c7b5ff;
 }
-.project-interview-readme pre {
-  max-height: none;
-  overflow: visible;
+.project-interview-readme-content {
+  min-width: 0;
   margin: 0;
   color: var(--foreground);
-  font:
-    400 0.69rem/1.55 var(--font-manrope),
-    sans-serif;
-  white-space: pre-wrap;
+  font: 400 0.69rem/1.55 var(--font-manrope), sans-serif;
   overflow-wrap: anywhere;
+}
+.project-interview-readme-content > :first-child {
+  margin-top: 0;
+}
+.project-interview-readme-content > :last-child {
+  margin-bottom: 0;
+}
+.project-interview-readme-content h1,
+.project-interview-readme-content h2,
+.project-interview-readme-content h3,
+.project-interview-readme-content h4 {
+  margin: 14px 0 7px;
+  font-family: var(--font-manrope), sans-serif;
+  line-height: 1.35;
+}
+.project-interview-readme-content h1 { font-size: 1rem; }
+.project-interview-readme-content h2 { font-size: 0.9rem; }
+.project-interview-readme-content h3,
+.project-interview-readme-content h4 { font-size: 0.78rem; }
+.project-interview-readme-content p,
+.project-interview-readme-content ul,
+.project-interview-readme-content ol,
+.project-interview-readme-content blockquote {
+  margin: 7px 0;
+}
+.project-interview-readme-content ul,
+.project-interview-readme-content ol {
+  padding-left: 20px;
+}
+.project-interview-readme-content a {
+  color: #596e00;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.dark .project-interview-readme-content a {
+  color: #d4fa52;
+}
+.project-interview-readme-content pre {
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--muted) 55%, transparent);
+  padding: 9px;
+  white-space: pre;
   scrollbar-width: thin;
+}
+.project-interview-readme-content code {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.95em;
+}
+.project-interview-readme-content pre code {
+  overflow-wrap: normal;
+}
+.project-interview-readme-content table {
+  display: block;
+  width: 100%;
+  overflow-x: auto;
+  border-collapse: collapse;
+}
+.project-interview-readme-content th,
+.project-interview-readme-content td {
+  border: 1px solid var(--border);
+  padding: 5px 7px;
+  text-align: left;
+}
+.project-interview-readme-content img {
+  max-width: 100%;
+  height: auto;
 }
 .project-interview-readme > p {
   margin: 0;
@@ -2392,8 +2458,7 @@
   .project-interview-commits {
     padding: 10px;
   }
-  .project-interview-readme pre {
-    max-height: 280px;
+  .project-interview-readme-content {
     font-size: 0.65rem;
   }
   .project-interview-commits li a {
